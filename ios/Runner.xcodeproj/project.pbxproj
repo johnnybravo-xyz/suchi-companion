@@ -27,6 +27,7 @@
 		E10000000000000000000001 /* StorageChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000001 /* StorageChannel.swift */; };
 		E10000000000000000000002 /* DocumentChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000002 /* DocumentChannel.swift */; };
 		E10000000000000000000003 /* PairingChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000003 /* PairingChannel.swift */; };
+		E10000000000000000000009 /* FolderChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000009 /* FolderChannel.swift */; };
 		F10000000000000000000001 /* LayoutChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* LayoutChannel.swift */; };
 /* End PBXBuildFile section */
 
@@ -102,6 +103,7 @@
 		E20000000000000000000001 /* StorageChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageChannel.swift; sourceTree = "<group>"; };
 		E20000000000000000000002 /* DocumentChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentChannel.swift; sourceTree = "<group>"; };
 		E20000000000000000000003 /* PairingChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingChannel.swift; sourceTree = "<group>"; };
+		E20000000000000000000009 /* FolderChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderChannel.swift; sourceTree = "<group>"; };
 		F20000000000000000000001 /* LayoutChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutChannel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -181,6 +183,7 @@
 				E20000000000000000000001 /* StorageChannel.swift */,
 				E20000000000000000000002 /* DocumentChannel.swift */,
 				E20000000000000000000003 /* PairingChannel.swift */,
+				E20000000000000000000009 /* FolderChannel.swift */,
 				D20000000000000000000001 /* ShareChannel.swift */,
 				F20000000000000000000001 /* LayoutChannel.swift */,
 				D20000000000000000000006 /* Runner.entitlements */,
@@ -424,6 +427,7 @@
 				E10000000000000000000001 /* StorageChannel.swift in Sources */,
 				E10000000000000000000002 /* DocumentChannel.swift in Sources */,
 				E10000000000000000000003 /* PairingChannel.swift in Sources */,
+				E10000000000000000000009 /* FolderChannel.swift in Sources */,
 				D10000000000000000000001 /* ShareChannel.swift in Sources */,
 				F10000000000000000000001 /* LayoutChannel.swift in Sources */,
 				D10000000000000000000002 /* ShareStorage.swift in Sources */,

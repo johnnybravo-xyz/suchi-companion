@@ -9,6 +9,7 @@ import workmanager_apple
   private let storageChannel = StorageChannel()
   private let documentChannel = DocumentChannel()
   private let pairingChannel = PairingChannel()
+  private let folderChannel = FolderChannel()
   private let layoutChannel = LayoutChannel()
 
   override func application(
@@ -48,6 +49,9 @@ import workmanager_apple
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     pairingChannel.register(
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    folderChannel.register(
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
   }

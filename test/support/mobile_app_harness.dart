@@ -8,6 +8,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:suchi_companion/folders/folder_bridge.dart';
+import 'package:suchi_companion/folders/folder_import_controller.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/app/app_services.dart';
 import 'package:suchi_companion/auth/account_identity.dart';
@@ -155,6 +157,13 @@ final class MobileAppHarness {
         intake: intake ?? bridge,
         queue: queue,
         currentIdentity: () => identity,
+      ),
+      folderImport: FolderImportController(
+        source: FolderBridge(),
+        queue: queue,
+        currentClient: () => session.client,
+        currentIdentity: () => identity,
+        onUnauthorized: session.expire,
       ),
       thumbnails: ThumbnailMemoryCache(),
       documentFiles: documentFiles,

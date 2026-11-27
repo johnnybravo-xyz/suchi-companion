@@ -23,6 +23,7 @@ final class SessionController extends ChangeNotifier {
     this.onBeginOfflineSignOut,
     this.onRollbackOfflineSignOut,
     this.onFinishOfflineSignOut,
+    this.onAccountEnded,
   }) : _clientFactory =
            clientFactory ??
            ((origin, token) => SuchiClient(origin: origin, token: token));
@@ -34,6 +35,10 @@ final class SessionController extends ChangeNotifier {
   final Future<void> Function(AccountIdentity identity)?
   onRollbackOfflineSignOut;
   final Future<void> Function(AccountIdentity identity)? onFinishOfflineSignOut;
+
+  /// Runs after an account signs out or its pairing is rejected by the server,
+  /// so per-account device state (such as picked folders) can be forgotten.
+  final Future<void> Function(AccountIdentity identity)? onAccountEnded;
   // The production policy always rejects HTTP outside debug, even if true.
   final bool allowDevelopmentHttp;
   final SuchiClientFactory _clientFactory;
@@ -206,6 +211,7 @@ final class SessionController extends ChangeNotifier {
 
   Future<void> expire(ApiException error) async {
     if (!error.expiresSession || _state == SessionState.expired) return;
+    final account = identity;
     ++_generation;
     try {
       await onPauseUploads?.call();
@@ -227,6 +233,17 @@ final class SessionController extends ChangeNotifier {
       error: 'Your Suchi session expired. Pair this device again.',
       requestId: error.requestId,
     );
+    await _endAccount(account);
+  }
+
+  Future<void> _endAccount(AccountIdentity? account) async {
+    if (account == null) return;
+    try {
+      await onAccountEnded?.call(account);
+    } catch (_) {
+      // The account is already signed out; leftover device state stays hidden
+      // because it is bound to that account.
+    }
   }
 
   Future<bool> signOut() async {
@@ -292,6 +309,7 @@ final class SessionController extends ChangeNotifier {
     _preparedOrigin = null;
     onClearMemoryCaches?.call();
     _setState(SessionState.signedOut);
+    await _endAccount(account);
     return true;
   }
 

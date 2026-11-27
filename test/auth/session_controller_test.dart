@@ -497,6 +497,8 @@ void main() {
         onFinishOfflineSignOut: (identity) async =>
             events.add('finish:${identity.userId}'),
         onClearMemoryCaches: () => events.add('cache'),
+        onAccountEnded: (identity) async =>
+            events.add('ended:${identity.userId}'),
         clientFactory: (origin, token) =>
             SuchiClient(origin: origin, token: token, httpClient: transport),
       );
@@ -514,11 +516,49 @@ void main() {
         'finish:7',
         'logout',
         'cache',
+        'ended:7',
       ]);
       expect(controller.state, SessionState.signedOut);
       expect(controller.client, isNull);
     },
   );
+
+  test('a revoked pairing ends the account like a sign-out', () async {
+    final ended = <int>[];
+    final controller = SessionController(
+      vault: _MemoryVault(),
+      onAccountEnded: (identity) async => ended.add(identity.userId),
+      clientFactory: (origin, token) => SuchiClient(
+        origin: origin,
+        token: token,
+        httpClient: MockClient(
+          (request) async => http.Response(
+            _fixture(
+              request.url.path == '/api/handshake'
+                  ? 'handshake.json'
+                  : 'whoami.json',
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ),
+    );
+    await controller.pairWithToken(
+      serverAddress: _origin.toString(),
+      token: _token,
+    );
+
+    await controller.expire(
+      const ApiException(
+        kind: ApiFailureKind.unauthorized,
+        message: 'Token revoked',
+      ),
+    );
+
+    expect(controller.state, SessionState.expired);
+    expect(ended, [7]);
+  });
 
   test('sign out stays active when secure credential deletion fails', () async {
     final events = <String>[];

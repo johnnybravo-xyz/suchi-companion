@@ -14,6 +14,8 @@ import '../scan/native_capture_store.dart';
 import '../scan/scan_queue_store.dart';
 import '../scan/scanner_bridge.dart';
 import '../scan/upload_coordinator.dart';
+import '../folders/folder_bridge.dart';
+import '../folders/folder_import_controller.dart';
 import '../share/share_bridge.dart';
 import '../share/share_import_controller.dart';
 
@@ -29,6 +31,7 @@ final class AppServices {
     required this.offlineDocuments,
     required this.shareBridge,
     required this.shareImport,
+    required this.folderImport,
     required this.thumbnails,
     required this.documentFiles,
   });
@@ -43,6 +46,7 @@ final class AppServices {
   final ScanCaptureController capture;
   final ShareBridge shareBridge;
   final ShareImportController shareImport;
+  final FolderImportController folderImport;
   final ThumbnailMemoryCache thumbnails;
   final DocumentFiles documentFiles;
   bool _closed = false;
@@ -65,6 +69,7 @@ final class AppServices {
       late final UploadCoordinator uploads;
       late final ScanCaptureController capture;
       late final ShareImportController shareImport;
+      late final FolderImportController folderImport;
 
       AccountIdentity? currentIdentity() => session.identity;
 
@@ -83,12 +88,15 @@ final class AppServices {
           thumbnails.clear();
           capture.concealForIdentityTransition();
           shareImport.concealForIdentityTransition();
+          folderImport.concealForIdentityTransition();
         },
+        onAccountEnded: (identity) => folderImport.forgetAccount(identity),
         onResumeUploads: () async {
           final identity = session.identity;
           if (identity == null) return;
           await backgroundUploads.resume(identity);
           await uploads.resume();
+          await folderImport.load();
         },
       );
       final nativeCaptures = await NativeCaptureStore.open();
@@ -113,6 +121,13 @@ final class AppServices {
         queue: queue,
         currentIdentity: currentIdentity,
       );
+      folderImport = FolderImportController(
+        source: FolderBridge(),
+        queue: queue,
+        currentClient: () => session.client,
+        currentIdentity: currentIdentity,
+        onUnauthorized: session.expire,
+      );
       services = AppServices(
         queue: queue,
         settings: settings,
@@ -122,6 +137,7 @@ final class AppServices {
         backgroundUploads: backgroundUploads,
         shareBridge: shareBridge,
         shareImport: shareImport,
+        folderImport: folderImport,
         network: network,
         offlineDocuments: offlineDocuments,
         thumbnails: thumbnails,
@@ -174,6 +190,7 @@ final class AppServices {
     await documentFiles.clear();
     capture.dispose();
     await shareImport.close();
+    folderImport.dispose();
     uploads.dispose();
     session.dispose();
     settings.dispose();

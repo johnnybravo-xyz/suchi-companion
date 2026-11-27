@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Scan → Folder** imports every supported file in a folder you pick, after a
+  preview of new, already-archived and skipped files. **Rescan folder** picks up
+  new files; nothing is scanned in the background. Files the archive already
+  has, including ones in Trash, are not uploaded again. Requires a server that
+  advertises the folder import profile.
+- Folder names and scan times appear in the web app's **Watched folders** list.
+  Signing out, or disconnecting the app on the web, forgets them.
 - The iOS app now supports both iPhone and iPad, with adaptive navigation,
   readable content widths, bounded sheets and stable master/detail state.
 - iPhone Duo layouts now consume iOS 27.1+ reserved regions and system edge
@@ -10,7 +17,8 @@
 - User-started iOS uploads now submit a concrete continued-processing task
   before foreground work pauses, allowing transfer to continue without reopening
   when iOS grants background execution.
-- Mobile contract fixtures are verified against and pinned to Suchi v0.6.0.
+- Mobile contract fixtures are pinned to the unreleased Suchi revision that adds
+  folder import; `tool/toolchain.json` names it v0.7.0 ahead of that release.
 
 ## 0.3.0 (2026-11-20)
 

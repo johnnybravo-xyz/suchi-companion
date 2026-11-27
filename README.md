@@ -40,6 +40,8 @@ is free, with no ads and no in-app purchases.
 
 - Scan cleaned-up documents or retain the full camera frame as a photo PDF.
 - Import PDF, JPEG, PNG and HEIC/HEIF files from system pickers and share sheets.
+- Import a whole folder in any format the server ingests, preview what is new, and
+  rescan it on demand.
 - Keep account-bound uploads in a protected, retryable background queue.
 - Browse Inbox, Documents, Saved Views, Search and Trash; edit filing metadata.
 - Review every pending workflow approval plus title, filing-category, tag,
@@ -77,7 +79,7 @@ The exact compatible server revision and API contract are pinned in
 Documents, account metadata, scoped pairing credentials and edits travel only
 between the device and the server selected by the user. Suchi operates no ads,
 crash-reporting or document-relay service. The app does not request broad photo
-library or storage access. Sensitive previews require confirmation, and
+library or storage access; folder import reads only the folder you pick. Sensitive previews require confirmation, and
 sign-out does not silently discard failed uploads or protected offline files.
 See the deployed [privacy policy](https://suchi.page/privacy/) and the in-app
 **More → Privacy & storage** and **More → About** surfaces.

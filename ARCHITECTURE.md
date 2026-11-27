@@ -8,7 +8,7 @@ sharing, and file viewing.
 The application ID is `page.suchi.companion` on Android and iOS. The iOS Runner
 and Share Extension share `group.page.suchi.companion`. Platform channels use
 the `page.suchi.companion/` prefix with `pairing`, `documents`, `scan`, `share`,
-`storage`, and `layout` suffixes. Android targets API 36 with API 31 as its
+`folders`, `storage`, and `layout` suffixes. Android targets API 36 with API 31 as its
 minimum. iOS targets iPhone and iPad with iOS 26.0 as its minimum.
 
 ## Ownership
@@ -22,6 +22,7 @@ minimum. iOS targets iPhone and iPad with iOS 26.0 as its minimum.
 | HTTP contracts and response bounds    | `lib/api/suchi_client.dart`, `api_models.dart`, `api_error.dart`                            |
 | Capture, queueing, and upload         | `lib/scan/scan_capture_controller.dart`, `scan_queue_store.dart`, `upload_coordinator.dart`, `background_upload.dart` |
 | Share and picker intake               | `lib/share/`, `ScanQueueScreen`, native `ShareChannel` adapters, `ios/Shared/`              |
+| Folder import                         | `lib/folders/`, native `FolderChannel` adapters                                             |
 | Archive screens and document detail   | `lib/documents/`, `lib/inbox/`, `lib/search/`, `lib/detail/`, `lib/trash/`                  |
 | Saved Views                           | `lib/search/saved_views.dart`, shell-owned `SavedViewController`                            |
 | Workflow and date approval review     | `lib/approvals/`, shell-owned `ApprovalsController`                                         |
@@ -131,6 +132,31 @@ at 64 MiB, and request no broad photo or storage permission. Each receipt become
 durable before native bytes are discarded. Unsupported items are reported.
 Claims without native data expire after 24 hours; a retained native batch keeps
 its assigned owner.
+
+Folder import reads one user-picked folder at a time. Android keeps a persisted
+read grant for an `ACTION_OPEN_DOCUMENT_TREE` tree; iOS keeps a security-scoped
+bookmark for a Files folder. Neither requests broad storage access. Native
+adapters list supported extensions from the server handshake's
+`upload_formats`, skip hidden, linked, empty, over-64 MiB and undownloaded iCloud
+files, stop at 10,000 entries, and hash or copy one entry at a time. Entry
+references are checked against the picked folder.
+
+`FolderImportController` stores each folder as JSON in `AppSettings`
+(`import_folder:<id>`) with its account identity and a `size:mtime:sha256` cache
+keyed by relative path, so a rescan hashes only new or changed files. A scan
+skips hashes already in this account's queue and asks
+`POST /api/documents/hash-lookup` about the rest; trashed documents count as
+known. The user confirms a preview before staging. Import copies a file to
+`suchi-folder-imports/`, stages it as source `folder` with its expected size and
+hash, then deletes the copy; at most 20 folder rows wait in the queue at once.
+Staged rows keep uploading in the background; unstaged files return on the next
+rescan. There is no background scanning.
+
+After a folder is added, removed or scanned, Companion replaces this pairing's
+folder list with `PUT /api/device-folders` (names and scan times only) so the web
+app can show it beside the server's watched folder. Folders belong to one
+account: `SessionController.onAccountEnded` forgets them and releases platform
+access after sign-out or when the server rejects the pairing.
 
 `ScanQueueStore` is the sole durable upload path. Its database, journals,
 payloads, OCR text, and recovery manifests share a protected, backup-excluded

@@ -12,7 +12,7 @@ publish, sign, or change store metadata as part of ordinary implementation.
   implementation. Local design proposals may describe future work.
 - `lib/` groups code by feature. Extend the owning screen or controller;
   shared widgets stay in `lib/widgets/`, wire contracts in `lib/api/`.
-- Android adapters live in `android/app/src/main/kotlin/app/suchi/page/`;
+- Android adapters live in `android/app/src/main/kotlin/page/suchi/companion/`;
   iOS adapters in `ios/Runner/`, with share staging in `ios/Shared/`.
 - The server's `docs/api.mdx` and contract fixtures are authoritative. Update
   `tool/toolchain.json` only to an exact server commit that was verified.

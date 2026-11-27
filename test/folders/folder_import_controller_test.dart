@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,8 @@ import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/account_identity.dart';
 import 'package:suchi_companion/folders/folder_bridge.dart';
 import 'package:suchi_companion/folders/folder_import_controller.dart';
+import 'package:suchi_companion/folders/folders_screen.dart';
+import 'package:suchi_companion/theme/suchi_theme.dart';
 import 'package:suchi_companion/scan/scan_database.dart';
 import 'package:suchi_companion/scan/scan_queue_store.dart';
 
@@ -317,5 +320,29 @@ void main() {
     await controller.load();
 
     expect(controller.folders, isEmpty);
+  });
+
+  testWidgets('folders screen previews, imports, and offers a rescan', (
+    tester,
+  ) async {
+    folder.files['bill.pdf'] = utf8.encode('%PDF-1.4 bill');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SuchiTheme.light,
+        home: FoldersScreen(controller: controller),
+      ),
+    );
+    expect(find.text('No folders yet'), findsOneWidget);
+
+    await tester.runAsync(controller.addFolder);
+    await tester.pump();
+    expect(find.text('Docs'), findsWidgets);
+    expect(find.textContaining('Import 1 file'), findsOneWidget);
+    expect(find.text('Already in your archive or Trash'), findsOneWidget);
+
+    await tester.runAsync(controller.importPreview);
+    await tester.pump();
+    expect(find.textContaining('1 imported'), findsOneWidget);
+    expect(find.text('Rescan folder'), findsOneWidget);
   });
 }

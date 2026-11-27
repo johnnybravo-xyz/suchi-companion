@@ -529,6 +529,7 @@ class _SuchiShellState extends State<SuchiShell> {
     uploads: widget.services.uploads,
     session: widget.services.session,
     shareImport: widget.services.shareImport,
+    folderImport: widget.services.folderImport,
     settings: widget.services.settings,
     onScan: _capture,
     onOpenDocument: _openDocument,

@@ -912,6 +912,49 @@ void main() {
       );
     });
 
+    test('reports folder names and scan times in seconds', () async {
+      late http.Request observed;
+      final client = SuchiClient(
+        origin: _origin,
+        token: _token,
+        httpClient: MockClient((request) async {
+          observed = request;
+          return http.Response('', 204);
+        }),
+      );
+
+      await client.reportFolders(const [
+        ReportedFolder(
+          id: '11111111-1111-4111-8111-111111111111',
+          name: 'Invoices',
+          lastScanAtMs: 1780200000123,
+        ),
+        ReportedFolder(
+          id: '22222222-2222-4222-8222-222222222222',
+          name: 'Receipts',
+          lastScanAtMs: null,
+        ),
+      ]);
+
+      expect(observed.method, 'PUT');
+      expect(observed.url.path, '/api/device-folders');
+      expect(observed.headers['Authorization'], 'Token $_token');
+      expect(jsonDecode(observed.body), {
+        'folders': [
+          {
+            'id': '11111111-1111-4111-8111-111111111111',
+            'name': 'Invoices',
+            'last_scan_at': 1780200000,
+          },
+          {
+            'id': '22222222-2222-4222-8222-222222222222',
+            'name': 'Receipts',
+            'last_scan_at': null,
+          },
+        ],
+      });
+    });
+
     test('handshake never sends credentials', () async {
       late http.Request observed;
       final httpClient = MockClient((request) async {

@@ -164,6 +164,29 @@ final class SuchiClient {
     });
   }
 
+  /// Replaces the folders this pairing reports for the web app's Watched
+  /// folders list. Only folder names and scan times leave the device.
+  Future<void> reportFolders(List<ReportedFolder> folders) async {
+    await _request(
+      'PUT',
+      '/api/device-folders',
+      jsonBody: {
+        'folders': [
+          for (final folder in folders)
+            {
+              'id': folder.id,
+              'name': folder.name,
+              'last_scan_at': folder.lastScanAtMs == null
+                  ? null
+                  : folder.lastScanAtMs! ~/ 1000,
+            },
+        ],
+      },
+      timeout: _readTimeout,
+      expectedStatuses: const {204},
+    );
+  }
+
   Future<void> logout() async {
     await _request(
       'POST',

@@ -50,6 +50,18 @@ final class Handshake {
       uploadFormats.isNotEmpty;
 }
 
+final class ReportedFolder {
+  const ReportedFolder({
+    required this.id,
+    required this.name,
+    required this.lastScanAtMs,
+  });
+
+  final String id;
+  final String name;
+  final int? lastScanAtMs;
+}
+
 final class UserSelf {
   const UserSelf({
     required this.kind,

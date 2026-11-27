@@ -875,12 +875,11 @@ class _QueueRowState extends State<_QueueRow> {
                       color: SuchiColors.of(context).manila,
                       borderRadius: BorderRadius.circular(7),
                     ),
-                    child: Icon(
-                      upload.source == 'camera'
-                          ? Icons.document_scanner_outlined
-                          : Icons.ios_share_outlined,
-                      size: 20,
-                    ),
+                    child: Icon(switch (upload.source) {
+                      'camera' => Icons.document_scanner_outlined,
+                      'folder' => Icons.folder_outlined,
+                      _ => Icons.ios_share_outlined,
+                    }, size: 20),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

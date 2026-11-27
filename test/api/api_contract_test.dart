@@ -52,7 +52,12 @@ void main() {
       final error = parseApiError(_fixture('error.json'), 409);
 
       expect(handshake.product, 'suchi');
-      expect(handshake.mobileContracts, ['suchi-companion-v1']);
+      expect(handshake.mobileContracts, [
+        'suchi-companion-v1',
+        'suchi-companion-folder-import-v1',
+      ]);
+      expect(handshake.supportsFolderImport, isTrue);
+      expect(handshake.uploadFormats['.pdf'], 'application/pdf');
       expect(user.hasMobileScopes, isTrue);
       expect(user.systemId, 1);
       expect(user.systemName, 'Archive');
@@ -876,6 +881,36 @@ void main() {
         ),
       ),
     );
+
+    test('hash lookup posts checksums and returns known ones', () async {
+      final known = (_fixture('hash-lookup.json')! as Map)['known'] as List;
+      final other = 'f' * 64;
+      late http.Request observed;
+      final client = SuchiClient(
+        origin: _origin,
+        token: _token,
+        httpClient: MockClient((request) async {
+          observed = request;
+          return http.Response(
+            jsonEncode(_fixture('hash-lookup.json')),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      final result = await client.knownHashes([known.single as String, other]);
+
+      expect(result, {known.single});
+      expect(observed.url.path, '/api/documents/hash-lookup');
+      expect(jsonDecode(observed.body), {
+        'sha256': [known.single, other],
+      });
+      await expectLater(
+        client.knownHashes(['ABC']),
+        throwsA(isA<ApiException>()),
+      );
+    });
 
     test('handshake never sends credentials', () async {
       late http.Request observed;

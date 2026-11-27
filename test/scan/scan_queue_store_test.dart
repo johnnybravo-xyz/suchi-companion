@@ -217,6 +217,30 @@ void main() {
     expect(visibleQueueUploads(await store.allUploads(), null), [unassigned]);
   });
 
+  test('folder source accepts server formats; other sources do not', () async {
+    final source = await _sourceFile(temporary, 'notes.docx', [0x50, 0x4b]);
+    StageDocumentInput docx(ScanSource from) => StageDocumentInput(
+      sourceFile: source,
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      filename: 'notes.docx',
+      source: from,
+      pageCount: 1,
+    );
+
+    final staged = await store.stage(docx(ScanSource.folder), id: _firstId);
+    expect(staged.source, 'folder');
+    await expectLater(
+      store.stage(docx(ScanSource.share), id: _secondId),
+      throwsA(
+        isA<QueueStageException>().having(
+          (error) => error.code,
+          'code',
+          'unsupported_mime',
+        ),
+      ),
+    );
+  });
+
   test('rejects MIME confusion and removes partial artifacts', () async {
     final source = await _sourceFile(temporary, 'source.png', _pdf);
 

@@ -16,7 +16,7 @@ import 'scan_database.dart';
 import 'payload_mime.dart';
 import 'storage_protection.dart';
 
-enum ScanSource { camera, share }
+enum ScanSource { camera, share, folder }
 
 const terminalShareRejectionCodes = <String>{
   'bad_filename',
@@ -136,13 +136,11 @@ final class ScanQueueStore {
   static const _manifestVersion = 1;
   static const _copyBufferSize = 64 * 1024;
   static const _maximumOcrBytes = 1024 * 1024;
-  static const _supportedMimes = <String>{
-    'application/pdf',
-    'image/jpeg',
-    'image/png',
-    'image/heic',
-    'image/heif',
-  };
+  // Folder imports may carry any server-ingested type; the server sniffs the
+  // bytes, so only the signature-checked types are verified on the device.
+  static bool _acceptsMime(String mimeType, String source) =>
+      isSignatureCheckedMime(mimeType) ||
+      source == ScanSource.folder.name && isWellFormedMime(mimeType);
   static final _uuid = Uuid();
   static const _shareClaimPrefix = 'share_picker_claim:';
   static const _shareClaimLifetime = Duration(hours: 24);
@@ -344,7 +342,7 @@ final class ScanQueueStore {
     _ensureOpen();
     if (!_isCanonicalUuidV4(receipt.batchId) ||
         receipt.itemIndex < 0 ||
-        !_supportedMimes.contains(mimeType) ||
+        !isSignatureCheckedMime(mimeType) ||
         byteSize <= 0 ||
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(sha256) ||
         !terminalShareRejectionCodes.contains(errorCode)) {
@@ -911,7 +909,7 @@ final class ScanQueueStore {
     ShareReceiptInput? shareReceipt,
     String? captureReceiptId,
   ) {
-    if (!_supportedMimes.contains(input.mimeType)) {
+    if (!_acceptsMime(input.mimeType, input.source.name)) {
       throw const QueueStageException(
         'unsupported_mime',
         'This document type is not supported.',
@@ -1210,12 +1208,12 @@ final class _StagingManifest {
         byteSize is! int ||
         byteSize <= 0 ||
         mimeType is! String ||
-        !ScanQueueStore._supportedMimes.contains(mimeType) ||
         filename is! String ||
         !ScanQueueStore._validFilename(filename) ||
         sourceMtime != null && (sourceMtime is! int || sourceMtime <= 0) ||
         source is! String ||
-        !const {'camera', 'share'}.contains(source) ||
+        !const {'camera', 'share', 'folder'}.contains(source) ||
+        !ScanQueueStore._acceptsMime(mimeType, source) ||
         pageCount is! int ||
         pageCount <= 0 ||
         state is! String ||

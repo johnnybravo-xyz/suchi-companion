@@ -9,6 +9,7 @@ import 'package:http_parser/http_parser.dart';
 
 import 'api_error.dart';
 import 'api_models.dart';
+import '../scan/payload_mime.dart';
 
 sealed class ThumbnailResult {
   const ThumbnailResult();
@@ -135,6 +136,32 @@ final class SuchiClient {
       timeout: _authTimeout,
     );
     return _parseSuccess(response, UserSelf.fromJson);
+  }
+
+  /// Returns the subset of [hashes] the signed-in user already owns in this
+  /// system, live or trashed. At most 500 hashes per call.
+  Future<Set<String>> knownHashes(List<String> hashes) async {
+    if (hashes.isEmpty ||
+        hashes.length > 500 ||
+        hashes.any((hash) => !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash))) {
+      throw const ApiException(
+        kind: ApiFailureKind.rejected,
+        message: 'The file checksums are invalid.',
+      );
+    }
+    final response = await _request(
+      'POST',
+      '/api/documents/hash-lookup',
+      jsonBody: {'sha256': hashes},
+      timeout: _readTimeout,
+    );
+    return _parseSuccess(response, (value) {
+      final known = value is Map ? value['known'] : null;
+      if (known is! List || known.any((hash) => !hashes.contains(hash))) {
+        throw const ApiFormatException('hash-lookup.known is invalid');
+      }
+      return known.cast<String>().toSet();
+    });
   }
 
   Future<void> logout() async {
@@ -945,13 +972,7 @@ final class SuchiClient {
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(sha256Hex) ||
         byteSize <= 0 ||
         !_validFilename(filename) ||
-        !const {
-          'application/pdf',
-          'image/jpeg',
-          'image/png',
-          'image/heic',
-          'image/heif',
-        }.contains(mimeType) ||
+        !isWellFormedMime(mimeType) ||
         sourceMtime != null && sourceMtime <= 0) {
       throw const ApiException(
         kind: ApiFailureKind.rejected,
@@ -1051,7 +1072,7 @@ final class SuchiClient {
     );
     if (result.sha256 != sha256Hex ||
         result.size != byteSize ||
-        result.mimeType != mimeType ||
+        isSignatureCheckedMime(mimeType) && result.mimeType != mimeType ||
         response.headers['location'] != '/api/documents/${result.id}') {
       throw _malformed(
         response,

@@ -87,6 +87,40 @@ void main() {
     expect(progress.last, _pdf.length);
   });
 
+  test('accepts the server MIME type for formats it sniffs', () async {
+    final client = SuchiClient(
+      origin: _origin,
+      token: _token,
+      httpClient: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'id': 94,
+            'sha256': digest,
+            'size': _pdf.length,
+            'mime_type': 'text/plain',
+            'title': 'notes',
+          }),
+          201,
+          headers: {
+            'content-type': 'application/json',
+            'location': '/api/documents/94',
+          },
+        ),
+      ),
+    );
+
+    final result = await client.uploadDocument(
+      file: payload,
+      byteSize: _pdf.length,
+      sha256Hex: digest,
+      mimeType: 'text/markdown',
+      filename: 'notes.md',
+      idempotencyKey: _id,
+    );
+
+    expect(result.id, 94);
+  });
+
   test('rejects an inconsistent Location before accepting success', () async {
     final client = SuchiClient(
       origin: _origin,

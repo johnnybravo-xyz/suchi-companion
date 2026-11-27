@@ -10,20 +10,44 @@ final class ApiFormatException implements Exception {
 }
 
 final class Handshake {
-  const Handshake({required this.product, required this.mobileContracts});
+  const Handshake({
+    required this.product,
+    required this.mobileContracts,
+    this.uploadFormats = const {},
+  });
 
   factory Handshake.fromJson(Object? value) {
     final json = _object(value, 'handshake');
+    final formats = json['upload_formats'];
+    if (formats != null &&
+        (formats is! Map ||
+            formats.entries.any(
+              (entry) => entry.key is! String || entry.value is! String,
+            ))) {
+      throw const ApiFormatException('handshake.upload_formats is invalid');
+    }
     return Handshake(
       product: _string(json, 'product'),
       mobileContracts: json.containsKey('mobile_contracts')
           ? _stringList(json, 'mobile_contracts')
           : null,
+      uploadFormats: formats == null
+          ? const {}
+          : Map.unmodifiable((formats as Map).cast<String, String>()),
     );
   }
 
+  static const folderImportContract = 'suchi-companion-folder-import-v1';
+
   final String product;
   final List<String>? mobileContracts;
+
+  /// Lowercase filename extension (with dot) to MIME type.
+  final Map<String, String> uploadFormats;
+
+  bool get supportsFolderImport =>
+      mobileContracts?.contains(folderImportContract) == true &&
+      uploadFormats.isNotEmpty;
 }
 
 final class UserSelf {

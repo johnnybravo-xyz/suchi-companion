@@ -9,6 +9,15 @@ const _signatureCheckedMimeTypes = <String>{
   'image/heif',
 };
 
+final _wellFormedMime = RegExp(r'^[a-z]+/[a-z0-9][a-z0-9.+-]*$');
+
+/// Camera and share uploads are limited to these types. Folder imports also
+/// accept any type the server lists in its handshake `upload_formats`.
+bool isSignatureCheckedMime(String mimeType) =>
+    _signatureCheckedMimeTypes.contains(mimeType);
+
+bool isWellFormedMime(String mimeType) => _wellFormedMime.hasMatch(mimeType);
+
 Future<bool> payloadMatchesDeclaredMime(File file, String mimeType) async {
   if (!_signatureCheckedMimeTypes.contains(mimeType)) return true;
   return await _detectMime(file) == mimeType;

@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  /><title>Suchi · Missing documents</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #1d242b;
+      background: #f2f3f0;
+      font:
+        16px/1.45 system-ui,
+        sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    main {
+      max-width: 1070px;
+      margin: auto;
+      padding: clamp(16px, 4vw, 50px);
+    }
+    header,
+    .row,
+    nav,
+    button,
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    header {
+      margin-bottom: 26px;
+    }
+    header b {
+      letter-spacing: -0.04em;
+      font-size: 21px;
+    }
+    header b:before {
+      content: "≡";
+      background: #f2e8ce;
+      border: 1.5px solid #353331;
+      padding: 0 5px;
+      border-radius: 7px;
+      margin-right: 7px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2 {
+      letter-spacing: -0.045em;
+      line-height: 1.14;
+    }
+    h1 {
+      font-size: clamp(26px, 4vw, 38px);
+    }
+    h2 {
+      font-size: 24px;
+    }
+    p,
+    small {
+      color: #5b646d;
+    }
+    p {
+      font-size: 15px;
+      margin-top: 8px;
+    }
+    small {
+      font-size: 13px;
+    }
+    button,
+    select,
+    summary {
+      font: inherit;
+      color: inherit;
+      min-height: 46px;
+      cursor: pointer;
+      touch-action: manipulation;
+      border: 0;
+      background: none;
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+    button {
+      font-weight: 550;
+      text-align: left;
+      color: #006aa0;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid #087bb9;
+      outline-offset: 3px;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      button:hover,
+      summary:hover {
+        box-shadow: inset 0 0 0 2px #006daa65;
+      }
+    }
+    button:active {
+      opacity: 0.68;
+    }
+    select {
+      background: white;
+      border: 1px solid #d6d9de;
+      max-width: 100%;
+    }
+    nav {
+      gap: 4px;
+      flex-wrap: wrap;
+      margin: 20px 0;
+      background: #e4e7e4;
+      width: fit-content;
+      padding: 4px;
+      border-radius: 15px;
+    }
+    nav button {
+      color: #505962;
+      flex: 1 0 auto;
+      justify-content: center;
+    }
+    button[aria-pressed="true"] {
+      background: white;
+      box-shadow: 0 1px 4px #0001;
+      color: #131e27;
+    }
+    .surface {
+      padding: clamp(15px, 3vw, 30px);
+      background: #fff;
+      border-radius: 24px;
+      border: 1px solid #dde0de;
+      box-shadow: 0 4px 12px #1c394506;
+    }
+    section {
+      display: grid;
+      grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .eyebrow {
+      font:
+        600 12px/1.5 ui-monospace,
+        monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.075em;
+      color: #5b646d;
+      margin: 0 0 9px;
+    }
+    #work .row {
+      flex-wrap: wrap;
+    }
+    .calendar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      margin: 18px 0;
+    }
+    .month {
+      background: #edf6fa;
+      flex-direction: column;
+      gap: 3px;
+      align-items: start;
+      padding: 10px 12px;
+      color: #205777;
+    }
+    .month span {
+      font-size: 13px;
+    }
+    .month b {
+      font-weight: 650;
+    }
+    .gap {
+      background: #fff2d6;
+      color: #8b4603;
+    }
+    .later {
+      background: #f5f5f4;
+      color: #626972;
+    }
+    .month[aria-current="true"],
+    .item[aria-current="true"] {
+      outline: 2px solid #056ca4;
+      outline-offset: 1px;
+    }
+    .item {
+      width: 100%;
+      justify-content: space-between;
+      margin: 7px 0;
+      gap: 8px;
+      min-height: 52px;
+    }
+    .item span {
+      font-weight: 400;
+      font-size: 14px;
+    }
+    .unknown {
+      background: #f2f3f0;
+      color: #414b55;
+    }
+    .divider {
+      border-top: 1px solid #dfe2e4;
+      margin: 18px 0;
+    }
+    .cta {
+      background: #006daa;
+      color: white;
+      width: 100%;
+      justify-content: center;
+      margin-top: 16px;
+    }
+    .entry {
+      border-bottom: 1px solid #dde0de;
+      padding: 13px 0;
+      text-align: left;
+      width: 100%;
+    }
+    .entry:before {
+      content: "≡";
+      border-radius: 6px;
+      border: 1px solid #ccdbe4;
+      padding: 6px 10px;
+      background: #f1f6fa;
+    }
+    .entry span {
+      display: block;
+      color: #555f65;
+      font-size: 13px;
+      font-weight: 400;
+    }
+    #detail h2 {
+      margin-bottom: 14px;
+    }
+    .meter {
+      display: flex;
+      gap: 4px;
+      margin: 18px 0;
+    }
+    .meter div {
+      flex: 1;
+      height: 12px;
+      border-radius: 4px;
+      background: #0278a9;
+    }
+    .meter .gap {
+      background: #f4c877;
+    }
+    .meter .later {
+      background: #e6e8e8;
+    }
+    #why {
+      margin: 18px 0 0;
+      max-width: 66ch;
+    }
+    summary {
+      justify-content: space-between;
+      padding: 8px 0;
+      color: #006daa;
+    }
+    summary:after {
+      content: "+";
+    }
+    details[open] summary:after {
+      content: "−";
+    }
+    .strip {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+      margin: 10px 0 20px;
+    }
+    .strip button {
+      display: grid;
+      justify-items: center;
+      padding: 6px 0;
+    }
+    .strip .month {
+      align-items: center;
+    }
+    .strip span {
+      font-size: 17px;
+    }
+    .strip b {
+      font-size: 12px;
+    }
+    .back {
+      padding-left: 0;
+    }
+    .status {
+      background: #edf6fa;
+      color: #205777;
+      border-radius: 10px;
+      padding: 12px;
+      margin: 12px 0;
+    }
+    .status.gap {
+      background: #fff2d6;
+      color: #8b4603;
+    }
+    #detail:focus {
+      outline: 0;
+    }
+    @media (max-width: 740px) {
+      section {
+        grid-template-columns: 1fr;
+      }
+      header {
+        margin-bottom: 12px;
+      }
+      nav {
+        width: 100%;
+        font-size: 14px;
+      }
+      nav button {
+        padding: 6px;
+      }
+      #detail:not(.open),
+      #work:has(+ .open) {
+        display: none;
+      }
+      .calendar {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      #why {
+        margin-bottom: env(safe-area-inset-bottom);
+      }
+    }
+    @media (min-width: 741px) {
+      .back {
+        display: none;
+      }
+    }
+    @media (max-width: 360px) {
+      .calendar {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .strip {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <b>suchi</b><small>Sample archive · Nov 2025</small
+      ><button id="reset">Reset</button>
+    </header>
+    <h1>Missing documents</h1>
+    <p>Try the same archive three ways. No connection or real files needed.</p>
+    <nav aria-label="Choose a prototype">
+      <button data-mode="0">A · Calendar</button
+      ><button data-mode="1">B · Checklist</button
+      ><button data-mode="2">C · Compare</button>
+    </nav>
+    <section>
+      <div class="surface" id="work">
+        <div class="row">
+          <select aria-label="Saved View" id="view">
+            <option>Electricity bills</option>
+            <option>Payslips</option>
+            <option>Bank statements</option></select
+          ><select aria-label="Date basis" id="basis">
+            <option>Issued</option>
+            <option>Service</option>
+          </select>
+        </div>
+        <div id="body"></div>
+      </div>
+      <div class="surface" id="detail" tabindex="-1"></div>
+    </section>
+    <p id="why"></p>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      months =
+        "January February March April May June July August September October November December".split(
+          " ",
+        ),
+      names = ["Electricity bills", "Payslips", "Bank statements"],
+      titles = ["Cedar Electric", "Acme Payroll", "North Bank"];
+    const hints = [
+      "Calendar · See every month in context. Try March, then switch from Issued to Service. The same files can tell a different story.",
+      "Checklist · Open the gaps first. Expand the matched months only when you need to verify a file.",
+      "Compare · Look across three Saved Views for a common gap. This approach needs an extra request for every view.",
+    ];
+    let mode, view, basis, selected, added, open;
+    function count(v, m) {
+      if (m >= 10) return 0;
+      const gaps = [basis ? [3, 8] : [2, 8], [1, 2, 5], [2]];
+      return gaps[v].includes(m) && !added.has(`${v}:${basis}:${m}`)
+        ? 0
+        : m === 4 && v === 0
+          ? 2
+          : 1;
+    }
+    const missing = (v) =>
+      months.map((_, i) => i).filter((i) => i < 10 && !count(v, i));
+    function tile(v, m, small = false) {
+      const n = count(v, m),
+        label = n
+          ? `${n} ${n === 1 ? "file" : "files"}`
+          : m === 10
+            ? "Ongoing"
+            : m > 10
+              ? "Later"
+              : "Check";
+      return `<button data-v="${v}" data-m="${m}" aria-label="${names[v]}, ${months[m]} 2025, ${label}" aria-current="${v === view && m === selected}" class="month ${n ? "" : m < 10 ? "gap" : "later"}"><b>${months[m].slice(0, 3)}</b><span>${small ? n || (m < 10 ? "?" : "–") : label}</span></button>`;
+    }
+    function render() {
+      document
+        .querySelectorAll("[data-mode]")
+        .forEach((b) =>
+          b.setAttribute("aria-pressed", +b.dataset.mode === mode),
+        );
+      $("view").selectedIndex = view;
+      $("basis").selectedIndex = basis;
+      $("view").hidden = mode === 2;
+      $("why").textContent = hints[mode];
+      let gaps = missing(view);
+      const summary = `<div class="divider"></div><div class="eyebrow">Jan – Oct 2025 · ${basis ? "Service" : "Issued"}</div><h2 aria-live="polite">${gaps.length ? `${gaps.length} ${gaps.length === 1 ? "month" : "months"} to check` : "Every past month has a match"}</h2><p>${10 - gaps.length} of 10 finished months have matches.</p>`,
+        unknown = `<button class="item unknown" data-v="${view}" data-m="-1">Unknown month <span>1 file ›</span></button><small>Across all years in this view.</small>`;
+      $("body").innerHTML =
+        mode === 2
+          ? `<div class="divider"></div><h2>2025 at a glance</h2><p>? Check · Number of files · – Not due</p>` +
+            names
+              .map(
+                (name, v) =>
+                  `<div class="divider"></div><div class="row"><b>${name}</b><small>${missing(v).length} to check</small></div><div class="strip">${months.map((_, m) => tile(v, m, true)).join("")}</div>`,
+              )
+              .join("")
+          : summary +
+            (mode === 0
+              ? `<div class="calendar">${months.map((_, m) => tile(view, m)).join("")}</div>`
+              : `<div class="meter" aria-hidden="true">${months.map((_, m) => `<div class="${m >= 10 ? "later" : count(view, m) ? "" : "gap"}"></div>`).join("")}</div>${gaps.map((m) => `<button class="item gap" aria-current="${selected === m}" data-v="${view}" data-m="${m}">${months[m]} 2025 <span>No match ›</span></button>`).join("")}<details><summary>Matched months (${10 - gaps.length})</summary>${months
+                  .slice(0, 10)
+                  .map((name, m) =>
+                    count(view, m)
+                      ? `<button class="item" data-v="${view}" data-m="${m}">${name} <span>${count(view, m)} ›</span></button>`
+                      : "",
+                  )
+                  .join("")}</details><div class="divider"></div>`) +
+            unknown;
+      const n = selected < 0 ? 1 : count(view, selected);
+      $("detail").classList.toggle("open", open);
+      $("detail").innerHTML =
+        `<button class="back" data-back>‹ All months</button><div class="eyebrow">${names[view]} · ${basis ? "Service" : "Issued"}</div><h2>${selected < 0 ? "Unknown month" : months[selected] + " 2025"}</h2>` +
+        (n
+          ? `<p>${selected < 0 ? "No usable date for this basis, across all years." : "Files matching this month and view."}</p>` +
+            Array.from(
+              { length: n },
+              (_, k) =>
+                `<button class="entry" data-open="${k}"><div>${titles[view]} · ${selected < 0 ? "Scan 084" : months[selected]}${k ? " amendment" : ""}<span>PDF · Open sample</span></div></button>`,
+            ).join("")
+          : selected >= 10
+            ? `<p>${selected === 10 ? "November is still in progress." : "December hasn’t started."} We won’t flag it as missing.</p>`
+            : `<div class="status gap">No matching ${basis ? "service" : "issue"} date</div><p>This doesn’t mean the file is missing. Check documents without a usable date or try a different date basis.</p><button class="item unknown" data-v="${view}" data-m="-1">Review unknown month <span>1 ›</span></button><button data-switch>Try ${basis ? "issue" : "service"} date</button><div class="divider"></div><small>Demo control · simulate a matching file reaching the archive.</small><button class="cta" data-add>Simulate arrival</button>`);
+      if (open) $("detail").focus();
+    }
+    function choose() {
+      selected = missing(view)[0] ?? 0;
+      open = false;
+      render();
+    }
+    function reset() {
+      mode = view = basis = 0;
+      added = new Set();
+      choose();
+    }
+    $("reset").onclick = reset;
+    $("view").onchange = (e) => {
+      view = e.target.selectedIndex;
+      choose();
+    };
+    $("basis").onchange = (e) => {
+      basis = e.target.selectedIndex;
+      render();
+    };
+    document.addEventListener("click", (e) => {
+      let b = e.target.closest("button");
+      if (!b) return;
+      let d = b.dataset;
+      if ("mode" in d) {
+        mode = +d.mode;
+        choose();
+      }
+      if ("m" in d) {
+        view = +d.v;
+        selected = +d.m;
+        open = true;
+        render();
+      }
+      if ("add" in d) {
+        added.add(`${view}:${basis}:${selected}`);
+        render();
+      }
+      if ("back" in d) {
+        open = false;
+        render();
+        document
+          .querySelector(`[data-v="${view}"][data-m="${selected}"]`)
+          ?.focus();
+      }
+      if ("switch" in d) {
+        basis = 1 - basis;
+        render();
+      }
+      if ("open" in d) {
+        $("detail").innerHTML =
+          `<button data-return>‹ Back</button><div class="divider"></div><div class="eyebrow">Sample PDF · 1 page</div><h2>${titles[view]}</h2><p>${selected < 0 ? "Date illegible" : months[selected] + " 2025"}${+d.open ? " · Amendment" : ""}</p><p class="status">${["Meter reading · 205 kWh", "Pay period · Monthly", "Account ending 8206"][view]}</p>`;
+        $("detail").querySelector("button").focus();
+      }
+      if ("return" in d) render();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        open = false;
+        render();
+        $("basis").focus();
+      }
+    });
+    reset();
+  </script>
+</html>

@@ -308,6 +308,19 @@ class _PairScreenState extends State<PairScreen> {
                         message: 'Your session expired. Verify your server and pair this device again.',
                       ),
                     ],
+                    if (session.revocationUnconfirmed) ...[
+                      const SizedBox(height: 18),
+                      Semantics(
+                        liveRegion: true,
+                        child: SuchiCard(
+                          color: colors.warning.withValues(alpha: 0.10),
+                          padding: const EdgeInsets.all(16),
+                          child: const Text(
+                            'Signed out on this device. The pairing may still be active on the server. In the Suchi web app, remove this pairing in Settings → Mobile app.',
+                          ),
+                        ),
+                      ),
+                    ],
                     _offlineCleanup(),
                     const SizedBox(height: 22),
                     SuchiCard(

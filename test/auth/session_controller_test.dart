@@ -507,7 +507,7 @@ void main() {
         token: _token,
       );
 
-      await controller.signOut();
+      expect(await controller.signOut(), isTrue);
 
       expect(events, [
         'pause',
@@ -520,6 +520,16 @@ void main() {
       ]);
       expect(controller.state, SessionState.signedOut);
       expect(controller.client, isNull);
+      expect(controller.revocationUnconfirmed, isTrue);
+      expect(controller.canRetryStoredCredentials, isFalse);
+      expect(vault.saved, isNull);
+
+      await controller.pairWithToken(
+        serverAddress: _origin.toString(),
+        token: _token,
+      );
+      expect(controller.state, SessionState.signedIn);
+      expect(controller.revocationUnconfirmed, isFalse);
     },
   );
 

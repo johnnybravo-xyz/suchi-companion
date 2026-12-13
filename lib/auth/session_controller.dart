@@ -48,6 +48,7 @@ final class SessionController extends ChangeNotifier {
   UserSelf? _user;
   Uri? _origin;
   String? _errorMessage;
+  bool _revocationUnconfirmed = false;
   String? _requestId;
   Uri? _preparedOrigin;
   StoredCredentials? _retryCredentials;
@@ -73,6 +74,7 @@ final class SessionController extends ChangeNotifier {
   }
 
   String? get errorMessage => _errorMessage;
+  bool get revocationUnconfirmed => _revocationUnconfirmed;
   String? get requestId => _requestId;
   bool get canRetryStoredCredentials => _retryCredentials != null;
   Uri? get preparedOrigin => _preparedOrigin;
@@ -250,7 +252,7 @@ final class SessionController extends ChangeNotifier {
     final previousState = _state;
     final account = identity;
     var offlineQuarantined = false;
-    ++_generation;
+    final generation = ++_generation;
     try {
       await onPauseUploads?.call();
       if (account != null && onBeginOfflineSignOut != null) {
@@ -295,20 +297,24 @@ final class SessionController extends ChangeNotifier {
       }
     }
     final client = _client;
+    var unconfirmed = previousState == SessionState.offline;
     if (client != null) {
       try {
         await client.logout();
+      } on ApiException catch (error) {
+        unconfirmed = !error.expiresSession;
       } catch (_) {
-        // Local credential deletion is authoritative even if logout is offline.
+        unconfirmed = true;
       }
     }
+    if (generation != _generation) return true;
     _closeClient();
     _user = null;
     _origin = null;
     _retryCredentials = null;
     _preparedOrigin = null;
     onClearMemoryCaches?.call();
-    _setState(SessionState.signedOut);
+    _setState(SessionState.signedOut, revocationUnconfirmed: unconfirmed);
     await _endAccount(account);
     return true;
   }
@@ -506,8 +512,14 @@ final class SessionController extends ChangeNotifier {
     }
   }
 
-  void _setState(SessionState state, {String? error, String? requestId}) {
+  void _setState(
+    SessionState state, {
+    String? error,
+    String? requestId,
+    bool revocationUnconfirmed = false,
+  }) {
     _state = state;
+    _revocationUnconfirmed = revocationUnconfirmed;
     _errorMessage = error;
     _requestId = requestId;
     notifyListeners();

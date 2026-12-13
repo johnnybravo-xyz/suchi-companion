@@ -86,7 +86,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   bool _hasMore = false;
   bool _offlineSelected = false;
   bool _sharedSelected = false;
-  bool _hideEmpty = false;
   ({int id, int index})? _filedAway;
 
   @override
@@ -119,7 +118,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (oldWidget.categories != widget.categories) {
       oldWidget.categories?.filed.removeListener(_filingChanged);
       widget.categories?.filed.addListener(_filingChanged);
-      _hideEmpty = false;
     }
     if (oldWidget.offlineDocuments != widget.offlineDocuments) {
       oldWidget.offlineDocuments?.removeListener(_offlineDocumentsChanged);
@@ -886,13 +884,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Widget _scopeDrawer(JdCategoryStore categories) => JdIndex(
     key: ObjectKey(categories),
     store: categories,
-    session: widget.session,
-    browseFolders:
-        widget.client != null &&
-        widget.session.client == categories.client &&
-        widget.session.user!.capabilities.contains('browse_folders'),
-    hideEmpty: _hideEmpty,
-    onHideEmptyChanged: (value) => setState(() => _hideEmpty = value),
     title: 'Choose documents',
     selectedId: _categoryId,
     includeAll: true,

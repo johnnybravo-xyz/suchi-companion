@@ -247,9 +247,6 @@ class JdIndex extends StatefulWidget {
     this.title = 'JD Index',
     this.session,
     this.autofocus = false,
-    this.browseFolders = false,
-    this.hideEmpty = false,
-    this.onHideEmptyChanged,
     this.selectedId,
     this.includeAll = false,
     this.onAllSelected,
@@ -265,9 +262,6 @@ class JdIndex extends StatefulWidget {
   final String title;
   final SessionController? session;
   final bool autofocus;
-  final bool browseFolders;
-  final bool hideEmpty;
-  final ValueChanged<bool>? onHideEmptyChanged;
   final int? selectedId;
   final bool includeAll;
   final VoidCallback? onAllSelected;
@@ -284,15 +278,12 @@ class JdIndex extends StatefulWidget {
 class _JdIndexState extends State<JdIndex> {
   final _query = TextEditingController();
   final _searchKey = GlobalKey();
-  Map<int, int>? _counts;
-  ApiException? _folderError;
 
   @override
   void initState() {
     super.initState();
     widget.store.load();
-    if (!widget.includeAll) widget.session?.addListener(_checkAccount);
-    if (widget.browseFolders) _loadCounts();
+    widget.session?.addListener(_checkAccount);
   }
 
   void _checkAccount() {
@@ -303,30 +294,9 @@ class _JdIndexState extends State<JdIndex> {
     }
   }
 
-  Future<void> _loadCounts() async {
-    final store = widget.store;
-    try {
-      final counts = await store.client.documentFolders();
-      if (!mounted ||
-          store != widget.store ||
-          widget.session?.client != store.client) {
-        return;
-      }
-      setState(() => _counts = counts);
-    } on ApiException catch (error) {
-      if (!mounted ||
-          store != widget.store ||
-          widget.session?.client != store.client) {
-        return;
-      }
-      if (error.expiresSession) store.onUnauthorized(error);
-      setState(() => _folderError = error);
-    }
-  }
-
   @override
   void dispose() {
-    if (!widget.includeAll) widget.session?.removeListener(_checkAccount);
+    widget.session?.removeListener(_checkAccount);
     _query.dispose();
     super.dispose();
   }
@@ -336,14 +306,8 @@ class _JdIndexState extends State<JdIndex> {
     listenable: widget.store,
     builder: (context, _) {
       final normalizedQuery = _query.text.trim().toLowerCase();
-      final counts = widget.browseFolders ? _counts : null;
       final categories = widget.store.categories
           .where((category) {
-            if (counts != null &&
-                widget.hideEmpty &&
-                (counts[category.id] ?? 0) == 0) {
-              return false;
-            }
             if (normalizedQuery.isEmpty) return true;
             return category.code.toString().contains(normalizedQuery) ||
                 category.name.toLowerCase().contains(normalizedQuery) ||
@@ -437,27 +401,7 @@ class _JdIndexState extends State<JdIndex> {
                     title: const Text('Shared documents'),
                     onTap: widget.onSharedSelected,
                   ),
-                if (widget.browseFolders)
-                  if (_folderError case final error?)
-                    InlineError(
-                      message: friendlyApiMessage(
-                        error,
-                        fallback: 'Folder counts are unavailable.',
-                      ),
-                      onRetry: () {
-                        setState(() => _folderError = null);
-                        _loadCounts();
-                      },
-                    )
-                  else if (counts == null)
-                    const LinearProgressIndicator()
-                  else
-                    SwitchListTile.adaptive(
-                      title: const Text('Hide empty folders'),
-                      value: widget.hideEmpty,
-                      onChanged: widget.onHideEmptyChanged,
-                    ),
-                ..._content(categories, counts),
+                ..._content(categories),
               ],
             );
             return pinHeader
@@ -474,7 +418,7 @@ class _JdIndexState extends State<JdIndex> {
     },
   );
 
-  List<Widget> _content(List<JDCategory> categories, Map<int, int>? counts) {
+  List<Widget> _content(List<JDCategory> categories) {
     if (widget.store.loading && widget.store.categories.isEmpty) {
       return const [Center(child: CircularProgressIndicator())];
     }
@@ -494,9 +438,7 @@ class _JdIndexState extends State<JdIndex> {
       return [
         EmptyState(
           title: 'No matching category',
-          message: counts != null && widget.hideEmpty
-              ? 'Try a different search or show empty folders.'
-              : 'Try a JD code, area, or category name.',
+          message: 'Try a JD code, area, or category name.',
           icon: Icons.folder_off_outlined,
         ),
       ];
@@ -529,17 +471,7 @@ class _JdIndexState extends State<JdIndex> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                    trailing: counts == null
-                        ? const Icon(Icons.chevron_right)
-                        : ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 72),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '${counts[entry.value[index].id] ?? 0}',
-                              ),
-                            ),
-                          ),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => widget.onSelected(entry.value[index]),
                   ),
                   if (index != entry.value.length - 1) const Divider(),

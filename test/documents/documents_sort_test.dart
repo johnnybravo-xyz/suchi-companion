@@ -236,76 +236,6 @@ void main() {
   }
 
   testWidgets(
-    'folder counts are opt-in even for admins and never filter filing',
-    (tester) async {
-      var folders = 0;
-      await _showDocuments(
-        tester,
-        (request) async => _page([_document(19, 'Bill')]),
-        folders: () {
-          folders++;
-          return http.Response('{"31":4}', 200);
-        },
-      );
-      await tester.tap(find.byTooltip('Open JD Index'));
-      await tester.pumpAndSettle();
-      expect(folders, 0);
-      expect(find.text('Hide empty folders'), findsNothing);
-      expect(find.text('Inbox'), findsOneWidget);
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
-      await tester.longPress(find.text('Bill'));
-      await tester.pumpAndSettle();
-      expect(find.text('Inbox'), findsOneWidget);
-      expect(folders, 0);
-    },
-  );
-
-  testWidgets(
-    'folder counts load in drawer, retry and filter without hiding scope actions',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      var folders = 0;
-      await _showDocuments(
-        tester,
-        (request) async => _page([_document(19, 'Bill')]),
-        browseFolders: true,
-        textScale: 2,
-        folders: () => ++folders == 1
-            ? http.Response('', 404)
-            : http.Response(
-                '{"31":4}',
-                200,
-                headers: {'content-type': 'application/json'},
-              ),
-      );
-      expect(folders, 0);
-      await tester.tap(find.byTooltip('Open JD Index'));
-      await tester.pumpAndSettle();
-      expect(folders, 1);
-      await tester.ensureVisible(find.text('Retry'));
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(ListTile, '4'), findsOneWidget);
-      expect(find.text('Inbox'), findsOneWidget);
-      await tester.ensureVisible(find.text('Hide empty folders'));
-      await tester.tap(find.text('Hide empty folders'));
-      await tester.pumpAndSettle();
-      expect(find.text('Inbox'), findsNothing);
-      expect(find.text('Utilities'), findsOneWidget);
-      expect(find.text('Shared documents'), findsOneWidget);
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
-      await tester.longPress(find.text('Bill'));
-      await tester.pumpAndSettle();
-      expect(find.text('Hide empty folders'), findsNothing);
-      expect(find.text('Inbox'), findsOneWidget);
-      expect(folders, 2);
-    },
-  );
-
-  testWidgets(
     'keyboard navigates the list, anchors filing and restores a moved row',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1100, 800));
@@ -489,8 +419,6 @@ Future<void> _showDocuments(
   ValueNotifier<DocumentListMode>? listMode,
   ValueNotifier<int>? refreshRevision,
   SavedView? savedView,
-  bool browseFolders = false,
-  http.Response Function()? folders,
   http.Response Function(http.Request)? patch,
   void Function(int, List<int>)? onOpenResults,
   double? width,
@@ -500,14 +428,7 @@ Future<void> _showDocuments(
       case '/api/handshake':
         return _fixtureResponse('handshake.json');
       case '/api/whoami':
-        final response = _fixtureResponse('whoami.json');
-        if (folders == null) return response;
-        final user = jsonDecode(response.body) as Map<String, dynamic>;
-        user['role'] = 'admin';
-        user['capabilities'] = [if (browseFolders) 'browse_folders'];
-        return http.Response(jsonEncode(user), 200, headers: response.headers);
-      case '/api/documents/folders':
-        return folders!();
+        return _fixtureResponse('whoami.json');
       case '/api/jd/categories/':
         return _fixtureResponse('jd-categories.json');
       case '/api/documents/':

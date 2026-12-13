@@ -300,10 +300,12 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
+      grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+      gap: 4px;
+      margin: 8px 0 16px;
     }
     .grid button {
+      padding: 6px 0;
       background: #edf5fa;
       color: #006daa;
       display: grid;
@@ -379,7 +381,33 @@
       accent-color: #006daa;
     }
     #toast {
-      order: -1;
+      margin: 4px 12px 18px;
+    }
+    .check {
+      width: 100%;
+      justify-content: space-between;
+      background: #f6ecd6;
+      color: #743d14;
+      margin-top: 8px;
+    }
+    .segments {
+      display: flex;
+      gap: 4px;
+      margin: 12px 0;
+    }
+    .segments i {
+      flex: 1;
+      height: 9px;
+      border-radius: 4px;
+      background: #006daa;
+    }
+    .segments .gap {
+      background: #e6c479;
+    }
+    summary {
+      cursor: pointer;
+      padding: 14px 4px;
+      color: #006daa;
     }
     .notice {
       padding: 10px 16px;
@@ -439,8 +467,10 @@
     .wide .sheet {
       border-radius: 22px;
     }
-    .wide .grid {
-      grid-template-columns: repeat(4, 1fr);
+    @media (min-width: 380px) {
+      .grid {
+        grid-template-columns: repeat(6, 1fr);
+      }
     }
     @media (max-width: 980px) {
       main {
@@ -561,8 +591,8 @@
         </button>
       </div>
       <div id="page" class="page"></div>
-      <nav class="dock" id="dock" aria-label="App"></nav>
       <div id="toast" role="status"></div>
+      <nav class="dock" id="dock" aria-label="App"></nav>
       <div id="panel"></div>
     </div>
   </main>
@@ -584,12 +614,12 @@
         "Choose File, search by category, then try Undo. J and K move between rows.",
       ],
       [
-        "Browse folders",
-        "Open the index to see populated folders and counts. Refile from any row.",
+        "Refile a document",
+        "Move a receipt to another category. Undo is just above the dock.",
       ],
       [
         "Monthly coverage",
-        "Choose a month to see its statements. Check unknown dates before assuming a gap.",
+        "Open a checklist or compare all three trackers. Try March, then switch to Service.",
       ],
       [
         "Rescan with OCR",
@@ -653,7 +683,9 @@
       id,
       query,
       lang,
-      folder,
+      tracker,
+      comparing,
+      singleLanguage,
       reader,
       term,
       hit,
@@ -667,7 +699,9 @@
       wide = false;
     function reset() {
       docs = data.map((d) => [...d]);
-      folder = -1;
+      singleLanguage = false;
+      tracker = 0;
+      comparing = false;
       lang = "";
       query = "warranty";
       paused = offline = false;
@@ -677,7 +711,7 @@
         ["Acko policy renewal", 3],
       ];
       basis = "Issued";
-      year = 2026;
+      year = 2025;
       go(0);
     }
     function btn(a, t, c = "") {
@@ -695,11 +729,12 @@
         query = "warranty";
         lang = "";
       }
-      if (n === 2 || n === 4) folder = -1;
+      if (n === 3) {
+        query = lang = "";
+        comparing = false;
+      }
       if (n === 4) id = 0;
       render();
-      if (n === 3) coverage();
-      if (n === 4) rescan();
       if (n === 6) profile();
     }
     function sheet(title, content) {
@@ -723,7 +758,7 @@
           tab === 0
             ? docs[i][1] === 0
             : tab === 1
-              ? folder < 0 || docs[i][1] === folder
+              ? true
               : (!lang || lang === docs[i][2]) &&
                 (docs[i][0] + " " + docs[i][3])
                   .toLowerCase()
@@ -764,9 +799,12 @@
           ([v, n]) =>
             `<option value="${v}" ${lang === v ? "selected" : ""}>${n}</option>`,
         )
-        .join(
-          "",
-        )}</select></div><div id="results">${list()}</div><span class="label">Saved views</span>${btn("coverage", "Electricity bills · Monthly coverage", "action")}`;
+        .join("")}</select></div><div id="results">${searchBody()}</div>`;
+    }
+    function searchBody() {
+      if (query || lang)
+        return btn("once", "Check monthly coverage", "action") + list();
+      return `<div class="row spread"><span class="label">Monthly coverage</span>${btn("compare", "Compare all", "blue")}</div><div class="card">${trackers.map((name, i) => btn("tracker:" + i, `<span class="fill">${name}<small style="display:block">Jan – Dec 2025</small></span> ›`)).join("")}</div><span class="label">Saved Views</span><div class="card">${btn("saved", "Warranty documents")}</div>`;
     }
     function detail() {
       let [name, c, l, text] = docs[id],
@@ -816,13 +854,19 @@
             ? queue()
             : tab === 4
               ? `<h2>More</h2>${btn("profile", "RS · Account details", "action")}${btn("offline", offline ? "Reconnect" : "Simulate offline", "action")}${btn("logout", "Simulate failed server sign-out", "action")}`
-              : `<h2>${tab === 0 ? "Inbox" : "Documents"}</h2>${tab === 1 ? btn("folders", (folder < 0 ? "All documents" : cats[folder]) + " · Browse folders", "action") : "<p>Waiting to be filed</p>"}${list()}`;
+              : `<h2>${tab === 0 ? "Inbox" : "Documents"}</h2>${tab === 0 ? "<p>Waiting to be filed</p>" : ""}${list()}`;
       el("page").innerHTML =
         id < 0
           ? body
           : wide
             ? `<div class="split"><section>${body}</section><section>${detail()}</section></div>`
             : detail();
+      if (step === 4 && id >= 0) {
+        el("page").insertAdjacentHTML(
+          "beforeend",
+          `<label class="row"><input type="checkbox" id="single" ${singleLanguage ? "checked" : ""}>Demo: only English configured</label>`,
+        );
+      }
       if (reader && id >= 0) matches();
       el("page").scrollTop = 0;
     }
@@ -832,30 +876,54 @@
         `<h3>Riya Shah</h3><p>riya@example.org</p><span class="label">Filing system</span>H01 · Home archive<span class="label">Verified host</span>archive.example.org<p class="${offline ? "warn" : "good"}">${offline ? "Working offline" : "Signed in"}</p>${btn(offline ? "offline" : "web", offline ? "Retry connection" : "Open Suchi web app", "action")}<small>Sample account · no real connection</small>`,
       );
     }
-    function folders(file) {
+    function fileUnder(file) {
       sheet(
-        file == null ? "Browse folders" : "File under…",
-        `<input type="search" id="category" aria-label="Filter folders" placeholder="Code or category"><div class="card">${file == null ? btn("folder:-1", "All documents") : ""}${cats
-          .map((c, k) => {
-            let count = docs.filter((d) => d[1] === k).length;
-            return file == null && !count
-              ? ""
-              : btn(
-                  file == null ? "folder:" + k : `move:${file}:${k}`,
-                  `<b class="chip">${codes[k]}</b><span class="fill">${c}</span>${count}`,
-                );
-          })
-          .join("")}</div>`,
+        "File under…",
+        `<input type="search" id="category" aria-label="Filter categories" placeholder="Code or category"><div class="card">${cats.map((c, k) => btn(`move:${file}:${k}`, `<b class="chip">${codes[k]}</b><span class="fill">${c}</span>`)).join("")}</div>`,
+      );
+    }
+    const trackers = ["Electricity bills", "Payslips", "Bank statements"];
+    const months =
+      "January February March April May June July August September October November December".split(
+        " ",
+      );
+    function counts(i) {
+      if (i === -1) {
+        const ids = filtered();
+        return months.map((_, m) => Number(ids.includes(m)));
+      }
+      const gaps = [[basis === "Issued" ? 2 : 3, 8], [1, 2, 5], [2]][i];
+      return months.map((_, m) =>
+        gaps.includes(m) ? 0 : m === 4 && i === 0 ? 2 : 1,
       );
     }
     function coverage() {
-      let months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+      const heading =
+        tracker === -1 ? esc(query || names[lang]) : trackers[tracker];
+      const controls = `<div class="row spread"><b>${year}</b><select id="basis" aria-label="Date basis" style="width:55%">${["Issued", "Service"].map((b) => `<option ${basis === b ? "selected" : ""}>${b}</option>`).join("")}</select></div>`;
+      if (comparing) {
+        sheet(
+          "Compare all",
+          controls +
+            `<small>? Check · Number of files</small>` +
+            trackers
+              .map((name, i) => {
+                const c = counts(i);
+                return `${btn("check:" + i, name + " · " + c.filter((n) => !n).length + " to check ›", "blue")}<div class="grid">${c.map((n, m) => btn(`month:${m}:${i}`, `${months[m].slice(0, 3)}<b>${n || "?"}</b>`, n ? "" : "gap")).join("")}</div>`;
+              })
+              .join(""),
+        );
+        return;
+      }
+      const c = counts(tracker),
+        gaps = c.filter((n) => !n).length;
       sheet(
         "Monthly coverage",
-        `<p>Electricity bills</p><div class="row spread">${btn("year:-1", "‹")}<b>${year}</b>${btn("year:1", "›")}<select id="basis" aria-label="Date basis" style="width:45%">${["Issued", "Service"].map((b) => `<option ${basis === b ? "selected" : ""}>${b}</option>`).join("")}</select></div><div class="grid">${months.map((m, i) => btn("month:" + m, `${m}<b>${year !== 2026 || [basis === "Issued" ? 2 : 3, 9].includes(i) ? 0 : 1}</b>`, year !== 2026 || [basis === "Issued" ? 2 : 3, 9].includes(i) ? "gap" : "")).join("")}</div>${btn("month:Unknown", "Unknown month · 1", "action")}<small>Zero means no matches. Check undated bills too.</small>`,
+        `${tracker < 0 ? "" : btn("compare", "‹ Compare all", "blue")}<h3>${heading}</h3>${controls}<h3>${gaps} ${gaps === 1 ? "month" : "months"} to check</h3><small>${12 - gaps} of 12 finished months matched.</small><div class="segments">${c.map((n) => `<i class="${n ? "" : "gap"}"></i>`).join("")}</div>${c.map((n, m) => (n ? "" : btn("month:" + m, `<span>${months[m]} ${year}</span><small>No match ›</small>`, "row check"))).join("")}<details><summary>Matched months (${12 - gaps})</summary>${c.map((n, m) => (!n ? "" : btn("month:" + m, `${months[m]} · ${n} ›`, "action"))).join("")}</details>${tracker < 0 ? "" : btn("month:-1", "Unknown month · 1", "action")}<small>Unknown dates span all years.</small>`,
       );
     }
     function rescan() {
+      if (singleLanguage) return queueRescan();
       sheet(
         "Rescan document",
         `<p>${esc(docs[id][0])}</p><span class="label">OCR languages · this run only</span><small>Leave all unchecked to use archive defaults.</small>${Object.values(
@@ -864,6 +932,15 @@
           .map((n) => `<label><input type="checkbox" value="${n}">${n}</label>`)
           .join("")}${btn("start", "Start rescan", "primary")}`,
       );
+    }
+    function queueRescan() {
+      jobs.unshift([docs[id][0], 1]);
+      const choice = Array.from(
+        document.querySelectorAll(".sheet input:checked"),
+        (x) => x.value,
+      ).join(", ");
+      go(5);
+      notify("Rescan queued · " + (choice || "Archive defaults"));
     }
     function move(d) {
       const a = filtered(),
@@ -879,16 +956,19 @@
       switch (e.target.id) {
         case "query":
           query = v;
-          el("results").innerHTML = list();
+          el("results").innerHTML = searchBody();
           break;
         case "lang":
           lang = v;
-          el("results").innerHTML = list();
+          el("results").innerHTML = searchBody();
           break;
         case "term":
           term = v;
           hit = 0;
           matches();
+          break;
+        case "single":
+          singleLanguage = e.target.checked;
           break;
         case "basis":
           basis = v;
@@ -927,7 +1007,7 @@
           render();
           break;
         case "tab":
-          go([1, 2, 5, 0, 6][n]);
+          go([1, 2, 5, 3, 6][n]);
           closeSheet();
           break;
         case "profile":
@@ -985,15 +1065,7 @@
           move(a === "prev" ? -1 : 1);
           break;
         case "file":
-          folders(n);
-          break;
-        case "folders":
-          folders();
-          break;
-        case "folder":
-          folder = n;
-          closeSheet();
-          render();
+          fileUnder(n);
           break;
         case "move":
           undo = [n, docs[n][1]];
@@ -1021,40 +1093,59 @@
           closeSheet();
           render();
           break;
+        case "saved":
+          go(0);
+          break;
+        case "compare":
+          comparing = true;
+          coverage();
+          break;
+        case "once":
+        case "tracker":
+        case "check":
+          tracker = a === "once" ? -1 : n;
+          comparing = false;
+          coverage();
+          break;
         case "coverage":
           coverage();
           break;
-        case "year":
-          year += n;
-          coverage();
-          break;
-        case "month":
+        case "month": {
+          if (w !== undefined) tracker = Number(w);
+          const title =
+            tracker < 0 ? esc(query || names[lang]) : trackers[tracker];
+          const count = n < 0 ? 1 : counts(tracker)[n];
           sheet(
-            v + " · " + basis,
-            (v === "Unknown" || b.querySelector("b").textContent === "1"
-              ? btn("bill", "Cedar Electric bill", "action")
-              : "<p>No matching documents.</p>") +
-              btn("coverage", "‹ All months", "blue"),
+            n < 0 ? "Unknown month" : months[n] + " " + year,
+            `<p>${title} · ${basis}</p>` +
+              (count
+                ? Array.from({ length: count }, (_, k) =>
+                    btn(
+                      `sample:${n}:${k}`,
+                      `${tracker < 0 ? esc(docs[n][0]) : title} · ${n < 0 ? "Scan 084" : months[n]}${k ? " amendment" : ""} ›`,
+                      "action",
+                    ),
+                  ).join("")
+                : `<p>No match. Check undated files or try a different date basis.</p>${tracker < 0 ? "" : btn("month:-1", "Review unknown month (1)", "action")}`) +
+              btn(
+                "coverage",
+                comparing ? "‹ Compare all" : "‹ Checklist",
+                "blue",
+              ),
           );
           break;
-        case "bill":
-          closeSheet();
-          tab = 1;
-          folder = -1;
-          id = 2;
-          render();
+        }
+        case "sample":
+          sheet(
+            "Sample document",
+            `<h3>${tracker < 0 ? esc(docs[n][0]) : trackers[tracker]}</h3><p>${n < 0 ? "Unknown date" : months[n] + " " + year}${w === "1" ? " amendment" : ""}</p><article>${tracker < 0 ? esc(docs[n][3]) : ["Cedar Electric · 205 kWh", "Acme Payroll · Monthly", "North Bank · Account ending 8206"][tracker]}</article>${btn("coverage", "‹ Monthly coverage", "blue")}`,
+          );
           break;
         case "rescan":
           rescan();
           break;
         case "start":
-          jobs.unshift([docs[id][0], 1]);
-          let choice = Array.from(
-            document.querySelectorAll(".sheet input:checked"),
-            (x) => x.value,
-          ).join(", ");
-          go(5);
-          notify("Rescan queued · " + (choice || "Archive defaults"));
+          queueRescan();
           break;
         case "pause":
           paused = !paused;
@@ -1101,7 +1192,7 @@
           );
           rows[selected]?.focus();
         }
-        if (e.key === "f" && rows[selected]) folders(filtered()[selected]);
+        if (e.key === "f" && rows[selected]) fileUnder(filtered()[selected]);
       }
     });
     reset();

@@ -2,15 +2,16 @@
 
 ## Unreleased
 
-- Track missing monthly statements and bills from **Search → Saved Views**.
-  Check gaps against undated files, switch date roles and open matching files.
+- **Search → Monthly coverage** shows a checklist for each tracker and a
+  **Compare all** overview. Check a search once without saving it on supported
+  servers. Review undated files before deciding a month is missing.
 - Filter by language, jump from highlighted excerpts into searchable document
   text and move between loaded documents without losing your place.
-- Undo filing, refile from Documents and browse populated folders when permitted.
+- Refile from Documents and undo filing just above the navigation dock.
   Saved Views respect versions and date-added sorting. Tags use display names
   when available, and rows skip missing thumbnails.
-- See when uploads are being read, classified or paused. Queue a rescan with
-  optional OCR languages for that run.
+- See when uploads are being read, classified or paused. Rescans queue in
+  one tap unless there are multiple OCR languages to choose from.
 - Tap your initials for account and connection details. Sign-out warns when
   the server could not confirm revocation.
 

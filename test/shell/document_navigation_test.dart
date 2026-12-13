@@ -1160,6 +1160,35 @@ void main() {
     expect(archive.listRequests.length, greaterThan(requestsBefore));
   });
 
+  testNavigation(
+    'next and previous use loaded Inbox order and Back returns once',
+    (tester) async {
+      await showShell(tester);
+      await tester.tap(find.text('Receipt 066'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Next document'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DocumentDetailScreen>(find.byType(DocumentDetailScreen))
+            .documentId,
+        67,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DocumentDetailScreen>(find.byType(DocumentDetailScreen))
+            .documentId,
+        66,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(DocumentDetailScreen), findsNothing);
+      expect(find.text('Receipt 066'), findsOneWidget);
+    },
+  );
+
   testNavigation('filing from detail refreshes the Inbox', (tester) async {
     await showShell(tester);
     await tester.tap(find.text('Receipt 066'));

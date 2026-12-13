@@ -13,6 +13,7 @@ import '../approvals/approvals_screen.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
 import '../detail/document_detail_screen.dart';
+import '../detail/document_text_screen.dart';
 import '../documents/document_list_mode.dart';
 import '../documents/documents_screen.dart';
 import '../documents/jd_category_store.dart';
@@ -24,6 +25,7 @@ import '../scan/scan_database.dart';
 import '../scan/scan_queue_screen.dart';
 import '../scan/scan_queue_store.dart';
 import '../scan/scanner_bridge.dart';
+import '../scan/upload_coordinator.dart';
 import '../search/saved_views.dart';
 import '../search/search_screen.dart';
 import '../share/share_import_controller.dart';
@@ -299,7 +301,12 @@ class _SuchiShellState extends State<SuchiShell> {
     });
   }
 
-  Future<void> _openDocument(int id) async {
+  Future<void> _openDocument(
+    int id, [
+    List<int> ids = const [],
+    SearchHit? passage,
+    String? term,
+  ]) async {
     final client = _client;
     final categories = _categories;
     final identity = _currentIdentity;
@@ -314,12 +321,24 @@ class _SuchiShellState extends State<SuchiShell> {
     navigator.popUntil((route) => route.isFirst);
     if (!_documentOpen && mounted) setState(() => _documentOpen = true);
     await navigator.push<void>(
-      _documentRoute(
-        id: id,
-        client: client,
-        categories: categories,
-        identity: identity,
-      ),
+      passage != null && !passage.isSensitive
+          ? MaterialPageRoute(
+              builder: (_) => DocumentTextScreen(
+                documentId: id,
+                title: passage.title,
+                sensitivity: passage.sensitivity,
+                client: client,
+                session: widget.services.session,
+                initialFind: term,
+              ),
+            )
+          : _documentRoute(
+              id: id,
+              ids: ids,
+              client: client,
+              categories: categories,
+              identity: identity,
+            ),
     );
     if (mounted &&
         serial == _documentRouteSerial &&
@@ -350,20 +369,36 @@ class _SuchiShellState extends State<SuchiShell> {
     required SuchiClient client,
     required JdCategoryStore categories,
     required AccountIdentity identity,
-  }) => MaterialPageRoute(
-    settings: RouteSettings(name: '/documents/$id'),
-    builder: (context) => DocumentDetailScreen(
-      key: ValueKey((identity, id)),
-      documentId: id,
-      client: client,
-      session: widget.services.session,
-      cache: widget.services.thumbnails,
-      categories: categories,
-      files: widget.services.documentFiles,
-      offlineDocuments: widget.services.offlineDocuments,
-      onChanged: _refreshArchive,
-    ),
-  );
+    List<int> ids = const [],
+  }) {
+    final index = ids.indexOf(id);
+    void move(int target) {
+      if (mounted &&
+          identity == _currentIdentity &&
+          identical(client, _client)) {
+        _openDocument(ids[target], ids);
+      }
+    }
+
+    return MaterialPageRoute(
+      settings: RouteSettings(name: '/documents/$id'),
+      builder: (context) => DocumentDetailScreen(
+        key: ValueKey((identity, id)),
+        documentId: id,
+        client: client,
+        session: widget.services.session,
+        cache: widget.services.thumbnails,
+        categories: categories,
+        files: widget.services.documentFiles,
+        offlineDocuments: widget.services.offlineDocuments,
+        onChanged: _refreshArchive,
+        onPrevious: index > 0 ? () => move(index - 1) : null,
+        onNext: index >= 0 && index + 1 < ids.length
+            ? () => move(index + 1)
+            : null,
+      ),
+    );
+  }
 
   void _clearDocumentDetail() {
     _documentRouteSerial++;
@@ -476,6 +511,7 @@ class _SuchiShellState extends State<SuchiShell> {
         cache: widget.services.thumbnails,
         categories: categories,
         onOpenDocument: _openDocument,
+        onOpenResults: _openDocument,
         onInitialLoadComplete: (empty) =>
             _initialInboxLoaded(client, startupIdentity, empty),
         approvals: _approvals,
@@ -495,6 +531,7 @@ class _SuchiShellState extends State<SuchiShell> {
         network: widget.services.network,
         onOpenSearch: _openSearchFromDocuments,
         onOpenDocument: _openDocument,
+        onOpenResults: _openDocument,
         onOpenOfflineDocument: _openOfflineDocument,
         approvals: _approvals,
       ),
@@ -504,6 +541,9 @@ class _SuchiShellState extends State<SuchiShell> {
         session: widget.services.session,
         cache: widget.services.thumbnails,
         onOpenDocument: _openDocument,
+        onOpenResults: _openDocument,
+        onOpenPassage: (hit, term) =>
+            _openDocument(hit.id, const [], hit, term),
         onOpenSavedView: _openSavedView,
         savedViews: _savedViews,
         active: _selected == 3,
@@ -753,7 +793,7 @@ class _SuchiShellState extends State<SuchiShell> {
         identity: identity,
         offlineDocuments: widget.services.offlineDocuments,
         importer: widget.services.shareImport,
-        uploadsEnabled: widget.services.uploads.isActive,
+        uploads: widget.services.uploads,
         unavailable: _queueUnavailable.value,
         onView: _openQueue,
       );
@@ -885,7 +925,7 @@ class _ActivityBar extends StatelessWidget {
     required this.identity,
     required this.importer,
     required this.offlineDocuments,
-    required this.uploadsEnabled,
+    required this.uploads,
     required this.unavailable,
     required this.onView,
     super.key,
@@ -895,7 +935,7 @@ class _ActivityBar extends StatelessWidget {
   final AccountIdentity? identity;
   final ShareImportController importer;
   final OfflineDocumentStore offlineDocuments;
-  final bool uploadsEnabled;
+  final UploadCoordinator uploads;
   final bool unavailable;
   final VoidCallback onView;
 
@@ -903,6 +943,9 @@ class _ActivityBar extends StatelessWidget {
     ScanUpload? uploading;
     var queued = 0;
     var processing = 0;
+    var paused = 0;
+    UploadProcessing? stage;
+    final uploadsEnabled = uploads.isActive;
     var failed = 0;
     var unassigned = 0;
     var processingRetry = false;
@@ -924,6 +967,8 @@ class _ActivityBar extends StatelessWidget {
           queuedRetry |= retry;
         case 'processingServer':
           processing++;
+          stage = uploads.processingFor(row);
+          if (stage == UploadProcessing.paused) paused++;
           processingRetry |= retry;
         case 'uploadFailed':
         case 'processingFailed':
@@ -1045,11 +1090,25 @@ class _ActivityBar extends StatelessWidget {
         Icons.schedule,
       );
     }
+    if (processing > 0 && processing == paused) {
+      return describe(
+        'paused',
+        'Processing paused',
+        '${documents(processing)} uploaded · Waiting for Suchi',
+        Icons.pause_circle_outline,
+        includeProcessing: false,
+      );
+    }
     if (processing > 0) {
       return describe(
         'processing',
         'Processing ${documents(processing)}',
-        'Uploaded · Processing in Suchi',
+        switch (processing == 1 ? stage : null) {
+          UploadProcessing.reading => 'Uploaded · Reading document',
+          UploadProcessing.classifying => 'Uploaded · Classifying document',
+          UploadProcessing.waiting => 'Uploaded · Waiting for Suchi',
+          _ => 'Uploaded · Processing in Suchi',
+        },
         Icons.hourglass_top,
         working: true,
         includeProcessing: false,

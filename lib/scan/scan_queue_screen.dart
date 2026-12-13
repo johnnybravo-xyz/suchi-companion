@@ -1026,13 +1026,38 @@ class _QueueRowState extends State<_QueueRow> {
         '${upload.bytesSent} of ${upload.byteSize} bytes sent.',
         colors.accent,
       ),
-      'processingServer' => _QueueStatus(
-        'Processing',
-        upload.lastErrorMessage == null
-            ? 'Accepted. Suchi is filing and indexing it.'
-            : 'Accepted. Waiting to check processing again. ${upload.lastErrorMessage}',
-        colors.accent,
-      ),
+      'processingServer' => switch (widget.uploads.processingFor(upload)) {
+        UploadProcessing.reading => _QueueStatus(
+          'Reading',
+          'Suchi is extracting text.',
+          colors.accent,
+        ),
+        UploadProcessing.classifying => _QueueStatus(
+          'Classifying',
+          'Suchi is working out where to file this document.',
+          colors.accent,
+        ),
+        UploadProcessing.waiting => _QueueStatus(
+          'Waiting for Suchi',
+          'Uploaded and queued for processing.',
+          colors.muted,
+        ),
+        UploadProcessing.paused => _QueueStatus(
+          'Processing paused',
+          'Uploaded. Suchi will continue when processing resumes.',
+          colors.warning,
+        ),
+        null when upload.lastErrorMessage != null => _QueueStatus(
+          'Waiting to check status',
+          'Uploaded. ${upload.lastErrorMessage}',
+          colors.muted,
+        ),
+        null => _QueueStatus(
+          'Processing',
+          'Uploaded. Waiting for Suchi to finish.',
+          colors.accent,
+        ),
+      },
       'filed' => _QueueStatus(
         'Filed',
         upload.restored
@@ -1051,7 +1076,7 @@ class _QueueRowState extends State<_QueueRow> {
         colors.warning,
       ),
       'processingFailed' => _QueueStatus(
-        'Check processing',
+        'Needs attention',
         upload.lastErrorMessage ?? 'Server processing needs attention.',
         colors.warning,
       ),

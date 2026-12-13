@@ -13,6 +13,8 @@ import 'network_monitor.dart';
 import 'scan_database.dart';
 import 'scan_queue_store.dart';
 
+enum UploadProcessing { reading, classifying, waiting, paused }
+
 final class UploadCoordinator extends ChangeNotifier {
   UploadCoordinator({
     required this._store,
@@ -35,6 +37,12 @@ final class UploadCoordinator extends ChangeNotifier {
   final Duration pollInterval;
   static const _leaseLifetime = Duration(minutes: 10);
   static const _leaseRetryDelay = Duration(seconds: 1);
+  static const _pauseCheckInterval = Duration(seconds: 15);
+
+  // Only the next poll needs to survive restarts. A fresh poll restores the
+  // live stage without overloading the queue's durable error fields.
+  final _processing = <String, UploadProcessing>{};
+  ({AccountIdentity identity, DateTime until, bool paused})? _pauseStatus;
 
   final String _leaseOwner = Uuid().v4();
 
@@ -52,6 +60,16 @@ final class UploadCoordinator extends ChangeNotifier {
   bool get isActive => _active;
   bool get isRunning => _running;
   String? get activeUploadId => _activeUploadId;
+
+  UploadProcessing? processingFor(ScanUpload upload) {
+    final identity = _currentIdentity();
+    if (upload.state != 'processingServer' ||
+        identity == null ||
+        !queueUploadBelongsToIdentity(upload, identity)) {
+      return null;
+    }
+    return _processing[upload.id];
+  }
 
   Future<void> start() async {
     if (_queueSubscription != null) return;
@@ -72,6 +90,8 @@ final class UploadCoordinator extends ChangeNotifier {
 
   Future<void> pause() async {
     _active = false;
+    _processing.clear();
+    _pauseStatus = null;
     _timer?.cancel();
     _timer = null;
     final abort = _abortUpload;
@@ -168,11 +188,17 @@ final class UploadCoordinator extends ChangeNotifier {
     }
   }
 
+  bool _isCurrent(SuchiClient client, AccountIdentity identity) =>
+      _active &&
+      !_disposed &&
+      identical(_currentClient(), client) &&
+      _currentIdentity() == identity;
+
   Future<void> _drainReadyWithLease(
     SuchiClient client,
     AccountIdentity identity,
   ) async {
-    while (_active && !_disposed) {
+    while (_isCurrent(client, identity)) {
       final leaseNowMs = _now().millisecondsSinceEpoch;
       final renewed = await _store.database.renewUploadLease(
         owner: _leaseOwner,
@@ -182,6 +208,7 @@ final class UploadCoordinator extends ChangeNotifier {
       if (!renewed) return;
 
       final uploads = await _store.allUploads();
+      if (!_isCurrent(client, identity)) return;
       final candidates = uploads
           .where(
             (upload) =>
@@ -208,7 +235,7 @@ final class UploadCoordinator extends ChangeNotifier {
       if (ready.state == 'queued') {
         await _upload(client, ready);
       } else {
-        await _pollProcessing(client, ready);
+        await _pollProcessing(client, identity, ready);
       }
       if (!await _network.isOnline()) return;
     }
@@ -335,7 +362,62 @@ final class UploadCoordinator extends ChangeNotifier {
     if (terminal) await _store.cleanupCompleted(now: _now());
   }
 
-  Future<void> _pollProcessing(SuchiClient client, ScanUpload upload) async {
+  // A retry can coexist with an older dead job. A running job can still
+  // finish while new work is paused, so prefer it to a pending job.
+  static PostIngestTask? _processingTask(TasksResponse tasks, int id) {
+    PostIngestTask? classifying;
+    PostIngestTask? pending;
+    PostIngestTask? dead;
+    for (final task in tasks.results) {
+      if (task.documentId != id ||
+          (task.kind != 'post-ingest' && task.kind != 'post-classify')) {
+        continue;
+      }
+      switch (task.state) {
+        case 'running':
+          if (task.kind == 'post-ingest') return task;
+          classifying ??= task;
+        case 'pending':
+          pending ??= task;
+        case 'dead':
+          dead ??= task;
+      }
+    }
+    return classifying ?? pending ?? dead;
+  }
+
+  Future<bool> _processingPaused(
+    SuchiClient client,
+    AccountIdentity identity,
+  ) async {
+    final cached = _pauseStatus;
+    if (cached != null &&
+        cached.identity == identity &&
+        _now().isBefore(cached.until)) {
+      return cached.paused;
+    }
+    var paused = false;
+    try {
+      paused = await client.processingPaused();
+    } on ApiException catch (error) {
+      if (error.expiresSession) rethrow;
+      // Stats are optional. Keep following the job on older servers.
+    }
+    if (_isCurrent(client, identity)) {
+      _pauseStatus = (
+        identity: identity,
+        until: _now().add(_pauseCheckInterval),
+        paused: paused,
+      );
+    }
+    return paused;
+  }
+
+  Future<void> _pollProcessing(
+    SuchiClient client,
+    AccountIdentity identity,
+    ScanUpload upload,
+  ) async {
     final documentId = upload.serverDocumentId;
     if (documentId == null) {
       await _terminalFailure(
@@ -346,59 +428,48 @@ final class UploadCoordinator extends ChangeNotifier {
       );
       return;
     }
-    try {
-      final tasks = await client.tasksForDocument(documentId);
-      final relevant = tasks.results
-          .where(
-            (task) =>
-                task.documentId == documentId &&
-                task.kind.startsWith('post-ingest'),
-          )
-          .toList(growable: false);
-      final dead = relevant.where((task) => task.state == 'dead').firstOrNull;
-      if (dead != null) {
+
+    Future<bool> finished(int id) async {
+      final tasks = await client.tasksForDocument(id);
+      if (!_isCurrent(client, identity)) return false;
+      final task = _processingTask(tasks, id);
+      if (task == null) return true;
+      if (task.state == 'dead') {
         await _terminalFailure(
           upload,
           state: 'processingFailed',
-          code: 'server_processing_failed',
-          message: dead.lastError ?? 'Suchi could not process the document.',
-          serverTaskId: dead.id,
+          code: id == documentId
+              ? 'server_processing_failed'
+              : 'split_processing_failed',
+          message:
+              task.lastError ??
+              (id == documentId
+                  ? 'Suchi could not process the document.'
+                  : 'Suchi could not process a split document.'),
+          serverTaskId: task.id,
         );
-        return;
+        return false;
       }
-      final active = relevant
-          .where((task) => task.state == 'pending' || task.state == 'running')
-          .firstOrNull;
-      if (active != null) {
-        await _scheduleProcessing(upload, serverTaskId: active.id);
-        return;
+      final stage = task.state == 'pending'
+          ? await _processingPaused(client, identity)
+                ? UploadProcessing.paused
+                : UploadProcessing.waiting
+          : task.kind == 'post-ingest'
+          ? UploadProcessing.reading
+          : UploadProcessing.classifying;
+      if (_isCurrent(client, identity)) {
+        await _scheduleProcessing(upload, stage: stage, serverTaskId: task.id);
       }
+      return false;
+    }
 
+    try {
+      if (!await finished(documentId)) return;
       final children = await client.splitDocuments(documentId);
+      if (!_isCurrent(client, identity)) return;
       if (children.isNotEmpty) {
         for (final child in children) {
-          final childTasks = await client.tasksForDocument(child.id);
-          final childDead = childTasks.results
-              .where((task) => task.state == 'dead')
-              .firstOrNull;
-          if (childDead != null) {
-            await _terminalFailure(
-              upload,
-              state: 'processingFailed',
-              code: 'split_processing_failed',
-              message:
-                  childDead.lastError ??
-                  'Suchi could not process a split document.',
-              serverTaskId: childDead.id,
-            );
-            return;
-          }
-          if (childTasks.results.any(
-            (task) => task.state == 'pending' || task.state == 'running',
-          )) {
-            await _scheduleProcessing(upload);
-            return;
-          }
+          if (!await finished(child.id)) return;
         }
         await _completeProcessing(
           upload,
@@ -408,6 +479,7 @@ final class UploadCoordinator extends ChangeNotifier {
       }
 
       final detail = await client.document(documentId);
+      if (!_isCurrent(client, identity)) return;
       if (detail.trashedAt != null) {
         await _terminalFailure(
           upload,
@@ -417,14 +489,23 @@ final class UploadCoordinator extends ChangeNotifier {
         );
         return;
       }
+      // Classification may have started between the jobs and detail reads.
+      if (detail.processing) {
+        await _scheduleProcessing(upload);
+        return;
+      }
       await _completeProcessing(upload);
     } on ApiException catch (error) {
+      if (!_isCurrent(client, identity)) return;
+      _processing.remove(upload.id);
       await _handleApiFailure(
         upload,
         error,
         uploadAttempt: upload.attemptCount,
       );
     } catch (_) {
+      if (!_isCurrent(client, identity)) return;
+      _processing.remove(upload.id);
       await _scheduleRetry(
         upload,
         uploadAttempt: upload.attemptCount,
@@ -436,8 +517,17 @@ final class UploadCoordinator extends ChangeNotifier {
 
   Future<void> _scheduleProcessing(
     ScanUpload upload, {
+    UploadProcessing? stage,
     int? serverTaskId,
   }) async {
+    if (stage == null) {
+      _processing.remove(upload.id);
+    } else {
+      _processing[upload.id] = stage;
+    }
+    final delay = stage == UploadProcessing.paused
+        ? _pauseCheckInterval
+        : pollInterval;
     final nowMs = _now().millisecondsSinceEpoch;
     await (_store.database.update(
       _store.database.scanUploads,
@@ -445,7 +535,10 @@ final class UploadCoordinator extends ChangeNotifier {
       ScanUploadsCompanion(
         state: const Value('processingServer'),
         serverTaskId: Value(serverTaskId),
-        nextAttemptAtMs: Value(nowMs + pollInterval.inMilliseconds),
+        nextAttemptAtMs: Value(nowMs + delay.inMilliseconds),
+        lastErrorCode: const Value(null),
+        lastErrorMessage: const Value(null),
+        requestId: const Value(null),
         updatedAtMs: Value(nowMs),
       ),
     );
@@ -455,6 +548,7 @@ final class UploadCoordinator extends ChangeNotifier {
     ScanUpload upload, {
     List<int> splitDocumentIds = const [],
   }) async {
+    _processing.remove(upload.id);
     final nowMs = _now().millisecondsSinceEpoch;
     await (_store.database.update(
       _store.database.scanUploads,
@@ -468,6 +562,7 @@ final class UploadCoordinator extends ChangeNotifier {
         nextAttemptAtMs: const Value(null),
         lastErrorCode: const Value(null),
         lastErrorMessage: const Value(null),
+        requestId: const Value(null),
         completedAtMs: Value(nowMs),
         updatedAtMs: Value(nowMs),
       ),
@@ -513,6 +608,8 @@ final class UploadCoordinator extends ChangeNotifier {
           updatedAtMs: Value(nowMs),
         ),
       );
+      // A headless worker has no session controller to pause the drain.
+      _active = false;
       unawaited(_onUnauthorized(error).onError((_, _) {}));
       return;
     }
@@ -583,6 +680,7 @@ final class UploadCoordinator extends ChangeNotifier {
     String? requestId,
     int? serverTaskId,
   }) async {
+    _processing.remove(upload.id);
     final nowMs = _now().millisecondsSinceEpoch;
     await (_store.database.update(
       _store.database.scanUploads,

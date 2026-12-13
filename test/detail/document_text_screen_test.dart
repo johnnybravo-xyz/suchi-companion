@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -233,6 +234,169 @@ void main() {
     );
   }
 
+  testWidgets('find is literal, case-insensitive and wraps both ways', (
+    tester,
+  ) async {
+    const content = 'First [B.2]+ then b12 and [b.2]+';
+    await _show(tester, respond: (_) async => _text(content));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '[b.2]+');
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(_highlight(tester), '[B.2]+');
+    await tester.tap(find.byTooltip('Previous match'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 2'), findsOneWidget);
+    expect(_highlight(tester), '[b.2]+');
+    await tester.tap(find.byTooltip('Next match'));
+    await tester.pumpAndSettle();
+    expect(_highlight(tester), '[B.2]+');
+    await tester.enterText(find.byType(TextField), 'absent');
+    await tester.pumpAndSettle();
+    expect(find.text('No matches'), findsOneWidget);
+    expect(find.widgetWithText(SelectableText, content), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear find'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matches'), findsNothing);
+    expect(find.byTooltip('Next match'), findsNothing);
+  });
+
+  testWidgets(
+    'initial find scrolls to the passage without opening the keyboard',
+    (tester) async {
+      const term = 'CAFÉ';
+      final content = '${'x' * 12000}${'line\n' * 250}café\n${'line\n' * 80}';
+      await _show(
+        tester,
+        initialFind: term,
+        scale: 2,
+        respond: (_) async => _text(content),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(find.text('Part 2 of 2'), findsOneWidget);
+      expect(_highlight(tester), 'café');
+      final reader = find.descendant(
+        of: find.byType(SelectableText),
+        matching: find.byType(EditableText),
+      );
+      final render = tester.state<EditableTextState>(reader).renderEditable;
+      final rect = render.getLocalRectForCaret(
+        const TextPosition(offset: 1250),
+      );
+      final visible = tester.getRect(find.byType(SingleChildScrollView));
+      expect(visible.contains(render.localToGlobal(rect.center)), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('find keeps a phrase spanning a surrogate page break intact', (
+    tester,
+  ) async {
+    final first = 'x' * 11998;
+    await _show(
+      tester,
+      initialFind: 'a\u{10400}b',
+      respond: (_) async => _text('${first}A\u{10428}B end'),
+    );
+    await tester.pumpAndSettle();
+    expect(_highlight(tester), 'A\u{10428}B');
+    final span = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .textSpan!;
+    expect(span.toPlainText().length, lessThanOrEqualTo(12000));
+    await tester.enterText(find.byType(TextField), '\u{10400}');
+    await tester.pumpAndSettle();
+    expect(_highlight(tester), '\u{10428}');
+    expect(find.text('Part 2 of 2'), findsOneWidget);
+  });
+
+  testWidgets('keyboard find navigates distant matches and clears on Escape', (
+    tester,
+  ) async {
+    await _show(tester, respond: (_) async => _text('${'a' * 12000}A'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+      isTrue,
+    );
+    await tester.enterText(find.byType(TextField), 'a');
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('12001 of 12001'), findsOneWidget);
+    expect(_highlight(tester), 'A');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 12001'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f3);
+    await tester.pumpAndSettle();
+    expect(find.text('2 of 12001'), findsOneWidget);
+    expect(_highlight(tester), 'a');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Next match'), findsNothing);
+  });
+
+  testWidgets('find waits for consent and clears on background and sign-out', (
+    tester,
+  ) async {
+    final session = await _show(
+      tester,
+      sensitivity: 'restricted',
+      initialFind: 'receipt',
+      respond: (_) async => _text('Private Receipt', sensitivity: 'restricted'),
+    );
+    await tester.pump();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('receipt'), findsNothing);
+    await tester.tap(find.text('Reveal text'));
+    await tester.pumpAndSettle();
+    expect(_highlight(tester), 'Receipt');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Load text'));
+    await tester.pump();
+    await tester.tap(find.text('Reveal text'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+    await tester.enterText(find.byType(TextField), 'private');
+    await tester.pumpAndSettle();
+    await session.signOut();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(SelectableText), findsNothing);
+    expect(find.textContaining('The account changed.'), findsOneWidget);
+  });
+
+  testWidgets('find remains usable on a narrow phone with large text', (
+    tester,
+  ) async {
+    await _show(tester, scale: 2, respond: (_) async => _text('a' * 12000));
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'a');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Previous match'));
+    await tester.pumpAndSettle();
+    expect(find.text('12000 of 12000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('long text pages preserve a Unicode character at the boundary', (
     tester,
   ) async {
@@ -253,10 +417,20 @@ void main() {
   });
 }
 
+String _highlight(WidgetTester tester) {
+  final span = tester
+      .widget<SelectableText>(find.byType(SelectableText))
+      .textSpan!;
+  return span.children!
+      .singleWhere((span) => span.style?.backgroundColor != null)
+      .toPlainText();
+}
+
 Future<SessionController> _show(
   WidgetTester tester, {
   required Future<http.Response> Function(http.Request) respond,
   String sensitivity = '',
+  String? initialFind,
   TargetPlatform platform = TargetPlatform.android,
   double scale = 1,
 }) async {
@@ -301,6 +475,7 @@ Future<SessionController> _show(
       home: DocumentTextScreen(
         documentId: 91,
         title: 'Electricity bill',
+        initialFind: initialFind,
         sensitivity: sensitivity,
         client: session.client!,
         session: session,

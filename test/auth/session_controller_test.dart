@@ -533,6 +533,69 @@ void main() {
     },
   );
 
+  for (final status in [204, 401]) {
+    test('logout returning $status needs no further action', () async {
+      final vault = _MemoryVault(initial: _storedWithSnapshot());
+      final controller = SessionController(
+        vault: vault,
+        clientFactory: (origin, token) => SuchiClient(
+          origin: origin,
+          token: token,
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/api/logout') {
+              return http.Response('', status);
+            }
+            return http.Response(
+              _fixture(
+                request.url.path == '/api/handshake'
+                    ? 'handshake.json'
+                    : 'whoami.json',
+              ),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      expect(controller.state, SessionState.signedIn);
+
+      expect(await controller.signOut(), isTrue);
+      expect(controller.state, SessionState.signedOut);
+      expect(controller.revocationUnconfirmed, isFalse);
+      expect(controller.errorMessage, isNull);
+      expect(vault.saved, isNull);
+    });
+  }
+
+  test('offline sign-out forgets credentials without reconnecting', () async {
+    final vault = _MemoryVault(initial: _storedWithSnapshot());
+    final requests = <String>[];
+    final controller = SessionController(
+      vault: vault,
+      clientFactory: (origin, token) => SuchiClient(
+        origin: origin,
+        token: token,
+        httpClient: MockClient((request) async {
+          requests.add(request.url.path);
+          throw const SocketException('offline');
+        }),
+      ),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    expect(controller.state, SessionState.offline);
+
+    expect(await controller.signOut(), isTrue);
+    expect(controller.state, SessionState.signedOut);
+    expect(controller.revocationUnconfirmed, isTrue);
+    expect(controller.canRetryStoredCredentials, isFalse);
+    expect(controller.identity, isNull);
+    expect(await vault.read(), isNull);
+    expect(requests, ['/api/handshake']);
+  });
+
   test('a revoked pairing ends the account like a sign-out', () async {
     final ended = <int>[];
     final controller = SessionController(

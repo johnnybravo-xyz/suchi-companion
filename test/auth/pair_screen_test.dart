@@ -58,6 +58,60 @@ void main() {
     expect(find.byKey(const ValueKey('pair-password')), findsOneWidget);
   });
 
+  testWidgets(
+    'network loss at logout shows local success and web instructions',
+    (tester) async {
+      final controller = SessionController(
+        vault: _EmptyVault(),
+        clientFactory: (origin, token) => SuchiClient(
+          origin: origin,
+          token: token,
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/api/logout') {
+              throw const SocketException('offline');
+            }
+            return http.Response(
+              _fixture(
+                request.url.path == '/api/handshake'
+                    ? 'handshake.json'
+                    : 'whoami.json',
+              ),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+      addTearDown(controller.dispose);
+      const address = 'https://suchi.example.com';
+      await controller.pairWithToken(serverAddress: address, token: 'a' * 64);
+      expect(controller.state, SessionState.signedIn);
+      expect(await controller.signOut(), isTrue);
+
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SuchiTheme.light,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: PairScreen(session: controller),
+          ),
+        ),
+      );
+      expect(find.textContaining('Signed out on this device.'), findsOneWidget);
+      expect(find.textContaining('Settings → Mobile app'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+
+      await controller.verifyServerAddress(address);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Signed out on this device.'), findsNothing);
+    },
+  );
+
   testWidgets('rejects an HTTP DNS origin without making a request', (
     tester,
   ) async {

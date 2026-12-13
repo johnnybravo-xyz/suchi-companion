@@ -67,6 +67,7 @@ final class OfflineDocument {
     updatedAt: document.updatedAt,
     trashedAt: document.trashedAt,
     tags: document.tags,
+    tagNames: document.tagNames,
     correspondents: document.correspondents
         .map((correspondent) => correspondent.name)
         .toList(growable: false),
@@ -891,6 +892,7 @@ final class OfflineDocumentStore extends ChangeNotifier {
           },
       ],
       'tags': document.tags,
+      if (document.tagNames.isNotEmpty) 'tag_names': document.tagNames,
       'correspondents': [
         for (final correspondent in document.correspondents)
           {
@@ -911,7 +913,8 @@ final class OfflineDocumentStore extends ChangeNotifier {
   };
 
   static bool _validDocumentShape(Map<String, dynamic> value) {
-    if (!_hasExactKeys(value, const {
+    if (!_hasExactKeys(value, {
+      if (value.containsKey('tag_names')) 'tag_names',
       'id',
       'title',
       'mime_type',

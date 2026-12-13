@@ -284,6 +284,26 @@ final class SavedView {
   bool get available => filter != null;
 }
 
+const coverageBases = {'document', 'any', ..._dateRoles};
+
+typedef CoverageWindow = ({String from, String to, String basis});
+
+CoverageWindow _coverageWindow(Object? raw) {
+  final window = _object(raw, 'coverage');
+  final from = _string(window, 'from');
+  final to = _string(window, 'to');
+  final basis = _string(window, 'basis');
+  final month = RegExp(r'^[1-9]\d{3}-(0[1-9]|1[0-2])$');
+  if (window.length != 3 ||
+      !month.hasMatch(from) ||
+      !month.hasMatch(to) ||
+      from.compareTo(to) > 0 ||
+      !coverageBases.contains(basis)) {
+    throw const ApiFormatException('Invalid Saved View coverage window.');
+  }
+  return (from: from, to: to, basis: basis);
+}
+
 final class SavedViewFilter {
   const SavedViewFilter({
     required this.query,
@@ -294,6 +314,8 @@ final class SavedViewFilter {
     required this.sensitivity,
     required this.ordering,
     required this.documentIds,
+    this.version,
+    this.coverage,
   });
 
   factory SavedViewFilter.fromJsonString(String encoded) {
@@ -318,6 +340,8 @@ final class SavedViewFilter {
       'sensitivity',
       'ordering',
       'document_ids',
+      'version',
+      'coverage',
     };
     final unknown = decoded.keys.where((key) => !allowedKeys.contains(key));
     if (unknown.isNotEmpty) {
@@ -345,11 +369,18 @@ final class SavedViewFilter {
         }.contains(sensitivity)) {
       throw const ApiFormatException('Saved View sensitivity is unsupported.');
     }
+    final version = _filterString(decoded, 'version');
+    if (version != null &&
+        !const {'latest', 'older', 'all'}.contains(version)) {
+      throw const ApiFormatException('Saved View version is unsupported.');
+    }
     final ordering = _filterString(decoded, 'ordering');
     if (ordering != null &&
         !const {
           'created_at',
           '-created_at',
+          'added_at',
+          '-added_at',
           'updated_at',
           '-updated_at',
           'title',
@@ -371,6 +402,10 @@ final class SavedViewFilter {
       sensitivity: sensitivity,
       ordering: ordering,
       documentIds: documentIds,
+      version: version,
+      coverage: decoded.containsKey('coverage')
+          ? _coverageWindow(decoded['coverage'])
+          : null,
     );
   }
 
@@ -382,6 +417,8 @@ final class SavedViewFilter {
   final String? sensitivity;
   final String? ordering;
   final List<int> documentIds;
+  final String? version;
+  final CoverageWindow? coverage;
 
   Map<String, String> get queryParameters => {
     if (query != null && query!.isNotEmpty) 'q': query!,
@@ -393,12 +430,15 @@ final class SavedViewFilter {
     if (sensitivity != null && sensitivity!.isNotEmpty)
       'sensitivity': sensitivity!,
     'ordering': ?ordering,
+    'version': ?version,
     if (documentIds.isNotEmpty) 'document_ids': documentIds.join(','),
   };
 
   String get summary {
     final parts = <String>[
       if (query?.trim().isNotEmpty == true) query!.trim(),
+      if (version == 'older') 'Older versions',
+      if (version == 'all') 'All versions',
       if (documentIds.isNotEmpty)
         '${documentIds.length} selected ${documentIds.length == 1 ? 'document' : 'documents'}',
       if (jdCategoryId != null) 'JD category $jdCategoryId',
@@ -468,6 +508,14 @@ final class SavedViewFilter {
   }
 }
 
+Map<String, String> _tagNames(Map<String, Object?> json) {
+  if (json['tag_names'] == null) return const {};
+  final names = _object(json['tag_names'], 'tag_names');
+  return Map.unmodifiable({
+    for (final slug in names.keys) slug: _nonEmptyString(names, slug),
+  });
+}
+
 final class DocumentSummary {
   const DocumentSummary({
     required this.id,
@@ -486,8 +534,30 @@ final class DocumentSummary {
     required this.updatedAt,
     required this.trashedAt,
     required this.tags,
+    this.tagNames = const {},
     required this.correspondents,
   });
+
+  DocumentSummary withCategory(JDCategory category) => DocumentSummary(
+    id: id,
+    title: title,
+    mimeType: mimeType,
+    originalSize: originalSize,
+    jdCategoryId: category.id,
+    jdCategoryCode: category.code,
+    jdCategoryName: category.name,
+    jdAreaName: category.areaName,
+    sensitivity: sensitivity,
+    thumbnailSha: thumbnailSha,
+    splitOriginId: splitOriginId,
+    splitIndex: splitIndex,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    trashedAt: trashedAt,
+    tags: tags,
+    tagNames: tagNames,
+    correspondents: correspondents,
+  );
 
   factory DocumentSummary.fromJson(Object? value) {
     final json = _object(value, 'document summary');
@@ -508,6 +578,7 @@ final class DocumentSummary {
       updatedAt: _nonNegativeInteger(json, 'updated_at'),
       trashedAt: _optionalNonNegativeInteger(json, 'trashed_at'),
       tags: _stringList(json, 'tags'),
+      tagNames: _tagNames(json),
       correspondents: _optionalStringList(json, 'correspondents'),
     );
   }
@@ -528,6 +599,8 @@ final class DocumentSummary {
   final int updatedAt;
   final int? trashedAt;
   final List<String> tags;
+  final Map<String, String> tagNames;
+  Iterable<String> get tagLabels => tags.map((slug) => tagNames[slug] ?? slug);
   final List<String> correspondents;
 
   bool get isSensitive =>
@@ -647,9 +720,11 @@ final class DocumentDetail {
     required this.trashedAt,
     required this.sources,
     required this.tags,
+    this.tagNames = const {},
     required this.correspondents,
     required this.languages,
     required this.languagesLocked,
+    this.processing = false,
   });
 
   factory DocumentDetail.fromJson(Object? value) {
@@ -687,12 +762,14 @@ final class DocumentDetail {
         'sources',
       ).map(DocumentSource.fromJson).toList(growable: false),
       tags: _stringList(json, 'tags'),
+      tagNames: _tagNames(json),
       correspondents: _list(
         json,
         'correspondents',
       ).map(DocumentCorrespondent.fromJson).toList(growable: false),
       languages: _optionalString(json, 'languages') ?? '',
       languagesLocked: _optionalBoolean(json, 'languages_locked') ?? false,
+      processing: _optionalBoolean(json, 'processing') ?? false,
     );
   }
 
@@ -713,9 +790,12 @@ final class DocumentDetail {
   final int? trashedAt;
   final List<DocumentSource> sources;
   final List<String> tags;
+  final Map<String, String> tagNames;
+  Iterable<String> get tagLabels => tags.map((slug) => tagNames[slug] ?? slug);
   final List<DocumentCorrespondent> correspondents;
   final String languages;
   final bool languagesLocked;
+  final bool processing;
 
   bool get isSensitive =>
       sensitivity == 'confidential' || sensitivity == 'restricted';

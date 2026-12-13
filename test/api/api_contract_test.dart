@@ -787,6 +787,27 @@ void main() {
   });
 
   group('Saved View filters', () {
+    test('coverage is display-only; versions and date-added order are filters', () {
+      for (final order in ['added_at', '-added_at']) {
+        final filter = SavedViewFilter.fromJsonString(
+          '{"version":"older","ordering":"$order","coverage":{"from":"2025-12","to":"2026-02","basis":"issued"}}',
+        );
+        expect(filter.queryParameters, {'version': 'older', 'ordering': order});
+        expect(filter.coverage?.from, '2025-12');
+      }
+      for (final json in [
+        '{"version":"unknown"}',
+        '{"coverage":{"from":"2026-02","to":"2026-01","basis":"issued"}}',
+        '{"coverage":{"from":"2026-13","to":"2026-14","basis":"issued"}}',
+        '{"coverage":{"from":"2026-01","to":"2026-02","basis":"upload"}}',
+      ]) {
+        expect(
+          () => SavedViewFilter.fromJsonString(json),
+          throwsA(isA<ApiFormatException>()),
+        );
+      }
+    });
+
     test('preserves every supported flat and snapshot filter', () {
       final flat = SavedViewFilter.fromJsonString(
         jsonEncode({

@@ -392,19 +392,117 @@ final class SuchiClient {
 
   Future<PageEnvelope<SearchHit>> search({
     required String query,
+    String? language,
     int page = 1,
     int pageSize = 25,
   }) async {
     final response = await _request(
       'GET',
       '/api/search/',
-      query: {'q': query, 'page': '$page', 'page_size': '$pageSize'},
+      query: {
+        'q': query,
+        'lang': ?language,
+        'page': '$page',
+        'page_size': '$pageSize',
+      },
       timeout: _readTimeout,
     );
     return _parseSuccess(
       response,
       (value) => PageEnvelope.fromJson(value, SearchHit.fromJson),
     );
+  }
+
+  Future<Map<String, int>> languages() async {
+    final response = await _request(
+      'GET',
+      '/api/languages/',
+      timeout: _readTimeout,
+    );
+    return _parseSuccess(response, (value) {
+      final rows = _asObject(value, 'languages')['languages'];
+      if (rows is! List) {
+        throw const ApiFormatException('Invalid language list.');
+      }
+      final counts = <String, int>{};
+      for (final row in rows) {
+        if (row case {'code': String code, 'count': int count}
+            when count >= 0 && RegExp(r'^[a-z]{2,3}$').hasMatch(code)) {
+          counts[code] = count;
+        } else {
+          throw const ApiFormatException('Invalid language count.');
+        }
+      }
+      return counts;
+    });
+  }
+
+  Future<Map<int, int>> documentFolders() async {
+    final response = await _request(
+      'GET',
+      '/api/documents/folders',
+      timeout: _readTimeout,
+    );
+    return _parseSuccess(response, (value) {
+      return _asObject(value, 'folders').map((key, count) {
+        final id = int.tryParse(key);
+        if (id == null || id <= 0 || count is! int || count <= 0) {
+          throw const ApiFormatException('Invalid folder count.');
+        }
+        return MapEntry(id, count);
+      });
+    });
+  }
+
+  Future<({List<int> months, int unknown})> viewCoverage(
+    int viewId, {
+    required int year,
+    required String basis,
+  }) async {
+    final response = await _request(
+      'GET',
+      '/api/saved_views/$viewId/coverage',
+      query: {'year': '$year', 'basis': basis},
+      timeout: _readTimeout,
+    );
+    return _parseSuccess(response, (value) {
+      if (value case {'months': List months, 'unknown': int unknown}
+          when months.length == 12 &&
+              unknown >= 0 &&
+              months.every((n) => n is int && n >= 0)) {
+        return (months: months.cast<int>(), unknown: unknown);
+      }
+      throw const ApiFormatException('Invalid monthly coverage.');
+    });
+  }
+
+  Future<({List<({int id, String title})> results, bool hasMore})> viewMonth(
+    int viewId, {
+    required int year,
+    required String basis,
+    required String month,
+    required int page,
+  }) async {
+    final response = await _request(
+      'GET',
+      '/api/saved_views/$viewId/coverage',
+      query: {'year': '$year', 'basis': basis, 'month': month, 'page': '$page'},
+      timeout: _readTimeout,
+    );
+    return _parseSuccess(response, (value) {
+      if (value case {'results': List rows, 'has_more': bool more}) {
+        final results = rows
+            .map((row) {
+              if (row case {'id': int id, 'title': String title} when id > 0) {
+                return (id: id, title: title);
+              }
+              throw const ApiFormatException('Invalid coverage document.');
+            })
+            .toList(growable: false);
+        return (results: results, hasMore: more);
+      }
+      throw const ApiFormatException('Invalid coverage results.');
+    });
   }
 
   Future<PageEnvelope<JDCategory>> jdCategories({
@@ -479,14 +577,42 @@ final class SuchiClient {
     if (documentId <= 0 || tagId <= 0) {
       throw RangeError('Document and tag ids must be positive.');
     }
-    final method = add ? 'add_tag' : 'remove_tag';
+    await _bulkEditOne(documentId, add ? 'add_tag' : 'remove_tag', {
+      'tag_id': tagId,
+    });
+  }
+
+  Future<List<String>> rescanLanguages() async {
+    final response = await _request(
+      'GET',
+      '/api/documents/rescan-languages',
+      timeout: _readTimeout,
+    );
+    return _parseSuccess(response, (value) {
+      final codes = _asObject(value, 'OCR languages')['available'];
+      if (codes is! List ||
+          codes.any((code) => code is! String || code.trim().isEmpty)) {
+        throw const ApiFormatException('Invalid OCR language choices.');
+      }
+      return codes.cast<String>().toSet().toList(growable: false);
+    });
+  }
+
+  Future<void> rescanDocument(int id, {List<String>? ocrLanguages}) =>
+      _bulkEditOne(id, 'rescan_enqueue', {'ocr_languages': ?ocrLanguages});
+
+  Future<void> _bulkEditOne(
+    int documentId,
+    String method,
+    Map<String, Object> parameters,
+  ) async {
     final response = await _request(
       'POST',
       '/api/documents/bulk_edit',
       jsonBody: {
         'documents': [documentId],
         'method': method,
-        'parameters': {'tag_id': tagId},
+        'parameters': parameters,
       },
       timeout: _readTimeout,
     );
@@ -500,18 +626,18 @@ final class SuchiClient {
           results is! List ||
           results.length != 1 ||
           results.single is! Map<String, dynamic>) {
-        throw const ApiFormatException('invalid document tag response');
+        throw const ApiFormatException('invalid bulk edit response');
       }
       final item = results.single as Map<String, dynamic>;
       if (item['id'] != documentId || item['ok'] is! bool) {
-        throw const ApiFormatException('invalid document tag result');
+        throw const ApiFormatException('invalid bulk edit result');
       }
       final ok = item['ok'] as bool;
       if (json['applied'] != (ok ? 1 : 0) ||
           (!ok &&
               (item['code'] is! String ||
                   (item['code'] as String).trim().isEmpty))) {
-        throw const ApiFormatException('inconsistent document tag result');
+        throw const ApiFormatException('inconsistent bulk edit result');
       }
       return ok ? null : item['code'] as String;
     });
@@ -520,12 +646,28 @@ final class SuchiClient {
         kind: result == 'forbidden'
             ? ApiFailureKind.forbidden
             : ApiFailureKind.rejected,
-        message: 'Suchi refused the tag change ($result).',
+        message: method == 'rescan_enqueue'
+            ? 'Suchi refused the rescan ($result).'
+            : 'Suchi refused the tag change ($result).',
         code: result,
         statusCode: response.statusCode,
         requestId: response.requestId,
       );
     }
+  }
+
+  Future<bool> processingPaused() async {
+    final response = await _request(
+      'GET',
+      '/api/stats/',
+      timeout: _readTimeout,
+    );
+    return _parseSuccess(response, (value) {
+      final paused = _asObject(value, 'stats')['processing_paused'];
+      if (paused == null) return false;
+      if (paused is bool) return paused;
+      throw const ApiFormatException('Invalid processing status.');
+    });
   }
 
   Future<TasksResponse> tasksForDocument(int documentId) async {
@@ -534,7 +676,7 @@ final class SuchiClient {
       '/api/tasks/',
       query: {
         'doc_id': '$documentId',
-        'kind': 'post-ingest',
+        'kind': 'post-',
         'include': 'jobs',
         'limit': '50',
       },

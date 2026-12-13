@@ -1,0 +1,236 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:suchi_companion/api/api_models.dart';
+import 'package:suchi_companion/api/suchi_client.dart';
+import 'package:suchi_companion/auth/session_controller.dart';
+import 'package:suchi_companion/search/view_coverage.dart';
+import 'package:suchi_companion/theme/suchi_theme.dart';
+
+import '../support/mobile_app_harness.dart';
+
+void main() {
+  final view = SavedView.fromJson({
+    'id': 7,
+    'name': 'Statements',
+    'display': 'list',
+    'position': 0,
+    'created_at': 1,
+    'updated_at': 1,
+    'filter_json':
+        '{"coverage":{"from":"2023-12","to":"2024-02","basis":"issued"}}',
+  });
+  http.Response counts({int december = 2}) => jsonResponse({
+    'months': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, december],
+    'unknown': 3,
+  });
+  http.Response page(int id, {bool more = false}) => jsonResponse({
+    'results': [
+      {'id': id, 'title': 'Statement $id'},
+    ],
+    'has_more': more,
+  });
+
+  Future<SessionController> open(
+    WidgetTester tester,
+    FutureOr<http.Response> Function(Map<String, String>) respond, {
+    void Function(int)? onOpen,
+    SavedView? customView,
+  }) async {
+    final session = SessionController(
+      vault: TestCredentialVault(),
+      clientFactory: (origin, token) => SuchiClient(
+        origin: origin,
+        token: token,
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/api/saved_views/7/coverage') {
+            return respond(request.url.queryParameters);
+          }
+          return archiveResponse(request);
+        }),
+      ),
+    );
+    addTearDown(session.dispose);
+    await session.pairWithToken(
+      serverAddress: 'https://suchi.example.com',
+      token: 'a' * 64,
+    );
+    await tester.pumpWidget(
+      MaterialApp(theme: SuchiTheme.light, home: const Scaffold()),
+    );
+    unawaited(
+      showViewCoverage(
+        tester.element(find.byType(Scaffold)),
+        view: customView ?? view,
+        client: session.client!,
+        session: session,
+        onOpenDocument: onOpen ?? (id) => fail('Unexpected open: $id'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return session;
+  }
+
+  testWidgets(
+    'uses the saved window, loads only the requested page and opens its document',
+    (tester) async {
+      final requests = <Map<String, String>>[];
+      int? opened;
+      await open(tester, (query) {
+        requests.add(query);
+        return switch (query['page']) {
+          '1' => page(21, more: true),
+          '2' => page(22),
+          _ => counts(),
+        };
+      }, onOpen: (id) => opened = id);
+      expect(requests.single, {'basis': 'issued', 'year': '2023'});
+      expect(find.textContaining('2023-12'), findsOneWidget);
+      await tester.tap(find.text('Jan'));
+      await tester.tap(find.text('Dec'));
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(2));
+      expect(requests.last['month'], '12');
+      expect(find.text('Statement 21'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next page'));
+      await tester.pumpAndSettle();
+      expect(requests.last, {
+        'year': '2023',
+        'basis': 'issued',
+        'month': '12',
+        'page': '2',
+      });
+      await tester.tap(find.text('Statement 22'));
+      await tester.pumpAndSettle();
+      expect(opened, 22);
+      expect(find.text('Statements'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'changing basis supersedes a pending year, even on a narrow screen with large text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final pending = Completer<http.Response>();
+      await open(tester, (query) {
+        if (query['year'] == '2023') return counts();
+        if (query['basis'] == 'issued') return pending.future;
+        return counts(december: 19);
+      });
+      await tester.tap(find.byTooltip('Next year'));
+      await tester.pump();
+      await tester.tap(find.text('Issued'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text('Document date').last);
+      await tester.tap(find.text('Document date').last);
+      await tester.pumpAndSettle();
+      pending.complete(counts(december: 81));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('19'));
+      expect(find.text('19').hitTestable(), findsOneWidget);
+      expect(find.text('81'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'missing endpoint explains unavailability; retry can open the unknown bucket',
+    (tester) async {
+      var unavailable = true;
+      await open(tester, (query) {
+        if (unavailable) return jsonResponse({}, status: 404);
+        return query['month'] == 'unknown' ? page(34) : counts();
+      });
+      expect(find.textContaining('server doesn’t support'), findsOneWidget);
+      unavailable = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Unknown'));
+      await tester.tap(find.text('Unknown'));
+      await tester.pumpAndSettle();
+      expect(find.text('Statement 34'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'only elapsed months inside the saved range are gaps; unknown is separate',
+    (tester) async {
+      final requests = <Map<String, String>>[];
+      await open(tester, (query) {
+        requests.add(query);
+        return query['month'] == 'unknown' ? page(42) : counts(december: 0);
+      });
+      expect(find.text('1 month to check'), findsOneWidget);
+      await tester.tap(find.text('Gaps only'));
+      await tester.pumpAndSettle();
+      expect(find.text('Jan'), findsNothing);
+      await tester.tap(find.text('Dec'));
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(1));
+      expect(find.text('No matching documents.'), findsOneWidget);
+      await tester.tap(find.text('Review unknown month (3)'));
+      await tester.pumpAndSettle();
+      expect(requests.last['month'], 'unknown');
+      expect(find.text('Statement 42'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'multiple files count as one matched month, never as multiple months',
+    (tester) async {
+      await open(tester, (_) => counts(december: 4));
+      expect(find.text('Every finished month has a match'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next year'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 months to check'), findsOneWidget);
+      expect(
+        find.text('0 of 2 finished months matched in 2024.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('current and future months cannot trigger a gap', (tester) async {
+    final now = DateTime.now();
+    final year = now.year;
+    final month = now.month.toString().padLeft(2, '0');
+    final upcoming = SavedView.fromJson({
+      'id': 7,
+      'name': 'Upcoming',
+      'display': 'list',
+      'position': 0,
+      'created_at': 1,
+      'updated_at': 1,
+      'filter_json':
+          '{"coverage":{"from":"$year-$month","to":"$year-12","basis":"issued"}}',
+    });
+    await open(tester, (_) => counts(december: 0), customView: upcoming);
+    expect(find.text('No finished months in range'), findsOneWidget);
+    expect(find.text('Ongoing'), findsOneWidget);
+    expect(find.text('Gaps only'), findsNothing);
+    expect(find.text('Check'), findsNothing);
+  });
+
+  testWidgets('sign-out dismisses coverage and discards a pending page', (
+    tester,
+  ) async {
+    final pending = Completer<http.Response>();
+    final session = await open(
+      tester,
+      (query) => query.containsKey('month') ? pending.future : counts(),
+    );
+    await tester.tap(find.text('Dec'));
+    await tester.pump();
+    await session.signOut();
+    pending.complete(page(99));
+    await tester.pumpAndSettle();
+    expect(find.text('Statement 99'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+}

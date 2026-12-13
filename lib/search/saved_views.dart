@@ -118,7 +118,11 @@ final class SavedViewController extends ChangeNotifier {
     );
   }
 
-  Future<bool> save({required String name, required String query}) async {
+  Future<bool> save({
+    required String name,
+    required String query,
+    CoverageWindow? coverage,
+  }) async {
     if (!ready) return false;
     final trimmedName = name.trim();
     final trimmedQuery = query.trim();
@@ -139,7 +143,15 @@ final class SavedViewController extends ChangeNotifier {
     try {
       await client.createSavedView(
         name: trimmedName,
-        filterJson: jsonEncode({'q': trimmedQuery}),
+        filterJson: jsonEncode({
+          'q': trimmedQuery,
+          if (coverage != null)
+            'coverage': {
+              'from': coverage.from,
+              'to': coverage.to,
+              'basis': coverage.basis,
+            },
+        }),
         position: nextPosition,
       );
       if (!_current(accountGeneration)) return false;

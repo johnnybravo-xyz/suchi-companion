@@ -21,6 +21,100 @@ String _fixture(String name) =>
     File('test/fixtures/api/v1/$name').readAsStringSync();
 
 void main() {
+  for (final failUndo in [false, true]) {
+    testWidgets(
+      'filing uses the Inbox ID and ${failUndo ? 'keeps a failed Undo out of the list' : 'restores the original result order'}',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final patches = <int>[];
+        final transport = MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/handshake':
+              return _json(_fixture('handshake.json'));
+            case '/api/whoami':
+              return _json(_fixture('whoami.json'));
+            case '/api/jd/categories/':
+              final categories = jsonDecode(
+                _fixture('jd-categories.json'),
+              ) as Map<String, dynamic>;
+              categories['results'].singleWhere(
+                (item) => item['code'] == 49,
+              )['id'] = 9;
+              return _json(jsonEncode(categories));
+            case '/api/documents/':
+              return _json(
+                jsonEncode({
+                  'count': 2,
+                  'results': [
+                    _documentSummary,
+                    {..._documentSummary, 'id': 18, 'title': 'Another letter'},
+                  ],
+                }),
+              );
+            case '/api/documents/18':
+              patches.add(jsonDecode(request.body)['jd_category_id'] as int);
+              if (failUndo && patches.length == 2) {
+                return http.Response('', 503);
+              }
+              return _json('{"id":18}');
+            default:
+              return http.Response('', 404);
+          }
+        });
+        final session = SessionController(
+          vault: _MemoryVault(),
+          clientFactory: (origin, token) =>
+              SuchiClient(origin: origin, token: token, httpClient: transport),
+        );
+        await session.pairWithToken(
+          serverAddress: _origin.toString(),
+          token: _token,
+        );
+        final categories = JdCategoryStore(
+          client: session.client!,
+          onUnauthorized: session.expire,
+        );
+        addTearDown(categories.dispose);
+        addTearDown(session.dispose);
+        List<int>? opened;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: SuchiTheme.light,
+            home: Scaffold(
+              body: InboxScreen(
+                client: session.client!,
+                session: session,
+                cache: ThumbnailMemoryCache(),
+                categories: categories,
+                listMode: DocumentListMode.standard,
+                onOpenDocument: (_) => fail('Missing result set'),
+                onOpenResults: (_, ids) => opened = ids,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.drag(find.text('Another letter'), const Offset(500, 0));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Utilities'));
+        await tester.pumpAndSettle();
+        expect(find.text('Another letter'), findsNothing);
+        expect(find.text('1 WAITING'), findsOneWidget);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(patches, [31, 9]);
+        await tester.tap(find.text('Restricted letter'));
+        expect(opened, failUndo ? [17] : [17, 18]);
+        expect(
+          find.text('Another letter'),
+          failUndo ? findsNothing : findsOneWidget,
+        );
+        if (failUndo) expect(find.byType(SnackBar), findsOneWidget);
+      },
+    );
+  }
+
   for (final mode in DocumentListMode.values) {
     testWidgets('pages $mode Inbox while trash and Undo stay local', (
       tester,

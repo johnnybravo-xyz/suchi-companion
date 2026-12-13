@@ -156,6 +156,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('an open filing picker cannot cross a session transition', (
+    tester,
+  ) async {
+    _phoneViewport(tester);
+    await fixture.show(tester);
+    await tester.longPress(find.text('Receipt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Utilities'), findsOneWidget);
+    await fixture.session.signOut();
+    await fixture.session.pairWithToken(
+      serverAddress: 'https://other.example.com',
+      token: 'b' * 64,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Utilities'), findsNothing);
+    expect(fixture.detailRequests, 0);
+  });
+
   testWidgets('confirmation cannot cross a same-account session transition', (
     tester,
   ) async {

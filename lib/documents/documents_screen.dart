@@ -32,6 +32,7 @@ class DocumentsScreen extends StatefulWidget {
     this.offlineDocuments,
     this.network,
     this.onOpenOfflineDocument,
+    this.onOpenResults,
     this.savedView,
     this.savedViewRevision = 0,
     this.refreshRevision = 0,
@@ -45,6 +46,7 @@ class DocumentsScreen extends StatefulWidget {
   final JdCategoryStore? categories;
   final VoidCallback onOpenSearch;
   final ValueChanged<int> onOpenDocument;
+  final void Function(int id, List<int> ids)? onOpenResults;
   final ValueChanged<OfflineDocument>? onOpenOfflineDocument;
   final OfflineDocumentStore? offlineDocuments;
   final NetworkMonitor? network;
@@ -84,11 +86,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   bool _hasMore = false;
   bool _offlineSelected = false;
   bool _sharedSelected = false;
+  bool _hideEmpty = false;
+  ({int id, int index})? _filedAway;
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    widget.categories?.filed.addListener(_filingChanged);
     _offlineSelected =
         widget.session.state == SessionState.offline || widget.client == null;
     _activeView = _offlineSelected ? null : widget.savedView;
@@ -111,12 +116,20 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _cancelCopy();
     }
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.categories != widget.categories) {
+      oldWidget.categories?.filed.removeListener(_filingChanged);
+      widget.categories?.filed.addListener(_filingChanged);
+      _hideEmpty = false;
+    }
     if (oldWidget.offlineDocuments != widget.offlineDocuments) {
       oldWidget.offlineDocuments?.removeListener(_offlineDocumentsChanged);
       widget.offlineDocuments?.addListener(_offlineDocumentsChanged);
     }
     if (oldWidget.network != widget.network) _listenToNetwork();
     if (oldWidget.client != widget.client) {
+      ++_generation;
+      _documents = const [];
+      _count = 0;
       _categoryId = null;
       _activeView = null;
       _sharedSelected = false;
@@ -144,6 +157,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   void dispose() {
     _generation++;
     widget.session.removeListener(_sessionChanged);
+    widget.categories?.filed.removeListener(_filingChanged);
     _cancelCopy();
     _networkSubscription?.cancel();
     widget.offlineDocuments?.removeListener(_offlineDocumentsChanged);
@@ -420,12 +434,55 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     ]);
   }
 
+  void _filingChanged() {
+    final store = widget.categories!;
+    if (_offlineSelected ||
+        widget.session.client != store.client ||
+        widget.client != store.client) {
+      return;
+    }
+    final change = store.filed.value!;
+    final document = change.after;
+    final scope = _categoryId ?? _activeView?.filter?.jdCategoryId;
+    final index = _documents.indexWhere((item) => item.id == document.id);
+    if (_loading) {
+      _load(reset: true);
+      return;
+    }
+    if (index >= 0) {
+      final updated = [..._documents];
+      if (scope != null && scope != document.jdCategoryId) {
+        _filedAway = (id: document.id, index: index);
+        updated.removeAt(index);
+        _count--;
+      } else {
+        updated[index] = document;
+      }
+      setState(() => _documents = updated);
+    } else if (scope == document.jdCategoryId) {
+      final previous = _filedAway;
+      if (previous == null || previous.id != document.id) {
+        // An incoming file might not match the other Saved View filters.
+        _load(reset: true);
+        return;
+      }
+      final updated = [..._documents];
+      updated.insert(previous.index.clamp(0, updated.length), document);
+      setState(() {
+        _documents = updated;
+        _count++;
+        _filedAway = null;
+      });
+    }
+  }
+
   Future<void> _load({required bool reset}) async {
     if (_offlineSelected || widget.client == null) {
       _loadOffline();
       return;
     }
     if (!reset && (_loading || _loadingMore)) return;
+    if (reset) _filedAway = null;
     final activeView = _activeView;
     if (activeView != null && !activeView.available) {
       ++_generation;
@@ -811,7 +868,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   ],
                 ),
               ),
-              Expanded(child: _body()),
+              Expanded(
+                child: categories == null
+                    ? _body()
+                    : ListenableBuilder(
+                        listenable: categories,
+                        builder: (context, _) => _body(),
+                      ),
+              ),
             ],
           ),
         ),
@@ -820,7 +884,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _scopeDrawer(JdCategoryStore categories) => JdIndex(
+    key: ObjectKey(categories),
     store: categories,
+    session: widget.session,
+    browseFolders:
+        widget.client != null &&
+        widget.session.client == categories.client &&
+        widget.session.user!.capabilities.contains('browse_folders'),
+    hideEmpty: _hideEmpty,
+    onHideEmptyChanged: (value) => setState(() => _hideEmpty = value),
     title: 'Choose documents',
     selectedId: _categoryId,
     includeAll: true,
@@ -839,7 +911,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   void _openSummary(DocumentSummary document) {
     if (!_offlineSelected) {
-      widget.onOpenDocument(document.id);
+      if (widget.client == null || widget.session.client != widget.client) {
+        return;
+      }
+      final open = widget.onOpenResults;
+      if (open == null) {
+        widget.onOpenDocument(document.id);
+      } else {
+        open(document.id, [for (final item in _documents) item.id]);
+      }
       return;
     }
     final entry = _offlineById[document.id];
@@ -925,7 +1005,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   DocumentListMode.detailed => 10,
                 },
               ),
-              child: _documentRow(document, hasOfflineCopy: hasOfflineCopy),
+              child: Builder(
+                builder: (context) => _documentRow(
+                  context,
+                  index,
+                  document,
+                  hasOfflineCopy: hasOfflineCopy,
+                ),
+              ),
             );
           }
           if (_loadingMore) {
@@ -956,23 +1043,50 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               ),
             );
           }
-          return const SizedBox.shrink();
+          if (_offlineSelected || widget.categories == null) {
+            return const SizedBox.shrink();
+          }
+          return Text(
+            'Touch and hold a document to refile',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          );
         },
       ),
     );
   }
 
   Widget _documentRow(
+    BuildContext rowContext,
+    int index,
     DocumentSummary document, {
     required bool hasOfflineCopy,
   }) {
-    final row = IndexRow(
-      document: document,
-      mode: widget.listMode,
-      client: _offlineSelected ? null : widget.client,
-      cache: widget.cache,
-      onTap: () => _openSummary(document),
-      onUnauthorized: widget.session.expire,
+    final categories = _offlineSelected ? null : widget.categories;
+    final filing = categories?.filing(document.id) ?? false;
+    final row = FilingRow(
+      first: index == 0,
+      last: index == _documents.length - 1,
+      onOpen: () => _openSummary(document),
+      onFile: categories == null || filing
+          ? null
+          : ({required bool keyboard}) => chooseDocumentFiling(
+              context,
+              row: rowContext,
+              store: categories,
+              session: widget.session,
+              document: document,
+              keyboard: keyboard,
+            ),
+      child: IndexRow(
+        document: document,
+        mode: widget.listMode,
+        client: _offlineSelected ? null : widget.client,
+        cache: widget.cache,
+        enabled: !filing,
+        onTap: () => _openSummary(document),
+        onUnauthorized: widget.session.expire,
+      ),
     );
     final store = widget.offlineDocuments;
     if (store == null ||
@@ -981,7 +1095,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 widget.session.state != SessionState.signedIn))) {
       return SuchiCard(child: row);
     }
-    final enabled = _copyDocumentId == null && !store.busy;
+    final enabled = !filing && _copyDocumentId == null && !store.busy;
     if (_offlineSelected) {
       return _OfflineRemovalSwipeRow(
         enabled: enabled,

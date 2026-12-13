@@ -20,6 +20,7 @@ class InboxScreen extends StatefulWidget {
     required this.categories,
     required this.onOpenDocument,
     required this.listMode,
+    this.onOpenResults,
     this.refreshRevision = 0,
     this.onInitialLoadComplete,
     this.approvals,
@@ -32,6 +33,7 @@ class InboxScreen extends StatefulWidget {
   final ThumbnailMemoryCache cache;
   final JdCategoryStore categories;
   final ValueChanged<int> onOpenDocument;
+  final void Function(int id, List<int> ids)? onOpenResults;
   final DocumentListMode listMode;
   final int refreshRevision;
   final ApprovalsController? approvals;
@@ -57,17 +59,24 @@ class _InboxScreenState extends State<InboxScreen> {
   int _page = 0;
   int _generation = 0;
   bool _initialLoadCompleted = false;
+  ({int id, int index})? _filedAway;
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    widget.categories.filed.addListener(_filingChanged);
     _initialize();
   }
 
   @override
   void didUpdateWidget(covariant InboxScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.categories != widget.categories) {
+      oldWidget.categories.filed.removeListener(_filingChanged);
+      widget.categories.filed.addListener(_filingChanged);
+      _filedAway = null;
+    }
     if (oldWidget.client != widget.client) {
       _mutating.clear();
       _initialize();
@@ -81,6 +90,7 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void dispose() {
     _generation++;
+    widget.categories.filed.removeListener(_filingChanged);
     _scroll.dispose();
     super.dispose();
   }
@@ -218,94 +228,114 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
-  Future<void> _chooseFiling(DocumentSummary document) async {
-    final category = await showJdCategorySheet(
-      context,
-      store: widget.categories,
-      title: 'File “${document.title}” under',
-    );
-    if (!mounted || category == null) return;
-    if (category.id == widget.categories.inboxCategory?.id) return;
-    await _mutate(
-      document,
-      () => widget.client.patchDocument(document.id, jdCategoryId: category.id),
-      successMessage: 'Filed under ${category.label}.',
-    );
+  bool _current(SuchiClient client) =>
+      mounted &&
+      widget.client == client &&
+      widget.session.client == client &&
+      widget.session.state == SessionState.signedIn;
+
+  void _open(DocumentSummary document) {
+    if (!_current(widget.client)) return;
+    final open = widget.onOpenResults;
+    if (open == null) {
+      widget.onOpenDocument(document.id);
+    } else {
+      open(document.id, [for (final item in _documents) item.id]);
+    }
+  }
+
+  void _filingChanged() {
+    if (!_current(widget.categories.client)) return;
+    final change = widget.categories.filed.value!;
+    final inboxId = widget.categories.inboxCategory?.id;
+    if (change.before.jdCategoryId != inboxId &&
+        change.after.jdCategoryId != inboxId) {
+      return;
+    }
+    if (_loading) {
+      _refreshInbox();
+      return;
+    }
+    final document = change.after;
+    final index = _documents.indexWhere((item) => item.id == document.id);
+    if (document.jdCategoryId == inboxId) {
+      if (index >= 0) return;
+      final previous = _filedAway;
+      _insert(document, previous?.id == document.id ? previous!.index : 0);
+      _filedAway = null;
+    } else if (index >= 0) {
+      _filedAway = (id: document.id, index: index);
+      _remove(document.id);
+    }
+  }
+
+  void _remove(int id) {
+    setState(() {
+      _documents = List.unmodifiable(_documents.where((item) => item.id != id));
+      _count--;
+    });
+  }
+
+  void _insert(DocumentSummary document, int index) {
+    final restored = [..._documents];
+    restored.insert(index.clamp(0, restored.length), document);
+    setState(() {
+      _documents = restored;
+      _count++;
+    });
   }
 
   Future<void> _trash(DocumentSummary document) async {
-    if (_mutating.contains(document.id)) return;
+    final client = widget.client;
+    if (!_current(client) ||
+        _mutating.contains(document.id) ||
+        widget.categories.filing(document.id)) {
+      return;
+    }
     final index = _documents.indexWhere((item) => item.id == document.id);
     if (index < 0) return;
     setState(() => _mutating.add(document.id));
     try {
-      await widget.client.trashDocument(document.id);
-      if (!mounted) return;
-      setState(() {
-        _documents = List.unmodifiable(
-          _documents.where((item) => item.id != document.id),
-        );
-        _count--;
-        _mutating.remove(document.id);
-      });
+      await client.trashDocument(document.id);
+      if (!mounted || !_current(client)) return;
+      setState(() => _mutating.remove(document.id));
+      if (_documents.any((item) => item.id == document.id)) {
+        _remove(document.id);
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Document moved to Trash.'),
           action: SnackBarAction(
             label: 'Undo',
-            onPressed: () => _restore(document, index),
+            onPressed: () => _restore(client, document, index),
           ),
         ),
       );
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!_current(client)) return;
       if (error.expiresSession) widget.session.expire(error);
       setState(() => _mutating.remove(document.id));
       _showFailure(error, 'The document could not be moved to Trash.');
     }
   }
 
-  Future<void> _restore(DocumentSummary document, int index) async {
+  Future<void> _restore(
+    SuchiClient client,
+    DocumentSummary document,
+    int index,
+  ) async {
+    if (!_current(client)) return;
     try {
-      await widget.client.restoreDocument(document.id);
-      if (!mounted || _documents.any((item) => item.id == document.id)) return;
-      final restored = [..._documents];
-      restored.insert(index.clamp(0, restored.length), document);
-      setState(() {
-        _documents = List.unmodifiable(restored);
-        _count++;
-      });
+      await client.restoreDocument(document.id);
+      if (!_current(client) ||
+          _documents.any((item) => item.id == document.id)) {
+        return;
+      }
+      _insert(document, index);
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!_current(client)) return;
       if (error.expiresSession) widget.session.expire(error);
       _showFailure(error, 'The document could not be restored.');
-    }
-  }
-
-  Future<void> _mutate(
-    DocumentSummary document,
-    Future<Object?> Function() action, {
-    required String successMessage,
-  }) async {
-    if (_mutating.contains(document.id)) return;
-    setState(() => _mutating.add(document.id));
-    try {
-      await action();
-      if (!mounted) return;
-      setState(() {
-        _documents = List.unmodifiable(
-          _documents.where((item) => item.id != document.id),
-        );
-        _count--;
-        _mutating.remove(document.id);
-      });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(successMessage)));
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      if (error.expiresSession) widget.session.expire(error);
-      setState(() => _mutating.remove(document.id));
-      _showFailure(error, 'The document could not be filed.');
     }
   }
 
@@ -356,11 +386,12 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Widget _body() {
     final approvals = widget.approvals;
-    if (approvals == null) return _bodyFor(null);
     return ListenableBuilder(
-      listenable: approvals,
+      listenable: Listenable.merge([widget.categories, approvals]),
       builder: (context, _) => _bodyFor(
-        approvals.hasPending && widget.onOpenApprovals != null
+        approvals != null &&
+                approvals.hasPending &&
+                widget.onOpenApprovals != null
             ? approvals
             : null,
       ),
@@ -432,62 +463,88 @@ class _InboxScreenState extends State<InboxScreen> {
           final itemIndex = index - (approvalCard == null ? 0 : 1);
           if (itemIndex < _documents.length) {
             final document = _documents[itemIndex];
-            return Padding(
+            final enabled =
+                !_mutating.contains(document.id) &&
+                !widget.categories.filing(document.id);
+            return Builder(
               key: ValueKey(document.id),
-              padding: EdgeInsets.only(
-                bottom: switch (widget.listMode) {
-                  DocumentListMode.standard => 8,
-                  DocumentListMode.compact => 6,
-                  DocumentListMode.detailed => 10,
-                },
-              ),
-              child: SuchiCard(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Dismissible(
-                    key: ValueKey('inbox-${document.id}'),
-                    direction: _mutating.contains(document.id)
-                        ? DismissDirection.none
-                        : DismissDirection.horizontal,
-                    confirmDismiss: (direction) async {
-                      if (direction == DismissDirection.startToEnd) {
-                        await _chooseFiling(document);
-                      } else {
-                        await _trash(document);
-                      }
-                      return false;
+              builder: (context) {
+                Future<void> file({required bool keyboard}) =>
+                    chooseDocumentFiling(
+                      this.context,
+                      row: context,
+                      store: widget.categories,
+                      session: widget.session,
+                      document: document.jdCategoryId == null
+                          ? document.withCategory(
+                              widget.categories.inboxCategory!,
+                            )
+                          : document,
+                      keyboard: keyboard,
+                    );
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: switch (widget.listMode) {
+                      DocumentListMode.standard => 8,
+                      DocumentListMode.compact => 6,
+                      DocumentListMode.detailed => 10,
                     },
-                    background: _SwipeAction(
-                      alignment: Alignment.centerLeft,
-                      color: SuchiColors.of(context).success,
-                      icon: Icons.drive_file_move_outline,
-                      label: 'File',
-                    ),
-                    secondaryBackground: _SwipeAction(
-                      alignment: Alignment.centerRight,
-                      color: SuchiColors.of(context).danger,
-                      icon: Icons.delete_outline,
-                      label: 'Trash',
-                    ),
-                    child: IndexRow(
-                      document: document,
-                      mode: widget.listMode,
-                      client: widget.client,
-                      cache: widget.cache,
-                      enabled: !_mutating.contains(document.id),
-                      onTap: () => widget.onOpenDocument(document.id),
-                      onUnauthorized: widget.session.expire,
+                  ),
+                  child: SuchiCard(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Dismissible(
+                        key: ValueKey('inbox-${document.id}'),
+                        direction: !enabled
+                            ? DismissDirection.none
+                            : DismissDirection.horizontal,
+                        confirmDismiss: (direction) async {
+                          if (direction == DismissDirection.startToEnd) {
+                            await file(keyboard: false);
+                          } else {
+                            await _trash(document);
+                          }
+                          return false;
+                        },
+                        background: _SwipeAction(
+                          alignment: Alignment.centerLeft,
+                          color: SuchiColors.of(context).success,
+                          icon: Icons.drive_file_move_outline,
+                          label: 'File',
+                        ),
+                        secondaryBackground: _SwipeAction(
+                          alignment: Alignment.centerRight,
+                          color: SuchiColors.of(context).danger,
+                          icon: Icons.delete_outline,
+                          label: 'Trash',
+                        ),
+                        child: FilingRow(
+                          first: itemIndex == 0,
+                          last: itemIndex == _documents.length - 1,
+                          onFile: enabled ? file : null,
+                          onOpen: () => _open(document),
+                          child: IndexRow(
+                            document: document,
+                            mode: widget.listMode,
+                            client: widget.client,
+                            cache: widget.cache,
+                            enabled: enabled,
+                            onTap: () => _open(document),
+                            onUnauthorized: widget.session.expire,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             );
           }
           if (itemIndex == _documents.length) {
             return Padding(
               padding: const EdgeInsets.only(top: 2, bottom: 10),
               child: Text(
-                'Swipe right to file · left to trash · trash offers Undo',
+                'Swipe right to file · left to trash · Undo either action',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: SuchiColors.of(context).muted,

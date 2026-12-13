@@ -10,6 +10,29 @@ final class JdCategoryStore extends ChangeNotifier {
   final SuchiClient client;
   final void Function(ApiException error) onUnauthorized;
 
+  // Inbox and Documents stay mounted side by side. Publish confirmed moves
+  // to both without replacing either list or dropping its loaded pages.
+  final filed =
+      ValueNotifier<({DocumentSummary before, DocumentSummary after})?>(null);
+  final _filing = <int>{};
+  bool _disposed = false;
+
+  bool filing(int id) => _filing.contains(id);
+
+  Future<bool> refile(DocumentSummary before, DocumentSummary after) async {
+    if (_disposed || !_filing.add(before.id)) return false;
+    notifyListeners();
+    try {
+      await client.patchDocument(before.id, jdCategoryId: after.jdCategoryId);
+      if (_disposed) return false;
+      filed.value = (before: before, after: after);
+      return true;
+    } finally {
+      _filing.remove(before.id);
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   List<JDCategory> _categories = const [];
   ApiException? _error;
   Future<void>? _pending;
@@ -64,6 +87,8 @@ final class JdCategoryStore extends ChangeNotifier {
   @override
   void dispose() {
     _generation++;
+    _disposed = true;
+    filed.dispose();
     super.dispose();
   }
 }

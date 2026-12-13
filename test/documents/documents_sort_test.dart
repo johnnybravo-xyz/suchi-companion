@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -208,6 +209,168 @@ void main() {
     expect(find.byTooltip('Saved View controls sorting'), findsOneWidget);
   });
 
+  for (final ordering in ['-added_at', 'added_at']) {
+    testWidgets('preserves Saved View ingestion ordering $ordering', (
+      tester,
+    ) async {
+      final requests = <Uri>[];
+      await _showDocuments(
+        tester,
+        (request) async {
+          requests.add(request.url);
+          return _page([]);
+        },
+        savedView: SavedView.fromJson({
+          'id': 8,
+          'name': 'Ingestion order',
+          'filter_json': '{"jd_category_id":49,"ordering":"$ordering"}',
+          'display': 'list',
+          'position': 0,
+          'created_at': 1,
+          'updated_at': 1,
+        }),
+      );
+      expect(requests.single.queryParameters['ordering'], ordering);
+      expect(requests.single.queryParameters['jd_category_id'], '49');
+    });
+  }
+
+  testWidgets(
+    'folder counts are opt-in even for admins and never filter filing',
+    (tester) async {
+      var folders = 0;
+      await _showDocuments(
+        tester,
+        (request) async => _page([_document(19, 'Bill')]),
+        folders: () {
+          folders++;
+          return http.Response('{"31":4}', 200);
+        },
+      );
+      await tester.tap(find.byTooltip('Open JD Index'));
+      await tester.pumpAndSettle();
+      expect(folders, 0);
+      expect(find.text('Hide empty folders'), findsNothing);
+      expect(find.text('Inbox'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Bill'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inbox'), findsOneWidget);
+      expect(folders, 0);
+    },
+  );
+
+  testWidgets(
+    'folder counts load in drawer, retry and filter without hiding scope actions',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var folders = 0;
+      await _showDocuments(
+        tester,
+        (request) async => _page([_document(19, 'Bill')]),
+        browseFolders: true,
+        textScale: 2,
+        folders: () => ++folders == 1
+            ? http.Response('', 404)
+            : http.Response(
+                '{"31":4}',
+                200,
+                headers: {'content-type': 'application/json'},
+              ),
+      );
+      expect(folders, 0);
+      await tester.tap(find.byTooltip('Open JD Index'));
+      await tester.pumpAndSettle();
+      expect(folders, 1);
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, '4'), findsOneWidget);
+      expect(find.text('Inbox'), findsOneWidget);
+      await tester.ensureVisible(find.text('Hide empty folders'));
+      await tester.tap(find.text('Hide empty folders'));
+      await tester.pumpAndSettle();
+      expect(find.text('Inbox'), findsNothing);
+      expect(find.text('Utilities'), findsOneWidget);
+      expect(find.text('Shared documents'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Bill'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hide empty folders'), findsNothing);
+      expect(find.text('Inbox'), findsOneWidget);
+      expect(folders, 2);
+    },
+  );
+
+  testWidgets(
+    'keyboard navigates the list, anchors filing and restores a moved row',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final patches = <int>[];
+      final opened = <int>[];
+      await _showDocuments(
+        tester,
+        (request) async => _page([
+          {..._document(19, 'First bill'), 'jd_category_id': 31},
+          {..._document(20, 'Second bill'), 'jd_category_id': 31},
+        ]),
+        width: 375,
+        onOpenResults: (id, ids) {
+          expect(ids, [19, 20]);
+          opened.add(id);
+        },
+        patch: (request) {
+          patches.add(jsonDecode(request.body)['jd_category_id'] as int);
+          return http.Response(
+            '{"id":20}',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        },
+      );
+      await tester.tap(find.byTooltip('Open JD Index'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Utilities'));
+      await tester.pumpAndSettle();
+      Focus.of(tester.element(find.text('First bill'))).requestFocus();
+      await tester.pump();
+      for (final key in [
+        LogicalKeyboardKey.keyJ,
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.keyK,
+        LogicalKeyboardKey.enter,
+        LogicalKeyboardKey.keyJ,
+        LogicalKeyboardKey.keyF,
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+      expect(opened, [20, 19]);
+      expect(tester.getTopLeft(find.byType(JdIndex)).dx, greaterThan(350));
+      await tester.enterText(find.byType(TextField), 'inbox');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.pumpAndSettle();
+      expect(find.byType(JdIndex), findsOneWidget);
+      expect(opened, [20, 19]);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(patches, [49]);
+      expect(find.text('Second bill'), findsNothing);
+      expect(find.text('1 document'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(patches, [49, 31]);
+      expect(find.text('Second bill'), findsOneWidget);
+      expect(find.text('2 documents'), findsOneWidget);
+      expect(find.text('31 Utilities'), findsOneWidget);
+    },
+  );
+
   testWidgets('refuses an unsupported Saved View without a document request', (
     tester,
   ) async {
@@ -326,18 +489,31 @@ Future<void> _showDocuments(
   ValueNotifier<DocumentListMode>? listMode,
   ValueNotifier<int>? refreshRevision,
   SavedView? savedView,
+  bool browseFolders = false,
+  http.Response Function()? folders,
+  http.Response Function(http.Request)? patch,
+  void Function(int, List<int>)? onOpenResults,
+  double? width,
 }) async {
   final transport = MockClient((request) async {
     switch (request.url.path) {
       case '/api/handshake':
         return _fixtureResponse('handshake.json');
       case '/api/whoami':
-        return _fixtureResponse('whoami.json');
+        final response = _fixtureResponse('whoami.json');
+        if (folders == null) return response;
+        final user = jsonDecode(response.body) as Map<String, dynamic>;
+        user['role'] = 'admin';
+        user['capabilities'] = [if (browseFolders) 'browse_folders'];
+        return http.Response(jsonEncode(user), 200, headers: response.headers);
+      case '/api/documents/folders':
+        return folders!();
       case '/api/jd/categories/':
         return _fixtureResponse('jd-categories.json');
       case '/api/documents/':
         return documents(request);
       default:
+        if (request.method == 'PATCH') return patch!(request);
         return http.Response('', 404);
     }
   });
@@ -365,18 +541,25 @@ Future<void> _showDocuments(
             .copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
-      home: ListenableBuilder(
-        listenable: Listenable.merge([listMode, refreshRevision]),
-        builder: (context, _) => DocumentsScreen(
-          client: session.client!,
-          session: session,
-          cache: cache,
-          categories: categories,
-          listMode: listMode?.value ?? DocumentListMode.standard,
-          refreshRevision: refreshRevision?.value ?? 0,
-          savedView: savedView,
-          onOpenSearch: () {},
-          onOpenDocument: (_) {},
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: width,
+          child: ListenableBuilder(
+            listenable: Listenable.merge([listMode, refreshRevision]),
+            builder: (context, _) => DocumentsScreen(
+              client: session.client!,
+              session: session,
+              cache: cache,
+              categories: categories,
+              listMode: listMode?.value ?? DocumentListMode.standard,
+              refreshRevision: refreshRevision?.value ?? 0,
+              savedView: savedView,
+              onOpenSearch: () {},
+              onOpenDocument: (_) {},
+              onOpenResults: onOpenResults,
+            ),
+          ),
         ),
       ),
     ),

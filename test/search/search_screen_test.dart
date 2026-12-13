@@ -290,6 +290,112 @@ void main() {
     },
   );
 
+  testWidgets(
+    'one-time coverage uses the active search for counts and undated files without saving',
+    (tester) async {
+      final server = _SavedViewServer();
+      final session = await _pairedSession(server);
+      addTearDown(session.dispose);
+      await _showSearch(tester, session);
+      await tester.enterText(
+        find.byKey(const ValueKey('archive-search')),
+        'sender:Northwind',
+      );
+      await tester.pump(const Duration(milliseconds: 321));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Check monthly coverage'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Unknown month'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unknown month'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unsorted statement'), findsOneWidget);
+      final reads = server.requests.where(
+        (r) => r.url.path == '/api/documents/coverage',
+      );
+      expect(reads.map((r) => r.url.queryParameters['q']), [
+        'sender:Northwind',
+        'sender:Northwind',
+      ]);
+      expect(reads.last.url.queryParameters['month'], 'unknown');
+      expect(server.requests.where((r) => r.method == 'POST'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'compare only tracked views above Saved Views; drill in, retry and preserve each basis',
+    (tester) async {
+      final server = _SavedViewServer()
+        ..viewsBySystem[1] = [
+          _savedView(
+            id: 7,
+            name: 'Bills',
+            filterJson: '{"coverage":{"from":"2025-01","to":"2025-12","basis":"issued"}}',
+          ),
+          _savedView(
+            id: 8,
+            name: 'Payslips',
+            filterJson: '{"coverage":{"from":"2025-02","to":"2025-12","basis":"service"}}',
+          ),
+          _savedView(id: 9, name: 'Annual', filterJson: '{"q":"annual"}'),
+        ];
+      final session = await _pairedSession(server);
+      addTearDown(session.dispose);
+      final views = SavedViewController(session: session);
+      addTearDown(views.dispose);
+      await views.reload();
+      await _showSearch(tester, session, views: views);
+      expect(
+        tester.getTopLeft(find.text('MONTHLY COVERAGE')).dy,
+        lessThan(tester.getTopLeft(find.text('SAVED VIEWS')).dy),
+      );
+      final reads = server.requests.where(
+        (r) => r.url.path.endsWith('/coverage'),
+      );
+      expect(reads, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('tracker-7')));
+      await tester.pumpAndSettle();
+      expect(find.text('January 2025'), findsOneWidget);
+      expect(find.text('No match'), findsNWidgets(12));
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Compare all'));
+      await tester.pumpAndSettle();
+      expect(reads.map((r) => r.url.queryParameters['basis']), [
+        'issued',
+        'issued',
+        'service',
+      ]);
+      expect(
+        reads.every((r) => !r.url.queryParameters.containsKey('q')),
+        isTrue,
+      );
+      expect(find.text('Issued · 12 to check'), findsOneWidget);
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Service · 10 to check'), findsOneWidget);
+      expect(reads, hasLength(4));
+      await tester.ensureVisible(find.text('Mar').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mar').last);
+      await tester.pumpAndSettle();
+      expect(find.text('March 2025'), findsOneWidget);
+      expect(find.text('No matching documents.'), findsOneWidget);
+      expect(reads, hasLength(4));
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('10 months to check'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Service · 10 to check'), findsOneWidget);
+      await session.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    },
+  );
+
   testWidgets('Saved Views sync, open, create, and delete through the server', (
     tester,
   ) async {
@@ -546,6 +652,26 @@ final class _SavedViewServer {
       return _jsonResponse(who);
     }
     if (path == '/api/logout') return http.Response('', 204);
+    if (path == '/api/documents/coverage') {
+      if (request.url.queryParameters['month'] == 'unknown') {
+        return _jsonResponse({
+          'results': [
+            {'id': 27, 'title': 'Unsorted statement'},
+          ],
+          'has_more': false,
+        });
+      }
+      return _jsonResponse({'months': List.filled(12, 1), 'unknown': 1});
+    }
+    if (path == '/api/saved_views/8/coverage') {
+      if (requests.where((r) => r.url.path == path).length == 1) {
+        return _jsonResponse({}, status: 503);
+      }
+      return _jsonResponse({
+        'months': [0, 2, ...List.filled(10, 0)],
+        'unknown': 2,
+      });
+    }
     if (path == '/api/saved_views/7/coverage') {
       return _jsonResponse({'months': List.filled(12, 0), 'unknown': 0});
     }

@@ -11,7 +11,9 @@ import '../widgets/suchi_widgets.dart';
 
 Future<void> showViewCoverage(
   BuildContext context, {
-  required SavedView view,
+  SavedView? view,
+  List<SavedView>? compare,
+  String? query,
   required SuchiClient client,
   required SessionController session,
   required void Function(int) onOpenDocument,
@@ -22,7 +24,8 @@ Future<void> showViewCoverage(
       session.identity == identity &&
       session.state == SessionState.signedIn &&
       identical(session.client, client);
-  if (!current() || !view.available) return;
+  if (!current() || view?.available == false) return;
+  assert([view, compare, query].nonNulls.length == 1);
   final id = await showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
@@ -39,7 +42,7 @@ Future<void> showViewCoverage(
         });
         return const SizedBox.shrink();
       },
-      child: _Coverage(view, client, session, current),
+      child: _Coverage(view, compare, query, client, session, current),
     ),
   );
   if (id != null && context.mounted && current()) onOpenDocument(id);
@@ -47,6 +50,7 @@ Future<void> showViewCoverage(
 
 String _label(String basis) => switch (basis) {
   'document' => 'Document date',
+  'saved' => 'Saved date settings',
   'any' => 'Any accepted date',
   _ => '${basis[0].toUpperCase()}${basis.substring(1)}',
 };
@@ -57,12 +61,14 @@ class CoverageControls extends StatelessWidget {
     required this.basis,
     required this.onYear,
     required this.onBasis,
+    this.allowSaved = false,
     super.key,
   });
   final int year;
   final String basis;
   final ValueChanged<int> onYear;
   final ValueChanged<String> onBasis;
+  final bool allowSaved;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -98,7 +104,7 @@ class CoverageControls extends StatelessWidget {
         itemHeight: null,
         decoration: const InputDecoration(labelText: 'Date basis'),
         items: [
-          for (final option in coverageBases)
+          for (final option in [if (allowSaved) 'saved', ...coverageBases])
             DropdownMenuItem(value: option, child: Text(_label(option))),
         ],
         onChanged: (value) {
@@ -109,10 +115,21 @@ class CoverageControls extends StatelessWidget {
   );
 }
 
-class _Coverage extends StatefulWidget {
-  const _Coverage(this.view, this.client, this.session, this.current);
+typedef _Counts = ({List<int> months, int unknown});
 
-  final SavedView view;
+class _Coverage extends StatefulWidget {
+  const _Coverage(
+    this.view,
+    this.compare,
+    this.query,
+    this.client,
+    this.session,
+    this.current,
+  );
+
+  final SavedView? view;
+  final List<SavedView>? compare;
+  final String? query;
   final SuchiClient client;
   final SessionController session;
   final bool Function() current;
@@ -122,12 +139,17 @@ class _Coverage extends StatefulWidget {
 }
 
 class _CoverageState extends State<_Coverage> {
-  late final _window = widget.view.filter?.coverage;
+  late SavedView? _view = widget.view;
+  CoverageWindow? get _window => _view?.filter?.coverage;
+  bool get _comparing => widget.compare != null && _view == null;
   late int _year = _window == null
       ? DateTime.now().year
-      : int.parse(_window.from.substring(0, 4));
+      : int.parse(_window!.from.substring(0, 4));
   late String _basis = _window?.basis ?? 'document';
-  ({List<int> months, int unknown})? _counts;
+  late int _compareYear;
+  String _compareBasis = 'saved';
+  final _rows = <int, Future<_Counts>>{};
+  _Counts? _counts;
   String? _month;
   int _page = 1;
   ({List<({int id, String title})> results, bool hasMore})? _documents;
@@ -137,7 +159,20 @@ class _CoverageState extends State<_Coverage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (_comparing) {
+      final now = DateTime.now().year;
+      _compareYear = widget.compare!
+          .map((v) {
+            final range = v.filter!.coverage!;
+            return now.clamp(
+              int.parse(range.from.substring(0, 4)),
+              int.parse(range.to.substring(0, 4)),
+            );
+          })
+          .reduce((a, b) => (now - a).abs() <= (now - b).abs() ? a : b);
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load({String? month, int page = 1}) async {
@@ -154,14 +189,27 @@ class _CoverageState extends State<_Coverage> {
     try {
       if (month == null) {
         final counts = await widget.client.viewCoverage(
-          widget.view.id,
+          viewId: _view?.id,
+          query: widget.query,
           year: _year,
           basis: _basis,
         );
-        if (current()) setState(() => _counts = counts);
+        if (!current()) return;
+        setState(() {
+          _counts = counts;
+          final view = _view;
+          if (widget.compare != null &&
+              view != null &&
+              _year == _compareYear &&
+              _basis ==
+                  (_compareBasis == 'saved' ? _window!.basis : _compareBasis)) {
+            _rows[view.id] = Future.value(counts);
+          }
+        });
       } else {
         final documents = await widget.client.viewMonth(
-          widget.view.id,
+          viewId: _view?.id,
+          query: widget.query,
           year: _year,
           basis: _basis,
           month: month,
@@ -176,13 +224,20 @@ class _CoverageState extends State<_Coverage> {
         return;
       }
       setState(() {
+        // Older servers route /documents/coverage to /documents/{id}.
         if (error.statusCode == 403 ||
             error.statusCode == 404 ||
-            error.statusCode == 405) {
+            error.statusCode == 405 ||
+            (widget.query != null &&
+                error.statusCode == 400 &&
+                error.code == 'bad_id')) {
+          if (_view != null) _rows.remove(_view!.id);
           _month = null;
           _counts = null;
           _error = error.statusCode == 403
               ? 'You don’t have access to this view.'
+              : widget.query != null
+              ? 'This server doesn’t support one-time coverage checks.'
               : 'This view is unavailable or your server doesn’t support monthly coverage.';
         } else {
           _error = friendlyApiMessage(
@@ -197,18 +252,183 @@ class _CoverageState extends State<_Coverage> {
 
   void _back() => setState(() {
     _request++;
+    if (_month == null && widget.compare != null) {
+      _view = null;
+      _counts = null;
+    }
     _month = null;
     _documents = null;
     _error = null;
   });
 
-  bool _gapsOnly = false;
+  Future<_Counts> _compareRow(SavedView view, String basis) async {
+    try {
+      return await widget.client.viewCoverage(
+        viewId: view.id,
+        year: _compareYear,
+        basis: basis,
+      );
+    } on ApiException catch (error) {
+      if (mounted && widget.current() && error.expiresSession) {
+        await widget.session.expire(error);
+      }
+      rethrow;
+    }
+  }
 
-  bool _inRange(int month) {
-    final range = _window;
-    if (range == null) return true;
-    final date = '$_year-${month.toString().padLeft(2, '0')}';
-    return date.compareTo(range.from) >= 0 && date.compareTo(range.to) <= 0;
+  Widget _comparison() {
+    final views = widget.compare!;
+    final colors = SuchiColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return ListView.builder(
+      key: const PageStorageKey('coverage-comparison'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      itemCount: views.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('Compare all', style: text.titleLarge)),
+                  IconButton(
+                    tooltip: 'Refresh coverage',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () => setState(_rows.clear),
+                  ),
+                  const CloseButton(),
+                ],
+              ),
+              CoverageControls(
+                year: _compareYear,
+                basis: _compareBasis,
+                allowSaved: true,
+                onYear: (year) => setState(() {
+                  _compareYear = year;
+                  _rows.clear();
+                }),
+                onBasis: (basis) => setState(() {
+                  _compareBasis = basis;
+                  _rows.clear();
+                }),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '? Check   ·   Number of files   ·   – Not due or outside range',
+                style: text.bodySmall,
+              ),
+            ],
+          );
+        }
+        final view = views[index - 1];
+        final range = view.filter!.coverage!;
+        final basis = _compareBasis == 'saved' ? range.basis : _compareBasis;
+        final outside =
+            _compareYear < int.parse(range.from.substring(0, 4)) ||
+            _compareYear > int.parse(range.to.substring(0, 4));
+        void open(_Counts? counts, [int? month]) {
+          if (!widget.current()) return;
+          setState(() {
+            _view = view;
+            _year = outside
+                ? int.parse(range.from.substring(0, 4))
+                : _compareYear;
+            _basis = basis;
+            _counts = counts;
+          });
+          if (counts == null) {
+            _load();
+          } else if (month != null) {
+            if (counts.months[month - 1] == 0) {
+              _checkGap('$month');
+            } else {
+              _load(month: '$month');
+            }
+          }
+        }
+
+        return Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: SuchiCard(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: FutureBuilder<_Counts>(
+              key: ValueKey((view.id, _compareYear, basis)),
+              future: outside
+                  ? null
+                  : _rows.putIfAbsent(view.id, () => _compareRow(view, basis)),
+              builder: (context, snapshot) {
+                final counts = snapshot.connectionState == ConnectionState.done
+                    ? snapshot.data
+                    : null;
+                final period = _Period(_compareYear, range);
+                final gaps = counts == null ? 0 : period.gaps(counts).length;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(view.name),
+                      subtitle: Text(
+                        outside
+                            ? '${range.from} – ${range.to}'
+                            : '${_label(basis)}${counts == null ? '' : ' · $gaps to check'}',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => open(counts),
+                    ),
+                    if (!outside && snapshot.hasError)
+                      InlineError(
+                        message: 'Could not check this view.',
+                        onRetry: () => setState(() {
+                          _rows.remove(view.id);
+                        }),
+                      )
+                    else if (!outside && counts == null)
+                      const LinearProgressIndicator()
+                    else if (counts != null)
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final scale = MediaQuery.textScalerOf(context)
+                              .scale(48);
+                          final columns = constraints.maxWidth >= scale * 6
+                              ? 6
+                              : constraints.maxWidth >= scale * 3
+                              ? 3
+                              : 2;
+                          return Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              for (var m = 1; m <= 12; m++)
+                                SizedBox(
+                                  width:
+                                      (constraints.maxWidth + 4) / columns - 4,
+                                  child: _monthButton(
+                                    context,
+                                    period,
+                                    m,
+                                    counts.months[m - 1],
+                                    () => open(counts, m),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    if (counts != null && counts.unknown > 0)
+                      Text(
+                        'Unknown month · ${counts.unknown}',
+                        style: text.bodySmall?.copyWith(color: colors.muted),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _checkGap(String month) {
@@ -228,96 +448,93 @@ class _CoverageState extends State<_Coverage> {
       top: false,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: kSuchiSheetMaxWidth),
-        child: SingleChildScrollView(
-          key: ValueKey((month, _page)),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  if (month != null) BackButton(onPressed: _back),
-                  Expanded(
-                    child: Text(
-                      month == null
-                          ? 'Monthly coverage'
-                          : month == 'unknown'
-                          ? 'Unknown'
-                          : DateFormat.yMMMM().format(
-                              DateTime(_year, int.parse(month)),
-                            ),
-                      style: text.titleLarge,
+        child: _comparing
+            ? FractionallySizedBox(heightFactor: 0.93, child: _comparison())
+            : SingleChildScrollView(
+                key: ValueKey((month, _page)),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        if (month != null || widget.compare != null)
+                          BackButton(onPressed: _back),
+                        Expanded(
+                          child: Text(
+                            month == null
+                                ? 'Monthly coverage'
+                                : month == 'unknown'
+                                ? 'Unknown'
+                                : DateFormat.yMMMM().format(
+                                    DateTime(_year, int.parse(month)),
+                                  ),
+                            style: text.titleLarge,
+                          ),
+                        ),
+                        const CloseButton(),
+                      ],
                     ),
-                  ),
-                  const CloseButton(),
-                ],
-              ),
-              Text(
-                widget.view.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: text.bodyMedium,
-              ),
-              if (month == null) ...[
-                if (window != null)
-                  Text(
-                    'Saved range: ${window.from} – ${window.to}',
-                    style: text.bodySmall,
-                  ),
-                CoverageControls(
-                  year: _year,
-                  basis: _basis,
-                  onYear: (year) {
-                    _year = year;
-                    _gapsOnly = false;
-                    _load();
-                  },
-                  onBasis: (basis) {
-                    _basis = basis;
-                    _load();
-                  },
+                    Text(
+                      _view?.name ?? widget.query!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodyMedium,
+                    ),
+                    if (month == null) ...[
+                      if (window != null)
+                        Text(
+                          'Saved range: ${window.from} – ${window.to}',
+                          style: text.bodySmall,
+                        ),
+                      CoverageControls(
+                        year: _year,
+                        basis: _basis,
+                        onYear: (year) {
+                          _year = year;
+                          _load();
+                        },
+                        onBasis: (basis) {
+                          _basis = basis;
+                          _load();
+                        },
+                      ),
+                    ] else
+                      Text(_label(_basis), style: text.bodySmall),
+                    const SizedBox(height: 16),
+                    if (_error case final message?)
+                      InlineError(
+                        message: message,
+                        onRetry: () => _load(month: month, page: _page),
+                      )
+                    else if (month != null && _documents != null)
+                      ..._results()
+                    else if (month == null && _counts != null)
+                      ..._checklist()
+                    else
+                      const Center(child: CircularProgressIndicator()),
+                  ],
                 ),
-              ] else
-                Text(_label(_basis), style: text.bodySmall),
-              const SizedBox(height: 16),
-              if (_error case final message?)
-                InlineError(
-                  message: message,
-                  onRetry: () => _load(month: month, page: _page),
-                )
-              else if (month != null && _documents != null)
-                ..._results()
-              else if (month == null && _counts != null)
-                ..._calendar()
-              else
-                const Center(child: CircularProgressIndicator()),
-            ],
-          ),
-        ),
+              ),
       ),
     );
   }
 
-  Iterable<Widget> _calendar() sync* {
+  Iterable<Widget> _checklist() sync* {
     final counts = _counts!;
-    final label = DateFormat.MMM();
-    final now = DateTime.now();
-    final finished = _year < now.year
-        ? 12
-        : _year > now.year
-        ? 0
-        : now.month - 1;
-    final elapsed = [
-      for (var m = 1; m <= finished; m++)
-        if (_inRange(m)) m,
+    final period = _Period(_year, _window);
+    final gaps = period.gaps(counts);
+    final elapsed = period.elapsed;
+    final matched = [
+      for (int m = 1; m <= 12; m++)
+        if (counts.months[m - 1] > 0) m,
     ];
-    final gaps = elapsed.where((m) => counts.months[m - 1] == 0).toSet();
-    final showGaps = _gapsOnly && gaps.isNotEmpty;
     final text = Theme.of(context).textTheme;
+    final colors = SuchiColors.of(context);
     yield Semantics(
       liveRegion: true,
       child: Text(
-        elapsed.isEmpty
+        elapsed == 0
             ? 'No finished months in range'
             : gaps.isEmpty
             ? 'Every finished month has a match'
@@ -325,135 +542,75 @@ class _CoverageState extends State<_Coverage> {
         style: text.titleMedium,
       ),
     );
-    if (elapsed.isNotEmpty) {
+    if (elapsed > 0) {
       yield Text(
-        '${elapsed.length - gaps.length} of ${elapsed.length} finished months matched in $_year.',
+        '${elapsed - gaps.length} of $elapsed finished months matched in $_year.',
         style: text.bodySmall,
       );
     }
-    if (gaps.isNotEmpty) {
-      yield Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: FilterChip(
-          selected: showGaps,
-          label: const Text('Gaps only'),
-          onSelected: (value) => setState(() => _gapsOnly = value),
+    yield const SizedBox(height: 12);
+    yield Row(
+      children: [
+        for (int m = 1; m <= 12; m++)
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 1.5),
+              height: 8,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(3),
+                color: !period.due(m)
+                    ? colors.line
+                    : gaps.contains(m)
+                    ? colors.manila
+                    : colors.accent,
+              ),
+            ),
+          ),
+      ],
+    );
+    for (final month in gaps) {
+      yield const SizedBox(height: 8);
+      yield SuchiCard(
+        color: colors.manila,
+        elevated: false,
+        child: ListTile(
+          title: Text(DateFormat.yMMMM().format(DateTime(_year, month))),
+          subtitle: const Text('No match'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _checkGap('$month'),
         ),
       );
     }
+    if (matched.isNotEmpty) {
+      yield ExpansionTile(
+        key: ValueKey((_year, _basis)),
+        title: Text('Matched months (${matched.length})'),
+        children: [
+          for (final month in matched)
+            ListTile(
+              title: Text(DateFormat.yMMMM().format(DateTime(_year, month))),
+              subtitle: !_inWindow(_year, month, _window)
+                  ? const Text('Outside saved range')
+                  : null,
+              trailing: Text('${counts.months[month - 1]}'),
+              onTap: () => _load(month: '$month'),
+            ),
+        ],
+      );
+    }
     yield const SizedBox(height: 8);
-    yield LayoutBuilder(
-      builder: (context, constraints) {
-        final columns =
-            ((constraints.maxWidth + 8) /
-                    MediaQuery.textScalerOf(context).scale(72))
-                .floor()
-                .clamp(1, 4);
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (int m = 1; m <= 12; m++)
-              if (!showGaps || gaps.contains(m))
-                SizedBox(
-                  width: (constraints.maxWidth + 8) / columns - 8,
-                  child: _bucket(
-                    '$m',
-                    label.format(DateTime(_year, m)),
-                    counts.months[m - 1],
-                    gap: gaps.contains(m),
-                    inactive: !_inRange(m)
-                        ? 'Outside'
-                        : m == finished + 1 && _year == now.year
-                        ? 'Ongoing'
-                        : 'Later',
-                  ),
-                ),
-          ],
-        );
-      },
-    );
-    yield const SizedBox(height: 8);
-    yield _bucket('unknown', 'Unknown', counts.unknown);
-    yield const SizedBox(height: 6);
-    yield Text(
-      'Unknown includes documents with no usable month in any year.',
-      style: Theme.of(context).textTheme.bodySmall,
+    yield SuchiCard(
+      child: ListTile(
+        title: const Text('Unknown month'),
+        subtitle: const Text('Files without a usable month, across all years.'),
+        trailing: Text('${counts.unknown}'),
+        onTap: counts.unknown == 0 ? null : () => _load(month: 'unknown'),
+      ),
     );
     yield TextButton.icon(
       icon: const Icon(Icons.refresh),
       label: const Text('Refresh coverage'),
       onPressed: () => _load(),
-    );
-  }
-
-  Widget _bucket(
-    String month,
-    String label,
-    int count, {
-    bool gap = false,
-    String? inactive,
-  }) {
-    final colors = SuchiColors.of(context);
-    final title = month == 'unknown'
-        ? 'Unknown month'
-        : DateFormat.yMMMM().format(DateTime(_year, int.parse(month)));
-    final status = gap
-        ? 'Check'
-        : count == 0 && inactive != null
-        ? inactive
-        : '$count';
-    final description = gap
-        ? 'No matches, check this month'
-        : count == 0 && inactive != null
-        ? inactive
-        : '$count ${count == 1 ? 'document' : 'documents'}';
-    return Semantics(
-      label: '$title, $description',
-      button: gap || count > 0,
-      child: Material(
-        color: gap
-            ? colors.manila
-            : count == 0
-            ? colors.surface2
-            : colors.tint,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: gap ? BorderSide(color: colors.lineStrong) : BorderSide.none,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: gap
-              ? () => _checkGap(month)
-              : count == 0
-              ? null
-              : () => _load(month: month),
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                children: [
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(color: colors.ink),
-                  ),
-                  Text(
-                    status,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: gap
-                          ? colors.ink
-                          : count == 0
-                          ? colors.muted
-                          : colors.accent,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -516,4 +673,84 @@ class _CoverageState extends State<_Coverage> {
       );
     }
   }
+}
+
+bool _inWindow(int year, int month, CoverageWindow? range) {
+  if (range == null) return true;
+  final date = '$year-${month.toString().padLeft(2, '0')}';
+  return date.compareTo(range.from) >= 0 && date.compareTo(range.to) <= 0;
+}
+
+class _Period {
+  _Period(this.year, this.range);
+  final int year;
+  final CoverageWindow? range;
+  final now = DateTime.now();
+
+  bool due(int month) =>
+      _inWindow(year, month, range) &&
+      (year < now.year || year == now.year && month < now.month);
+  int get elapsed => Iterable.generate(12, (i) => i + 1).where(due).length;
+  List<int> gaps(_Counts counts) => [
+    for (int m = 1; m <= 12; m++)
+      if (due(m) && counts.months[m - 1] == 0) m,
+  ];
+}
+
+Widget _monthButton(
+  BuildContext context,
+  _Period period,
+  int month,
+  int count,
+  VoidCallback open,
+) {
+  final colors = SuchiColors.of(context);
+  final date = DateTime(period.year, month);
+  final gap = count == 0 && period.due(month);
+  final enabled = count > 0 || gap;
+  final status = gap
+      ? 'No matches'
+      : count > 0
+      ? '$count ${count == 1 ? 'document' : 'documents'}'
+      : 'Not due or outside range';
+  return Semantics(
+    label: '${DateFormat.yMMMM().format(date)}, $status',
+    button: enabled,
+    child: Material(
+      color: gap
+          ? colors.manila
+          : count > 0
+          ? colors.tint
+          : colors.surface2,
+      borderRadius: BorderRadius.circular(9),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: enabled ? open : null,
+        child: ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Column(
+              children: [
+                Text(
+                  DateFormat.MMM().format(date),
+                  style: TextStyle(fontSize: 12, color: colors.ink),
+                ),
+                Text(
+                  gap
+                      ? '?'
+                      : count > 0
+                      ? '$count'
+                      : '–',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: count > 0 ? colors.accent : colors.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

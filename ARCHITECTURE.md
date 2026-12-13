@@ -193,9 +193,10 @@ metadata and permissions. List requests do not download document bodies.
 Documents sorting resets paging while retaining its filing scope. Saved Views
 are fetched from the server and applied as complete typed filters; malformed or
 unsupported filters remain visible but fail before a document request.
-The optional coverage window controls display, never list membership. A
-coverage sheet reads one year at a time and requests document IDs and titles
-only for a selected bucket. Counts, passage highlights and loaded result
+The optional coverage window controls display, never list membership. The
+checklist reads a year for a Saved View or a one-time query. Compare loads
+counts for tracked views as their rows appear. Only opening a bucket requests
+document IDs and titles. Counts, passage highlights and loaded result
 navigation are transient and discarded on account changes.
 
 Inbox uses full horizontal gestures for File and Trash. Online Documents rows

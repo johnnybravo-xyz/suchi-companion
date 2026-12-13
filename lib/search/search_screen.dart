@@ -150,6 +150,23 @@ class _SearchScreenState extends State<SearchScreen> {
     if (mounted) setState(() {});
   }
 
+  String get _searchQuery =>
+      _language == null ? _text : '$_text lang:$_language'.trimLeft();
+
+  void _coverage({SavedView? view, List<SavedView>? compare}) {
+    if (!_sameAccount || _composing) return;
+    _focusNode.unfocus();
+    showViewCoverage(
+      context,
+      view: view,
+      compare: compare,
+      query: view == null && compare == null ? _searchQuery : null,
+      client: widget.client,
+      session: widget.session,
+      onOpenDocument: widget.onOpenDocument,
+    );
+  }
+
   Future<void> _saveView() async {
     final savedViews = widget.savedViews;
     if (!_sameAccount ||
@@ -159,9 +176,7 @@ class _SearchScreenState extends State<SearchScreen> {
         !savedViews.ready) {
       return;
     }
-    final query = _language == null
-        ? _text
-        : '$_text lang:$_language'.trimLeft();
+    final query = _searchQuery;
     final identityGeneration = _identityGeneration;
     final choice = await showDialog<({String name, CoverageWindow? coverage})>(
       context: context,
@@ -382,6 +397,14 @@ class _SearchScreenState extends State<SearchScreen> {
                                       },
                               ),
                             ),
+                            if (_hasSearch)
+                              IconButton(
+                                tooltip: 'Check monthly coverage',
+                                onPressed: _composing
+                                    ? null
+                                    : () => _coverage(),
+                                icon: const Icon(Icons.calendar_month_outlined),
+                              ),
                             if (widget.savedViews != null && _hasSearch)
                               IconButton(
                                 key: const ValueKey('save-view'),
@@ -409,6 +432,11 @@ class _SearchScreenState extends State<SearchScreen> {
     final searches = widget.savedViews;
     final identityGeneration = _identityGeneration;
     if (!_hasSearch && !_composing) {
+      final tracked = [
+        if (searches != null)
+          for (final view in searches.entries)
+            if (view.filter?.coverage != null) view,
+      ];
       return ListView(
         padding: const EdgeInsets.fromLTRB(17, 5, 17, 28),
         children: [
@@ -418,6 +446,50 @@ class _SearchScreenState extends State<SearchScreen> {
                 ?.copyWith(color: colors.muted),
           ),
           if (searches != null) ...[
+            const SizedBox(height: 18),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const SectionLabel('Monthly coverage'),
+                if (tracked.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => _coverage(compare: tracked),
+                    icon: const Icon(Icons.view_week_outlined, size: 18),
+                    label: const Text('Compare all'),
+                  ),
+              ],
+            ),
+            if (tracked.isEmpty &&
+                !searches.loading &&
+                searches.errorMessage == null)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Save a search with “Track monthly gaps” to check recurring bills or statements.',
+                ),
+              ),
+            if (tracked.isNotEmpty)
+              SuchiCard(
+                child: Column(
+                  children: [
+                    for (final entry in tracked)
+                      ListTile(
+                        key: ValueKey('tracker-${entry.id}'),
+                        leading: Icon(
+                          Icons.checklist_outlined,
+                          color: colors.accent,
+                        ),
+                        title: Text(entry.name),
+                        subtitle: Text(
+                          '${entry.filter!.coverage!.from} – ${entry.filter!.coverage!.to}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _coverage(view: entry),
+                      ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 22),
             const SectionLabel('Saved Views'),
             const SizedBox(height: 8),
@@ -469,11 +541,6 @@ class _SearchScreenState extends State<SearchScreen> {
                                       .textTheme
                                       .titleMedium,
                                 ),
-                                if (entry.filter?.coverage != null)
-                                  Text(
-                                    'Monthly tracker',
-                                    style: TextStyle(color: colors.accent),
-                                  ),
                                 const SizedBox(height: 4),
                                 Text(
                                   entry.available
@@ -490,25 +557,10 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                       ),
-                      if (entry.available)
+                      if (entry.available && entry.filter?.coverage == null)
                         IconButton(
                           tooltip: 'Monthly coverage for ${entry.name}',
-                          color: entry.filter?.coverage == null
-                              ? null
-                              : colors.accent,
-                          onPressed: () {
-                            if (!_sameAccount ||
-                                identityGeneration != _identityGeneration) {
-                              return;
-                            }
-                            showViewCoverage(
-                              context,
-                              view: entry,
-                              client: widget.client,
-                              session: widget.session,
-                              onOpenDocument: widget.onOpenDocument,
-                            );
-                          },
+                          onPressed: () => _coverage(view: entry),
                           icon: const Icon(
                             Icons.calendar_month_outlined,
                             size: 21,

@@ -437,32 +437,16 @@ final class SuchiClient {
     });
   }
 
-  Future<Map<int, int>> documentFolders() async {
-    final response = await _request(
-      'GET',
-      '/api/documents/folders',
-      timeout: _readTimeout,
-    );
-    return _parseSuccess(response, (value) {
-      return _asObject(value, 'folders').map((key, count) {
-        final id = int.tryParse(key);
-        if (id == null || id <= 0 || count is! int || count <= 0) {
-          throw const ApiFormatException('Invalid folder count.');
-        }
-        return MapEntry(id, count);
-      });
-    });
-  }
-
-  Future<({List<int> months, int unknown})> viewCoverage(
-    int viewId, {
+  Future<({List<int> months, int unknown})> viewCoverage({
+    int? viewId,
+    String? query,
     required int year,
     required String basis,
   }) async {
     final response = await _request(
       'GET',
-      '/api/saved_views/$viewId/coverage',
-      query: {'year': '$year', 'basis': basis},
+      _coveragePath(viewId, query),
+      query: {'year': '$year', 'basis': basis, 'q': ?query},
       timeout: _readTimeout,
     );
     return _parseSuccess(response, (value) {
@@ -476,8 +460,17 @@ final class SuchiClient {
     });
   }
 
-  Future<({List<({int id, String title})> results, bool hasMore})> viewMonth(
-    int viewId, {
+  String _coveragePath(int? id, String? query) {
+    if (id != null && query == null) return '/api/saved_views/$id/coverage';
+    if (id == null && query != null && query.trim().isNotEmpty) {
+      return '/api/documents/coverage';
+    }
+    throw ArgumentError('Coverage requires either a saved view or a search.');
+  }
+
+  Future<({List<({int id, String title})> results, bool hasMore})> viewMonth({
+    int? viewId,
+    String? query,
     required int year,
     required String basis,
     required String month,
@@ -485,8 +478,14 @@ final class SuchiClient {
   }) async {
     final response = await _request(
       'GET',
-      '/api/saved_views/$viewId/coverage',
-      query: {'year': '$year', 'basis': basis, 'month': month, 'page': '$page'},
+      _coveragePath(viewId, query),
+      query: {
+        'year': '$year',
+        'basis': basis,
+        'month': month,
+        'page': '$page',
+        'q': ?query,
+      },
       timeout: _readTimeout,
     );
     return _parseSuccess(response, (value) {

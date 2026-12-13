@@ -39,6 +39,7 @@ void main() {
     FutureOr<http.Response> Function(Map<String, String>) respond, {
     void Function(int)? onOpen,
     SavedView? customView,
+    String? search,
   }) async {
     final session = SessionController(
       vault: TestCredentialVault(),
@@ -46,7 +47,8 @@ void main() {
         origin: origin,
         token: token,
         httpClient: MockClient((request) async {
-          if (request.url.path == '/api/saved_views/7/coverage') {
+          if (request.url.path == '/api/saved_views/7/coverage' ||
+              request.url.path == '/api/documents/coverage') {
             return respond(request.url.queryParameters);
           }
           return archiveResponse(request);
@@ -64,7 +66,8 @@ void main() {
     unawaited(
       showViewCoverage(
         tester.element(find.byType(Scaffold)),
-        view: customView ?? view,
+        view: search == null ? customView ?? view : null,
+        query: search,
         client: session.client!,
         session: session,
         onOpenDocument: onOpen ?? (id) => fail('Unexpected open: $id'),
@@ -89,8 +92,10 @@ void main() {
       }, onOpen: (id) => opened = id);
       expect(requests.single, {'basis': 'issued', 'year': '2023'});
       expect(find.textContaining('2023-12'), findsOneWidget);
-      await tester.tap(find.text('Jan'));
-      await tester.tap(find.text('Dec'));
+      expect(find.text('December 2023'), findsNothing);
+      await tester.tap(find.text('Matched months (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('December 2023'));
       await tester.pumpAndSettle();
       expect(requests, hasLength(2));
       expect(requests.last['month'], '12');
@@ -133,6 +138,9 @@ void main() {
       await tester.pumpAndSettle();
       pending.complete(counts(december: 81));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Matched months (1)'));
+      await tester.tap(find.text('Matched months (1)'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('19'));
       expect(find.text('19').hitTestable(), findsOneWidget);
       expect(find.text('81'), findsNothing);
@@ -151,8 +159,8 @@ void main() {
       unavailable = false;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Unknown'));
-      await tester.tap(find.text('Unknown'));
+      await tester.ensureVisible(find.text('Unknown month'));
+      await tester.tap(find.text('Unknown month'));
       await tester.pumpAndSettle();
       expect(find.text('Statement 34'), findsOneWidget);
     },
@@ -167,10 +175,8 @@ void main() {
         return query['month'] == 'unknown' ? page(42) : counts(december: 0);
       });
       expect(find.text('1 month to check'), findsOneWidget);
-      await tester.tap(find.text('Gaps only'));
-      await tester.pumpAndSettle();
-      expect(find.text('Jan'), findsNothing);
-      await tester.tap(find.text('Dec'));
+      expect(find.text('January 2023'), findsNothing);
+      await tester.tap(find.text('December 2023'));
       await tester.pumpAndSettle();
       expect(requests, hasLength(1));
       expect(find.text('No matching documents.'), findsOneWidget);
@@ -196,6 +202,23 @@ void main() {
     },
   );
 
+  testWidgets('older servers rejecting coverage as an ID do not report gaps', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      (_) => jsonResponse({
+        'error': {'code': 'bad_id', 'message': 'invalid id'},
+      }, status: 400),
+      search: 'sender:Northwind',
+    );
+    expect(
+      find.text('This server doesn’t support one-time coverage checks.'),
+      findsOneWidget,
+    );
+    expect(find.text('No match'), findsNothing);
+  });
+
   testWidgets('current and future months cannot trigger a gap', (tester) async {
     final now = DateTime.now();
     final year = now.year;
@@ -212,9 +235,7 @@ void main() {
     });
     await open(tester, (_) => counts(december: 0), customView: upcoming);
     expect(find.text('No finished months in range'), findsOneWidget);
-    expect(find.text('Ongoing'), findsOneWidget);
-    expect(find.text('Gaps only'), findsNothing);
-    expect(find.text('Check'), findsNothing);
+    expect(find.text('No match'), findsNothing);
   });
 
   testWidgets('sign-out dismisses coverage and discards a pending page', (
@@ -225,7 +246,9 @@ void main() {
       tester,
       (query) => query.containsKey('month') ? pending.future : counts(),
     );
-    await tester.tap(find.text('Dec'));
+    await tester.tap(find.text('Matched months (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('December 2023'));
     await tester.pump();
     await session.signOut();
     pending.complete(page(99));

@@ -575,6 +575,39 @@ final class SuchiClient {
     }
   }
 
+  Future<List<ReviewedDate>> reviewedDates(DocumentDetail document) async {
+    final dates = <ReviewedDate>[];
+    var seen = 0;
+    for (var page = 1; ; page++) {
+      final response = await _request(
+        'GET',
+        '/api/intelligence/',
+        query: {
+          'document_ids': '${document.id}',
+          'type': 'date',
+          'status': 'accepted',
+          'precision': 'day',
+          'page': '$page',
+          'page_size': '500',
+        },
+        timeout: _readTimeout,
+      );
+      final result = _parseSuccess(
+        response,
+        (value) => PageEnvelope.fromJson(
+          value,
+          (row) => ReviewedDate.maybeFromJson(row, document),
+        ),
+      );
+      dates.addAll(result.results.whereType<ReviewedDate>());
+      seen += result.results.length;
+      if (seen >= result.count) return dates;
+      if (result.results.isEmpty || page >= 50) {
+        throw _malformed(response, 'Suchi returned incomplete calendar dates.');
+      }
+    }
+  }
+
   Future<List<PendingDateReview>> listPendingDates() async {
     final response = await _request(
       'GET',

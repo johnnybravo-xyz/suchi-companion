@@ -32,6 +32,234 @@ String _fixture(String name) =>
     File('test/fixtures/api/v1/$name').readAsStringSync();
 
 void main() {
+  group('Calendar dates', () {
+    const channel = MethodChannel('test.suchi/calendar');
+    const reviewed = {
+      'id': 81,
+      'document_id': 91,
+      'document_title': 'March electricity bill',
+      'type': 'date',
+      'role': 'due',
+      'status': 'accepted',
+      'reviewed_at': 1780200000,
+      'value': {'date': '2028-02-29', 'precision': 'day'},
+      'sort_value': '2028-02-29',
+      'evidence_text': 'Private quotation',
+    };
+    final user = jsonDecode(_fixture('whoami.json')) as Map<String, dynamic>
+      ..['capabilities'] = ['archive_intelligence'];
+    http.Response dates(List<Object> rows) =>
+        _json(jsonEncode({'count': rows.length, 'results': rows}));
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Calendar dates'), 180);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Calendar dates'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('without permission there is no action or dates request', (
+      tester,
+    ) async {
+      final requests = <http.Request>[];
+      await _openDetail(tester, requests: requests);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('File under…'), 180);
+      expect(find.text('Calendar dates'), findsNothing);
+      expect(
+        requests.where((r) => r.url.path == '/api/intelligence/'),
+        isEmpty,
+      );
+    });
+
+    testWidgets(
+      'reviewed days load on demand and share one chosen reminder at 200%',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 700));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        var reads = 0;
+        await _openDetail(
+          tester,
+          user: user,
+          fileChannel: channel,
+          textScale: 2,
+          respond: (request) async {
+            if (request.url.path != '/api/intelligence/') return null;
+            reads++;
+            return dates([
+              {...reviewed, 'id': 80, 'role': 'issued', 'reviewed_at': null},
+              reviewed,
+              {...reviewed, 'id': 82, 'role': 'expiry'},
+            ]);
+          },
+        );
+        await tester.pumpAndSettle();
+        expect(reads, 0);
+        await open(tester);
+        expect(find.text('1 day before'), findsOneWidget);
+        await tester.ensureVisible(find.textContaining('Due ·'));
+        await tester.tap(find.textContaining('Due ·'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Issued ·'), findsNothing);
+        await tester.tap(find.textContaining('Expiry ·').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('7 days before'));
+        await tester.tap(find.text('7 days before'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('30 days before').last);
+        await tester.tap(find.text('30 days before').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Share .ics'));
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Share .ics'));
+        // Flush the real filesystem between the test binding's virtual frames.
+        for (var i = 0; i < 50 && calls.isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        final call = calls.single;
+        await tester.runAsync(() async {
+          expect(call.method, 'share');
+          final args = call.arguments as Map;
+          expect(args['mime_type'], 'text/calendar');
+          final file = File(args['path'] as String);
+          expect(file.uri.pathSegments.last, 'suchi-date-82-2028-02-29.ics');
+          final contents = (await file.readAsString()).replaceAll('\r\n ', '');
+          expect(
+            contents,
+            contains('URL:https://suchi.example.com/#/doc/91\r\n'),
+          );
+          expect(contents, contains('SUMMARY:Expiry: March electricity bill'));
+          expect(contents, contains('TRIGGER:-P30D'));
+          expect(contents, isNot(contains('Private quotation')));
+          expect(contents, isNot(contains(_token)));
+        });
+        await tester.pumpAndSettle();
+        expect(find.text('Add to calendar'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'sensitive dates require Reveal and are concealed on background',
+      (tester) async {
+        final detail =
+            jsonDecode(_fixture('document-detail.json')) as Map<String, dynamic>
+              ..['sensitivity'] = 'restricted';
+        await _openDetail(
+          tester,
+          detail: detail,
+          user: user,
+          respond: (request) async {
+            if (request.url.path != '/api/intelligence/') return null;
+            return dates([
+              {...reviewed, 'document_sensitivity': 'restricted'},
+            ]);
+          },
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Calendar dates'), findsNothing);
+        await tester.tap(find.text('Reveal preview'));
+        await open(tester);
+        expect(find.textContaining('Due ·'), findsOneWidget);
+        await tester.tap(find.text('1 day before'));
+        await tester.pumpAndSettle();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pumpAndSettle();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Add to calendar'), findsNothing);
+        expect(find.text('Calendar dates'), findsNothing);
+        expect(find.textContaining('Due ·'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'revoked access blocks handoff and retry never offers automatic dates',
+      (tester) async {
+        var reads = 0;
+        await _openDetail(
+          tester,
+          user: user,
+          respond: (request) async {
+            if (request.url.path != '/api/intelligence/') return null;
+            return switch (++reads) {
+              1 => dates([reviewed]),
+              2 => http.Response(
+                '{}',
+                403,
+                headers: {'content-type': 'application/json'},
+              ),
+              _ => dates([
+                {...reviewed, 'reviewed_at': null},
+              ]),
+            };
+          },
+        );
+        await open(tester);
+        await tester.tap(find.text('Share .ics'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Your token does not permit this action.'),
+          findsOneWidget,
+        );
+        expect(find.text('Share .ics'), findsNothing);
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('No reviewed dates'), findsOneWidget);
+        expect(find.text('Share .ics'), findsNothing);
+      },
+    );
+
+    testWidgets('late revalidation cannot share after sign-out', (
+      tester,
+    ) async {
+      final calls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final pending = Completer<http.Response>();
+      var reads = 0;
+      final session = await _openDetail(
+        tester,
+        user: user,
+        fileChannel: channel,
+        respond: (request) async {
+          if (request.url.path == '/api/logout') return http.Response('', 204);
+          if (request.url.path != '/api/intelligence/') return null;
+          if (++reads == 1) return dates([reviewed]);
+          return pending.future;
+        },
+      );
+      await open(tester);
+      await tester.tap(find.text('Share .ics'));
+      await tester.pump();
+      expect(reads, 2);
+      await session.signOut();
+      pending.complete(dates([reviewed]));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(find.text('Add to calendar'), findsNothing);
+    });
+  });
+
   testWidgets(
     'sensitive detail fetches bytes only after Reveal and supports Hide',
     (tester) async {

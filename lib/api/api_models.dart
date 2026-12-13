@@ -142,6 +142,9 @@ final class UserSelf {
 
   bool get hasMobileScopes =>
       scopes.contains('documents:read') && scopes.contains('documents:write');
+
+  bool get canReviewDates =>
+      role == 'admin' || capabilities.contains('archive_intelligence');
 }
 
 final class CreatedShareLink {
@@ -1085,6 +1088,70 @@ final class DocumentChangeApproval {
   final List<String> evidenceSources;
 }
 
+const _dateRoles = {
+  'issued',
+  'due',
+  'start',
+  'end',
+  'expiry',
+  'renewal',
+  'service',
+  'other',
+};
+
+/// Only the fields needed to export one reviewed day, never source evidence.
+final class ReviewedDate {
+  const ReviewedDate._({
+    required this.id,
+    required this.documentId,
+    required this.title,
+    required this.role,
+    required this.date,
+    required this.reviewedAt,
+  });
+
+  static ReviewedDate? maybeFromJson(Object? value, DocumentDetail document) {
+    final row = _object(value, 'calendar date');
+    if (_positiveInteger(row, 'document_id') != document.id ||
+        _string(row, 'type') != 'date' ||
+        _string(row, 'status') != 'accepted') {
+      throw const ApiFormatException('Unexpected calendar date scope.');
+    }
+    final reviewedAt = _optionalPositiveInteger(row, 'reviewed_at');
+    if (reviewedAt == null) return null;
+    final data = _object(row['value'], 'calendar date value');
+    if (data['precision'] != 'day') return null;
+    final role = _string(row, 'role');
+    final day = _string(data, 'date');
+    if (!_dateRoles.contains(role) || _string(row, 'sort_value') != day) {
+      throw const ApiFormatException('Invalid calendar date.');
+    }
+    final date = _canonicalDate(day);
+    if (day == '9999-12-31') return null; // No representable exclusive end.
+    if ((_optionalString(row, 'document_sensitivity') ?? '') !=
+        document.sensitivity) {
+      throw const ApiFormatException('Document sensitivity changed.');
+    }
+    return ReviewedDate._(
+      id: _positiveInteger(row, 'id'),
+      documentId: document.id,
+      title: _string(row, 'document_title'),
+      role: role,
+      date: date,
+      reviewedAt: reviewedAt,
+    );
+  }
+
+  final int id;
+  final int documentId;
+  final String title;
+  final String role;
+  final DateTime date;
+  final int reviewedAt;
+
+  String get roleLabel => '${role[0].toUpperCase()}${role.substring(1)}';
+}
+
 final class PendingDateReview {
   const PendingDateReview({
     required this.id,
@@ -1110,18 +1177,8 @@ final class PendingDateReview {
         'pending date review has an unsupported type or status',
       );
     }
-    const roles = {
-      'issued',
-      'due',
-      'start',
-      'end',
-      'expiry',
-      'renewal',
-      'service',
-      'other',
-    };
     final role = _string(json, 'role');
-    if (!roles.contains(role)) {
+    if (!_dateRoles.contains(role)) {
       throw const ApiFormatException('pending date review role is unsupported');
     }
     final dateJson = _object(json['value'], 'pending date value');
@@ -1378,9 +1435,7 @@ double? _optionalNumber(Map<String, Object?> json, String key) {
 DateTime _canonicalDate(String value) {
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
   if (match == null) {
-    throw const ApiFormatException(
-      'pending date review date must use YYYY-MM-DD',
-    );
+    throw const ApiFormatException('Document date must use YYYY-MM-DD.');
   }
   final year = int.parse(match.group(1)!);
   final month = int.parse(match.group(2)!);
@@ -1390,7 +1445,7 @@ DateTime _canonicalDate(String value) {
       date.year != year ||
       date.month != month ||
       date.day != day) {
-    throw const ApiFormatException('pending date review date is invalid');
+    throw const ApiFormatException('Invalid document date.');
   }
   return date;
 }

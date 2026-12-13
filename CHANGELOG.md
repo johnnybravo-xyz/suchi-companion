@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Open **Calendar dates** on a document to export one reviewed day as an
+  all-day `.ics` event. Choose a reminder or leave it off. No calendar account
+  or device calendar permission is needed.
 - **Scan → Folder** imports every supported file in a folder you pick, after a
   preview of new, already-archived and skipped files. **Rescan folder** picks up
   new files; nothing is scanned in the background. Files the archive already

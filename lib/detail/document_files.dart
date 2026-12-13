@@ -9,6 +9,7 @@ import '../api/api_error.dart';
 import '../api/suchi_client.dart';
 import '../scan/intake_limits.dart';
 import '../scan/storage_protection.dart';
+import 'calendar_export.dart';
 
 final class DocumentFiles {
   DocumentFiles({
@@ -45,6 +46,45 @@ final class DocumentFiles {
     required String displayName,
     required bool share,
     bool reveal = false,
+  }) => _export(
+    share: share,
+    byteCount: maximumDocumentBytes,
+    write: (partial, abort) async {
+      final download = await client.downloadDocument(
+        documentId,
+        destination: partial,
+        preview: !share,
+        reveal: reveal,
+        abortTrigger: abort,
+      );
+      return (
+        filename: _exportFilename(
+          displayName,
+          extension: extensionForMimeType(download.mimeType),
+        ),
+        mimeType: download.mimeType,
+      );
+    },
+  );
+
+  Future<void> handoffCalendar(CalendarFile calendar, {required bool share}) =>
+      _export(
+        share: share,
+        byteCount: calendar.bytes.length,
+        write: (partial, _) async {
+          await partial.writeAsBytes(calendar.bytes, flush: true);
+          return (filename: calendar.filename, mimeType: 'text/calendar');
+        },
+      );
+
+  Future<void> _export({
+    required bool share,
+    required int byteCount,
+    required Future<({String filename, String mimeType})> Function(
+      File partial,
+      Future<void> abort,
+    )
+    write,
   }) async {
     var generation = _generation;
     try {
@@ -64,13 +104,10 @@ final class DocumentFiles {
     final abort = Completer<void>();
     _abort = abort;
     final operation = _handoff(
-      client: client,
-      documentId: documentId,
-      displayName: displayName,
       share: share,
-      reveal: reveal,
+      byteCount: byteCount,
       generation: generation,
-      abort: abort.future,
+      write: (partial) => write(partial, abort.future),
     );
     _operation = operation;
     try {
@@ -132,43 +169,31 @@ final class DocumentFiles {
   }
 
   Future<void> _handoff({
-    required SuchiClient client,
-    required int documentId,
-    required String displayName,
     required bool share,
-    required bool reveal,
+    required int byteCount,
     required int generation,
-    required Future<void> abort,
+    required Future<({String filename, String mimeType})> Function(File) write,
   }) async {
     await _removeExpired();
     await ensureWritableStorage(
       capacity: _storageCapacity,
       path: root.path,
-      byteCount: maximumDocumentBytes,
+      byteCount: byteCount,
     );
+    if (generation != _generation) return;
     final directory = await root.createTemp('document-');
     var retained = false;
     try {
       final partial = File(path.join(directory.path, 'download.part'));
-      final download = await client.downloadDocument(
-        documentId,
-        destination: partial,
-        preview: !share,
-        reveal: reveal,
-        abortTrigger: abort,
-      );
+      final export = await write(partial);
       if (generation != _generation) return;
-      final extension = extensionForMimeType(download.mimeType);
       final file = await partial.rename(
-        path.join(
-          directory.path,
-          _exportFilename(displayName, extension: extension),
-        ),
+        path.join(directory.path, export.filename),
       );
       if (generation != _generation) return;
       await _channel.invokeMethod<void>(share ? 'share' : 'open', {
         'path': file.path,
-        'mime_type': download.mimeType,
+        'mime_type': export.mimeType,
       });
       // Android recipients may read after the chooser returns. Retain until
       // sign-out, next cold launch, or the next export after 24 hours.
@@ -191,6 +216,8 @@ final class DocumentFiles {
         // Cancellation is expected when the paired identity changes.
       } on FileSystemException {
         // Cleanup still removes any remaining completed exports.
+      } on StorageCapacityException {
+        // There was no space to start the export.
       } on PlatformException {
         // A failed handoff does not prevent removing local files.
       }

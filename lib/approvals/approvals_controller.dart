@@ -48,10 +48,7 @@ final class ApprovalsController extends ChangeNotifier {
     final identity = online ? session.identity : null;
     final client = online ? session.client : null;
     final user = online ? session.user : null;
-    final canReviewDates =
-        user != null &&
-        (user.role == 'admin' ||
-            user.capabilities.contains('archive_intelligence'));
+    final canReviewDates = user?.canReviewDates ?? false;
     if (identity == _identity &&
         client == _client &&
         canReviewDates == _canReviewDates) {

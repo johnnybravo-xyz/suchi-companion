@@ -209,6 +209,16 @@ authoritative detail and verifies each bulk-edit result. Tag creation is not a
 mobile operation. Sensitivity changes conceal revealed content before the next
 frame.
 
+**Calendar dates** opens `lib/detail/document_calendar_sheet.dart` on demand,
+only for online documents with date access and any required reveal. The sheet
+reads accepted day facts for that document from `/api/intelligence/`. It retains
+no evidence, excludes rows without a review time and rechecks access, sensitivity
+and the chosen date before handoff. It closes on backgrounding or account
+changes. `calendar_export.dart` builds one all-day event with a private link
+from the paired origin and filing-system code. `DocumentFiles` stages its
+`.ics` file for the same protected open/share channels as document exports.
+Companion neither requests calendar permission nor schedules notifications.
+
 The shell-owned `ApprovalsController` loads every task returned in the server's
 `approval_tasks` list and pending date intelligence independently for the active
 online account. Document-change tasks render title, filing category, tag,

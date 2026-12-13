@@ -15,6 +15,7 @@ import '../offline/offline_document_store.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
+import 'document_calendar_sheet.dart';
 import 'document_files.dart';
 import 'email_preview.dart';
 import 'document_edit_screen.dart';
@@ -758,6 +759,24 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     }
   }
 
+  void _calendarDates() {
+    final document = _document;
+    if (document == null || !_sameAccount) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: SuchiColors.of(context).paper,
+      sheetAnimationStyle: SuchiMotion.sheetStyle(context),
+      builder: (_) => DocumentCalendarSheet(
+        document: document,
+        client: widget.client,
+        session: widget.session,
+        files: widget.files,
+      ),
+    );
+  }
+
   void _readText() {
     final document = _document;
     if (document == null ||
@@ -1051,6 +1070,19 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         ],
         const SizedBox(height: 18),
         _bodyActions(),
+        if (_offlineFallback == null &&
+            document.trashedAt == null &&
+            (!document.isSensitive || _revealed) &&
+            widget.session.user?.canReviewDates == true) ...[
+          const SizedBox(height: 8),
+          _bodyAction(
+            icon: Icons.event_outlined,
+            label: 'Calendar dates',
+            onPressed: _mutating || _fileLoading || _offlineMutating || _loading
+                ? null
+                : _calendarDates,
+          ),
+        ],
         const SizedBox(height: 20),
         const SectionLabel('Details'),
         const SizedBox(height: 8),

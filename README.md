@@ -46,6 +46,7 @@ is free, with no ads and no in-app purchases.
 - Browse Inbox, Documents, Saved Views, Search and Trash; edit filing metadata.
 - Review every pending workflow approval plus title, filing-category, tag,
   correspondent, language, custom-field, and date suggestions from Inbox.
+- Export a reviewed date as an all-day calendar event with an optional reminder.
 - Save verified files for offline use, with progress, cancellation and stale-copy
   updates.
 - Preview documents, protected email HTML and extracted text with sensitivity
@@ -73,6 +74,24 @@ Release builds accept HTTPS origins only. Debug builds may use localhost or
 private-LAN HTTP for development. Redirects never receive mobile credentials.
 The exact compatible server revision and API contract are pinned in
 [`tool/toolchain.json`](tool/toolchain.json).
+
+## Add a document date to your calendar
+
+Open an online document and tap **Calendar dates**. For a sensitive document,
+choose **Reveal preview** first. You need permission to manage document dates.
+Only accepted dates reviewed by a person and specifying an exact day can be
+exported. Review pending dates in **Inbox → Approvals**.
+
+Choose a date and a **Reminder**: none, on the day, or 1, 7, 30, 60 or 90 days
+before. Due dates default to one day before, renewal and expiry dates to seven
+days before, and other dates to no reminder. Tap **Share .ics** to save the
+file or send it to a compatible app. Android also offers **Open .ics**. Check
+the reminder after import: calendar apps handle alerts differently.
+
+Companion creates one event locally with the document title, date role and a
+link that still requires Suchi access. It includes no file attachment or quoted
+text. Your calendar provider may keep a copy. Later changes in Suchi won’t
+update the event.
 
 ## Privacy and Android ML Kit disclosure
 

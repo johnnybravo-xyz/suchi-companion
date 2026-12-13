@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+  /><meta name="theme-color" content="#fafaf8" /><title>
+    Suchi Companion · Feature preview
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html {
+      font:
+        16px/1.4 system-ui,
+        sans-serif;
+      color: #17181a;
+      background: #eeefeb;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    body {
+      margin: 0;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+      min-height: 44px;
+      border: none;
+      border-radius: 11px;
+      background: none;
+      padding: 8px 12px;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    button:active {
+      background: #ddeaf2;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 3px solid #53a8d8;
+      outline-offset: 1px;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      button:enabled:hover {
+        background-color: #e6f1f7;
+        color: #005381;
+      }
+    }
+    main {
+      display: flex;
+      gap: clamp(32px, 7vw, 105px);
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 28px;
+    }
+    aside {
+      width: 285px;
+      flex: none;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 2rem;
+      letter-spacing: -0.05em;
+      line-height: 1.05;
+      margin: 14px 0;
+    }
+    h2 {
+      font-size: 1.72rem;
+      letter-spacing: -0.045em;
+      margin: 8px 0 13px;
+    }
+    h3 {
+      letter-spacing: -0.025em;
+    }
+    p,
+    .muted,
+    small {
+      color: #626871;
+    }
+    small {
+      font-size: 0.81rem;
+    }
+    aside p {
+      font-size: 0.93rem;
+    }
+    aside nav {
+      margin: 24px 0 16px;
+      display: grid;
+      gap: 3px;
+    }
+    aside nav button {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      text-align: left;
+      font-size: 0.94rem;
+      font-weight: 550;
+    }
+    aside nav button[aria-current="true"] {
+      background: white;
+      box-shadow: 0 1px 4px #17181a0f;
+    }
+    aside nav b,
+    .label {
+      font:
+        600 0.71rem/1.4 ui-monospace,
+        monospace;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #626871;
+    }
+    .label {
+      display: block;
+      margin: 18px 0 7px;
+    }
+    .blue,
+    aside nav button[aria-current="true"] b {
+      color: #006daa;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    .fill {
+      flex: 1;
+      min-width: 0;
+    }
+    .app {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 400px;
+      height: clamp(590px, 92dvh, 840px);
+      max-width: 100%;
+      border-radius: 36px;
+      background: #fafaf8;
+      box-shadow:
+        0 1px 2px #0003,
+        0 25px 60px -21px #22354242;
+      overflow: hidden;
+      border: 6px solid #242728;
+    }
+    .wide {
+      width: 840px;
+    }
+    .header {
+      padding: 11px 16px 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      letter-spacing: -0.04em;
+      font-weight: 800;
+    }
+    .avatar {
+      margin-left: auto;
+      border-radius: 50%;
+      background: #f2e8ce;
+      font-size: 0.8rem;
+      min-width: 44px;
+    }
+    .page {
+      padding: 0 18px 24px;
+      overflow: auto;
+      flex: 1;
+      overscroll-behavior: contain;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #17181a1c;
+      border-radius: 17px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .card > div,
+    .card > button {
+      padding: 13px;
+    }
+    .card > button,
+    .doc {
+      display: flex;
+      width: 100%;
+      text-align: left;
+      gap: 10px;
+      align-items: center;
+    }
+    .card > * + * {
+      border-top: 1px solid #17181a16;
+    }
+    .card strong {
+      font-size: 0.94rem;
+      display: block;
+    }
+    .doc small {
+      display: block;
+      margin-top: 4px;
+    }
+    .thumb {
+      display: block;
+      flex: none;
+      width: 42px;
+      height: 55px;
+      border-radius: 6px;
+      background:
+        linear-gradient(#273f59 0 0) 7px 10px/18px 4px no-repeat,
+        repeating-linear-gradient(#adbfc9 0 2px, transparent 2px 7px) 7px
+          21px/28px 23px no-repeat,
+        #edf5fa;
+    }
+    .chip {
+      font:
+        600 0.76rem ui-monospace,
+        monospace;
+      border-radius: 6px;
+      background: #edf5fa;
+      color: #006daa;
+      padding: 6px;
+      white-space: nowrap;
+    }
+    .action,
+    .primary {
+      display: block;
+      width: 100%;
+      text-align: center;
+      color: #006daa;
+      background: #edf5fa;
+      font-weight: 600;
+      margin: 10px 0;
+    }
+    .primary {
+      color: #fff;
+      background: #006daa;
+    }
+    .tools {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 9px 0;
+    }
+    .tools button,
+    .tools select {
+      border: 1px solid #17181a20;
+      background: white;
+      flex: 1;
+      color: #006daa;
+    }
+    .tools button[aria-pressed="true"],
+    .tools button.active {
+      background: #006daa;
+      color: white;
+    }
+    input:not([type="checkbox"]),
+    select {
+      padding: 10px 12px;
+      background: white;
+      border-radius: 11px;
+      border: 1px solid #bbc4ca;
+      width: 100%;
+      min-width: 0;
+    }
+    mark {
+      background: #f7e5a8;
+      padding: 1px;
+      border-radius: 3px;
+    }
+    mark.current {
+      background: #006daa;
+      color: white;
+    }
+    article {
+      background: white;
+      border: 1px solid #17181a16;
+      border-radius: 16px;
+      line-height: 1.75;
+      padding: 18px;
+      margin: 14px 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    .grid button {
+      background: #edf5fa;
+      color: #006daa;
+      display: grid;
+      font-size: 0.86rem;
+    }
+    .grid b {
+      font-size: 1.1rem;
+    }
+    .grid button.gap {
+      background: #f6ecd6;
+      color: #94451c;
+    }
+    .dock {
+      background: white;
+      border-top: 1px solid #ddd;
+      display: flex;
+      justify-content: space-around;
+      padding: 5px 0 9px;
+    }
+    .dock button {
+      display: grid;
+      place-items: center;
+      gap: 5px;
+      padding: 5px 3px;
+      font-size: 0.72rem;
+      color: #626871;
+      min-width: 16%;
+    }
+    .dock button[aria-current="true"] {
+      color: #006daa;
+      font-weight: 650;
+    }
+    .dock button.scan {
+      background: #006daa;
+      color: #fff;
+      border-radius: 17px;
+      margin-top: -10px;
+      box-shadow: 0 0 0 4px #fafaf8;
+    }
+    .dock svg {
+      width: 23px;
+      height: 23px;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: #1723314f;
+      display: flex;
+      align-items: end;
+      justify-content: center;
+    }
+    .sheet {
+      background: #fafaf8;
+      border-radius: 24px 24px 0 0;
+      padding: 18px 20px 26px;
+      width: min(100%, 495px);
+      max-height: 90%;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    .sheet h2 {
+      font-size: 1.3rem;
+    }
+    .sheet label {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 48px;
+    }
+    .sheet input[type="checkbox"] {
+      width: 19px;
+      height: 19px;
+      accent-color: #006daa;
+    }
+    #toast {
+      order: -1;
+    }
+    .notice {
+      padding: 10px 16px;
+      background: #172331;
+      color: white;
+      border-radius: 14px;
+      box-shadow: 0 4px 15px #0002;
+      font-size: 0.9rem;
+    }
+    .notice button {
+      color: #95d9ff;
+      font-weight: bold;
+    }
+    .good {
+      color: #19734d;
+    }
+    .warn {
+      color: #aa4d17;
+    }
+    .meter {
+      height: 4px;
+      border-radius: 4px;
+      margin-top: 9px;
+      background: #edf5fa;
+      overflow: hidden;
+    }
+    .meter i {
+      display: block;
+      height: 100%;
+      background: #006daa;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: minmax(280px, 44%) 1fr;
+      gap: 18px;
+    }
+    .split > section + section {
+      border-left: 1px solid #ddd;
+      padding-left: 18px;
+    }
+    #hint {
+      min-height: 64px;
+    }
+    #steps {
+      padding: 0;
+    }
+    #steps button span {
+      white-space: nowrap;
+    }
+    #panel:empty,
+    #toast:empty {
+      display: none;
+    }
+    .wide .overlay {
+      align-items: center;
+    }
+    .wide .sheet {
+      border-radius: 22px;
+    }
+    .wide .grid {
+      grid-template-columns: repeat(4, 1fr);
+    }
+    @media (max-width: 980px) {
+      main {
+        flex-direction: column;
+        gap: 16px;
+        padding: 14px;
+      }
+      aside {
+        width: min(840px, 100%);
+      }
+      aside nav {
+        display: flex;
+        overflow: auto;
+        margin: 4px 0;
+        gap: 4px;
+      }
+      aside nav button {
+        flex: none;
+      }
+      aside h1,
+      aside > p,
+      aside > .label,
+      #hint,
+      #width {
+        display: none;
+      }
+      aside .row {
+        justify-content: end;
+      }
+      .app {
+        height: calc(100dvh - 154px);
+        min-height: 480px;
+      }
+      .wide {
+        width: 400px;
+      }
+      .split {
+        display: block;
+      }
+      .split > section:first-child {
+        display: none;
+      }
+      .split > section + section {
+        border: 0;
+        padding: 0;
+      }
+    }
+    @media (max-width: 520px) {
+      main {
+        padding: env(safe-area-inset-top) 0 0;
+        gap: 0;
+        justify-content: start;
+      }
+      aside {
+        padding: 0 8px;
+      }
+      aside > .row {
+        display: none;
+      }
+      .app {
+        border: 0;
+        border-radius: 0;
+        width: 100%;
+        height: calc(100dvh - 52px - env(safe-area-inset-top));
+        min-height: 0;
+      }
+      .dock {
+        padding-bottom: max(8px, env(safe-area-inset-bottom));
+      }
+      .sheet {
+        padding-bottom: max(20px, env(safe-area-inset-bottom));
+      }
+    }
+  </style>
+  <main>
+    <aside>
+      <span class="label">Suchi Companion · Prototype</span>
+      <h1>Try the new tools</h1>
+      <p>Explore a sample archive. Nothing leaves this page.</p>
+      <nav id="steps" aria-label="Feature tour"></nav>
+      <p id="hint"></p>
+      <div class="row spread">
+        <button id="width" class="blue" data-do="size">Try iPad width</button
+        ><button data-do="reset">Reset</button>
+      </div>
+    </aside>
+    <div class="app" id="app">
+      <div class="header">
+        <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+          <rect
+            x="7"
+            y="7"
+            width="50"
+            height="50"
+            rx="8"
+            fill="#f2e8ce"
+            stroke="#26251f"
+            stroke-width="4"
+          />
+          <path
+            d="M17 19h1m6 0h23M17 28h1m6 0h23M17 46h1m6 0h23"
+            stroke="#26251f"
+            stroke-width="4"
+            stroke-linecap="round"
+          />
+          <path
+            d="M17 37h1m8 0h22"
+            stroke="#0575b6"
+            stroke-width="7"
+            stroke-linecap="round"
+          /></svg
+        >suchi<button
+          data-do="profile"
+          class="avatar"
+          aria-label="Account details"
+        >
+          RS
+        </button>
+      </div>
+      <div id="page" class="page"></div>
+      <nav class="dock" id="dock" aria-label="App"></nav>
+      <div id="toast" role="status"></div>
+      <div id="panel"></div>
+    </div>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id),
+      esc = (s) =>
+        String(s)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+    const tour = [
+      [
+        "Find a passage",
+        "Tap the highlighted excerpt. Use the arrows to move between matches.",
+      ],
+      [
+        "File and undo",
+        "Choose File, search by category, then try Undo. J and K move between rows.",
+      ],
+      [
+        "Browse folders",
+        "Open the index to see populated folders and counts. Refile from any row.",
+      ],
+      [
+        "Monthly coverage",
+        "Choose a month to see its statements. Check unknown dates before assuming a gap.",
+      ],
+      [
+        "Rescan with OCR",
+        "Select languages for just this run. Archive defaults stay unchanged.",
+      ],
+      [
+        "Processing",
+        "Advance the sample queue. Upload and server processing are separate stages.",
+      ],
+      [
+        "Your account",
+        "Try the avatar from any screen. Switch to offline to try reconnecting.",
+      ],
+    ];
+    const cats = ["Inbox", "Receipts", "Home", "Insurance", "Travel"],
+      codes = [49, 25, 12, 13, 18],
+      names = { en: "English", de: "German", hi: "Hindi" },
+      data = [
+        [
+          "Hettich warranty card",
+          0,
+          "en",
+          "Your Hettich hinges and channels are covered under warranty until September 2031.\n\nThis warranty covers replacement parts. Keep this card and your invoice.\n\nTo make a warranty claim, contact the original store.",
+        ],
+        [
+          "Water purifier",
+          1,
+          "en",
+          "The warranty includes one year of service. Filters are sold separately.",
+        ],
+        [
+          "Cedar Electric bill",
+          0,
+          "en",
+          "Electricity used: 205 kWh. Payment due on the 15th.",
+        ],
+        ["Acko policy renewal", 3, "hi", "बीमा पॉलिसी का नवीनीकरण।"],
+        [
+          "Metro monthly pass",
+          0,
+          "de",
+          "Ihre Monatskarte ist ab 1. November gültig.",
+        ],
+        [
+          "Kitchen receipt",
+          1,
+          "en",
+          "Extended warranty for appliances sold with installation.",
+        ],
+      ];
+    const icons = [
+      "M3 13l3-9h12l3 9v7H3zM3 13h5l2 3h4l2-3h5",
+      "M3 5h7l2 3h9v12H3z",
+      "M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M8 7h8v10H8zM10 10h4m-4 3h3",
+      "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6",
+      "M5 12h.1m6.9 0h.1m6.9 0h.1",
+    ];
+    let docs,
+      step,
+      tab,
+      id,
+      query,
+      lang,
+      folder,
+      reader,
+      term,
+      hit,
+      undo,
+      paused,
+      offline,
+      jobs,
+      year,
+      basis,
+      selected,
+      wide = false;
+    function reset() {
+      docs = data.map((d) => [...d]);
+      folder = -1;
+      lang = "";
+      query = "warranty";
+      paused = offline = false;
+      jobs = [
+        ["Cedar Electric bill", 1],
+        ["Metro monthly pass", 2],
+        ["Acko policy renewal", 3],
+      ];
+      basis = "Issued";
+      year = 2026;
+      go(0);
+    }
+    function btn(a, t, c = "") {
+      return `<button class="${c}" data-do="${a}">${t}</button>`;
+    }
+    function go(n) {
+      step = n;
+      tab = [3, 0, 1, 3, 1, 2, 4][n];
+      id = -1;
+      reader = false;
+      selected = 0;
+      closeSheet();
+      el("toast").innerHTML = "";
+      if (n === 0) {
+        query = "warranty";
+        lang = "";
+      }
+      if (n === 2 || n === 4) folder = -1;
+      if (n === 4) id = 0;
+      render();
+      if (n === 3) coverage();
+      if (n === 4) rescan();
+      if (n === 6) profile();
+    }
+    function sheet(title, content) {
+      el("panel").innerHTML =
+        `<div class="overlay"><section class="sheet" role="dialog" aria-label="${title}"><div class="row spread"><h2>${title}</h2>${btn("close", "Close", "blue")}</div>${content}</section></div>`;
+      el("page").inert = el("dock").inert = true;
+      el("panel").querySelector("button").focus();
+    }
+    function closeSheet() {
+      el("panel").innerHTML = "";
+      el("page").inert = el("dock").inert = false;
+    }
+    function notify(text, action = "closeToast", label = "Dismiss") {
+      el("toast").innerHTML =
+        `<div class="notice row spread">${text}${btn(action, label)}</div>`;
+    }
+    function filtered() {
+      return docs
+        .map((_, i) => i)
+        .filter((i) =>
+          tab === 0
+            ? docs[i][1] === 0
+            : tab === 1
+              ? folder < 0 || docs[i][1] === folder
+              : (!lang || lang === docs[i][2]) &&
+                (docs[i][0] + " " + docs[i][3])
+                  .toLowerCase()
+                  .includes(query.toLowerCase()),
+        );
+    }
+    function marked(text, q, idx = -1) {
+      if (!q) return esc(text);
+      let out = "",
+        i = 0,
+        k = 0,
+        j;
+      while ((j = text.toLowerCase().indexOf(q.toLowerCase(), i)) >= 0) {
+        out +=
+          esc(text.slice(i, j)) +
+          `<mark class="${k++ === idx ? "current" : ""}">${esc(text.slice(j, j + q.length))}</mark>`;
+        i = j + q.length;
+      }
+      return out + esc(text.slice(i));
+    }
+    function list() {
+      let ids = filtered();
+      return (
+        `<span class="label">${ids.length} documents</span>` +
+        ids
+          .map((i, k) => {
+            let [name, c, l, text] = docs[i];
+            return `<div class="card"><div class="doc" style="padding:4px"><button data-do="open:${i}" class="row fill" style="text-align:left"><span class="thumb"></span><span class="fill"><strong>${esc(name)}</strong><small>${cats[c]} · ${names[l]}</small></span><span class="chip">${codes[c]}</span></button>${tab === 3 ? "" : btn("file:" + i, tab === 0 ? "File" : "Refile", "blue")}</div>${tab === 3 && query && text.toLowerCase().includes(query.toLowerCase()) ? btn("read:" + i, `<span>${marked(text.split("\n")[0], query)}</span>`) : ""}</div>`;
+          })
+          .join("")
+      );
+    }
+    function search() {
+      return `<h2>Search</h2><div class="row"><input id="query" class="fill" type="search" aria-label="Search archive" value="${esc(query)}" placeholder="Search documents"><select id="lang" aria-label="Language" style="width:110px"><option value="">All</option>${Object.entries(
+        names,
+      )
+        .map(
+          ([v, n]) =>
+            `<option value="${v}" ${lang === v ? "selected" : ""}>${n}</option>`,
+        )
+        .join(
+          "",
+        )}</select></div><div id="results">${list()}</div><span class="label">Saved views</span>${btn("coverage", "Electricity bills · Monthly coverage", "action")}`;
+    }
+    function detail() {
+      let [name, c, l, text] = docs[id],
+        ids = filtered(),
+        i = ids.indexOf(id);
+      return `<div class="row spread">${btn("back", "‹ Back", "blue")}<div>${btn("prev", "←")}${i + 1} / ${ids.length}${btn("next", "→")}</div></div><h2>${esc(name)}</h2><p>${cats[c]} · ${names[l]}</p>${reader ? `<div class="row"><input id="term" class="fill" aria-label="Find in text" value="${esc(term)}"><span id="count"></span>${btn("up", "↑")}${btn("down", "↓")}</div><article id="passage"></article>${btn("preview", "Document details", "action")}` : `<article>${esc(text)}</article><div class="tools">${btn("find", "Find in text")}${btn("file:" + id, "File under…")}</div>${btn("labels", "Edit language · " + names[l], "action")}${btn("rescan", "Rescan…", "action")}`}`;
+    }
+    function matches() {
+      let t = docs[id][3];
+      let count = term
+        ? t.toLowerCase().split(term.toLowerCase()).length - 1
+        : 0;
+      hit = count ? (hit + count) % count : 0;
+      el("count").textContent = count ? `${hit + 1}/${count}` : "0";
+      el("passage").innerHTML = marked(t, term, hit);
+    }
+    function queue() {
+      return (
+        `<h2>Uploads</h2><p>${paused ? "Processing paused by the archive. New uploads still save." : "Uploads continue when the system allows."}</p>` +
+        jobs
+          .map(
+            ([name, s]) =>
+              `<div class="card"><div><strong>${name}</strong><small class="${s === 3 ? "good" : ""}">${paused && s > 0 && s < 3 ? "Waiting for server" : ["Sending", "Reading", "Classifying", "Completed"][s]}</small><div class="meter"><i style="display:block;background:${s === 3 ? "#19734d" : "#006daa"};width:${(s + 1) * 25}%"></i></div></div></div>`,
+          )
+          .join("") +
+        `<span class="label">Demo controls</span><div class="tools">${btn("pause", paused ? "Resume server" : "Simulate pause")}${btn("advance", "Advance jobs")}</div>`
+      );
+    }
+    function render() {
+      el("steps").innerHTML = tour
+        .map(
+          ([title], i) =>
+            `<button aria-current="${i === step}" data-do="go:${i}"><b>0${i + 1}</b><span>${title}</span></button>`,
+        )
+        .join("");
+      el("hint").textContent = tour[step][1];
+      el("dock").innerHTML = ["Inbox", "Documents", "Scan", "Search", "More"]
+        .map(
+          (n, i) =>
+            `<button class="${i === 2 ? "scan" : ""}" data-do="tab:${i}" aria-current="${i === tab}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${i === 4 ? 4 : 1.8}"><path d="${icons[i]}"/></svg>${n}</button>`,
+        )
+        .join("");
+      let body =
+        tab === 3
+          ? search()
+          : tab === 2
+            ? queue()
+            : tab === 4
+              ? `<h2>More</h2>${btn("profile", "RS · Account details", "action")}${btn("offline", offline ? "Reconnect" : "Simulate offline", "action")}${btn("logout", "Simulate failed server sign-out", "action")}`
+              : `<h2>${tab === 0 ? "Inbox" : "Documents"}</h2>${tab === 1 ? btn("folders", (folder < 0 ? "All documents" : cats[folder]) + " · Browse folders", "action") : "<p>Waiting to be filed</p>"}${list()}`;
+      el("page").innerHTML =
+        id < 0
+          ? body
+          : wide
+            ? `<div class="split"><section>${body}</section><section>${detail()}</section></div>`
+            : detail();
+      if (reader && id >= 0) matches();
+      el("page").scrollTop = 0;
+    }
+    function profile() {
+      sheet(
+        "Account details",
+        `<h3>Riya Shah</h3><p>riya@example.org</p><span class="label">Filing system</span>H01 · Home archive<span class="label">Verified host</span>archive.example.org<p class="${offline ? "warn" : "good"}">${offline ? "Working offline" : "Signed in"}</p>${btn(offline ? "offline" : "web", offline ? "Retry connection" : "Open Suchi web app", "action")}<small>Sample account · no real connection</small>`,
+      );
+    }
+    function folders(file) {
+      sheet(
+        file == null ? "Browse folders" : "File under…",
+        `<input type="search" id="category" aria-label="Filter folders" placeholder="Code or category"><div class="card">${file == null ? btn("folder:-1", "All documents") : ""}${cats
+          .map((c, k) => {
+            let count = docs.filter((d) => d[1] === k).length;
+            return file == null && !count
+              ? ""
+              : btn(
+                  file == null ? "folder:" + k : `move:${file}:${k}`,
+                  `<b class="chip">${codes[k]}</b><span class="fill">${c}</span>${count}`,
+                );
+          })
+          .join("")}</div>`,
+      );
+    }
+    function coverage() {
+      let months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+      sheet(
+        "Monthly coverage",
+        `<p>Electricity bills</p><div class="row spread">${btn("year:-1", "‹")}<b>${year}</b>${btn("year:1", "›")}<select id="basis" aria-label="Date basis" style="width:45%">${["Issued", "Service"].map((b) => `<option ${basis === b ? "selected" : ""}>${b}</option>`).join("")}</select></div><div class="grid">${months.map((m, i) => btn("month:" + m, `${m}<b>${year !== 2026 || [basis === "Issued" ? 2 : 3, 9].includes(i) ? 0 : 1}</b>`, year !== 2026 || [basis === "Issued" ? 2 : 3, 9].includes(i) ? "gap" : "")).join("")}</div>${btn("month:Unknown", "Unknown month · 1", "action")}<small>Zero means no matches. Check undated bills too.</small>`,
+      );
+    }
+    function rescan() {
+      sheet(
+        "Rescan document",
+        `<p>${esc(docs[id][0])}</p><span class="label">OCR languages · this run only</span><small>Leave all unchecked to use archive defaults.</small>${Object.values(
+          names,
+        )
+          .map((n) => `<label><input type="checkbox" value="${n}">${n}</label>`)
+          .join("")}${btn("start", "Start rescan", "primary")}`,
+      );
+    }
+    function move(d) {
+      const a = filtered(),
+        i = a.indexOf(id);
+      if (i >= 0 && a[i + d] !== undefined) {
+        id = a[i + d];
+        reader = false;
+        render();
+      }
+    }
+    document.addEventListener("input", (e) => {
+      let v = e.target.value;
+      switch (e.target.id) {
+        case "query":
+          query = v;
+          el("results").innerHTML = list();
+          break;
+        case "lang":
+          lang = v;
+          el("results").innerHTML = list();
+          break;
+        case "term":
+          term = v;
+          hit = 0;
+          matches();
+          break;
+        case "basis":
+          basis = v;
+          coverage();
+          break;
+        case "category":
+          document
+            .querySelectorAll(".sheet .card button")
+            .forEach(
+              (b) =>
+                (b.style.display = b.textContent
+                  .toLowerCase()
+                  .includes(v.toLowerCase())
+                  ? ""
+                  : "none"),
+            );
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (e.target.classList.contains("overlay")) closeSheet();
+      let b = e.target.closest("[data-do]");
+      if (!b) return;
+      let [a, v, w] = b.dataset.do.split(":"),
+        n = Number(v);
+      switch (a) {
+        case "go":
+          go(n);
+          break;
+        case "reset":
+          reset();
+          break;
+        case "size":
+          wide = !wide;
+          el("app").classList.toggle("wide", wide);
+          b.textContent = wide ? "Try phone width" : "Try iPad width";
+          render();
+          break;
+        case "tab":
+          go([1, 2, 5, 0, 6][n]);
+          closeSheet();
+          break;
+        case "profile":
+          profile();
+          break;
+        case "web":
+          sheet(
+            "Sample web archive",
+            "<p>Signed in as Riya Shah. In Companion this opens your verified server address in the browser.</p>",
+          );
+          break;
+        case "offline":
+          offline = !offline;
+          render();
+          profile();
+          break;
+        case "logout":
+          sheet(
+            "Signed out on this device",
+            "<p>Server sign-out couldn’t be confirmed. Remove this pairing in Settings → Mobile app.</p>" +
+              btn("reset", "Reset preview", "action"),
+          );
+          break;
+        case "open":
+        case "read":
+          id = n;
+          reader = a === "read";
+          term = query;
+          hit = 0;
+          render();
+          break;
+        case "back":
+          id = -1;
+          reader = false;
+          render();
+          break;
+        case "find":
+          term = "";
+          reader = true;
+          hit = 0;
+          render();
+          el("term").focus();
+          break;
+        case "preview":
+          reader = false;
+          render();
+          break;
+        case "up":
+        case "down":
+          hit += a === "up" ? -1 : 1;
+          matches();
+          break;
+        case "prev":
+        case "next":
+          move(a === "prev" ? -1 : 1);
+          break;
+        case "file":
+          folders(n);
+          break;
+        case "folders":
+          folders();
+          break;
+        case "folder":
+          folder = n;
+          closeSheet();
+          render();
+          break;
+        case "move":
+          undo = [n, docs[n][1]];
+          docs[n][1] = Number(w);
+          id = -1;
+          closeSheet();
+          render();
+          notify("Filed under " + cats[w], "undo", "Undo");
+          break;
+        case "undo":
+          docs[undo[0]][1] = undo[1];
+          render();
+          el("toast").innerHTML = "";
+          break;
+        case "labels":
+          sheet(
+            "Document language",
+            Object.entries(names)
+              .map(([k, name]) => btn("set:" + k, name + " · " + k, "action"))
+              .join(""),
+          );
+          break;
+        case "set":
+          docs[id][2] = v;
+          closeSheet();
+          render();
+          break;
+        case "coverage":
+          coverage();
+          break;
+        case "year":
+          year += n;
+          coverage();
+          break;
+        case "month":
+          sheet(
+            v + " · " + basis,
+            (v === "Unknown" || b.querySelector("b").textContent === "1"
+              ? btn("bill", "Cedar Electric bill", "action")
+              : "<p>No matching documents.</p>") +
+              btn("coverage", "‹ All months", "blue"),
+          );
+          break;
+        case "bill":
+          closeSheet();
+          tab = 1;
+          folder = -1;
+          id = 2;
+          render();
+          break;
+        case "rescan":
+          rescan();
+          break;
+        case "start":
+          jobs.unshift([docs[id][0], 1]);
+          let choice = Array.from(
+            document.querySelectorAll(".sheet input:checked"),
+            (x) => x.value,
+          ).join(", ");
+          go(5);
+          notify("Rescan queued · " + (choice || "Archive defaults"));
+          break;
+        case "pause":
+          paused = !paused;
+          render();
+          break;
+        case "advance":
+          jobs.forEach((j) => {
+            if (j[1] === 0 || !paused) j[1] = Math.min(j[1] + 1, 3);
+          });
+          render();
+          break;
+        case "closeToast":
+          el("toast").innerHTML = "";
+          break;
+        case "close":
+          closeSheet();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (el("panel").firstChild) closeSheet();
+        else {
+          id = -1;
+          reader = false;
+          render();
+        }
+        return;
+      }
+      if (e.target.id === "term" && e.key === "Enter") {
+        hit += e.shiftKey ? -1 : 1;
+        matches();
+        return;
+      }
+      if (e.target.matches("input,select") || el("panel").firstChild) return;
+      if (id >= 0) {
+        if (e.key === "ArrowRight") move(1);
+        if (e.key === "ArrowLeft") move(-1);
+      } else if (tab <= 1) {
+        let rows = document.querySelectorAll(".doc button:first-child");
+        if (e.key === "j" || e.key === "k") {
+          selected = Math.max(
+            0,
+            Math.min(rows.length - 1, selected + (e.key === "j" ? 1 : -1)),
+          );
+          rows[selected]?.focus();
+        }
+        if (e.key === "f" && rows[selected]) folders(filtered()[selected]);
+      }
+    });
+    reset();
+  </script>
+</html>

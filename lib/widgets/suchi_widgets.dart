@@ -4,8 +4,10 @@ import 'package:intl/intl.dart';
 import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../api/suchi_client.dart';
+import '../auth/session_controller.dart';
 import '../documents/document_list_mode.dart';
 import '../documents/thumbnail_cache.dart';
+import '../more/account_sheet.dart';
 import '../theme/suchi_theme.dart';
 
 class BrandMark extends StatelessWidget {
@@ -190,20 +192,15 @@ class QuietBadge extends StatelessWidget {
 }
 
 class SuchiPageHeader extends StatelessWidget {
-  const SuchiPageHeader({
-    required this.serverLabel,
-    required this.userLabel,
-    super.key,
-  });
+  const SuchiPageHeader({required this.session, super.key});
 
-  final String serverLabel;
-  final String userLabel;
+  final SessionController session;
 
   @override
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+      padding: const EdgeInsets.only(left: 18, right: 9),
       child: Row(
         children: [
           const BrandMark(size: 26),
@@ -219,25 +216,27 @@ class SuchiPageHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          _accountAvatar(colors),
+          if (session.user case final user?)
+            IconButton(
+              tooltip: 'Account details: ${user.label} on ${user.instanceHost}',
+              onPressed: () => showAccountDetails(context, session),
+              icon: CircleAvatar(
+                radius: 15,
+                backgroundColor: colors.manila,
+                foregroundColor: colors.ink,
+                child: Text(
+                  initialsFor(user.label),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
-
-  Widget _accountAvatar(SuchiColors colors) => Semantics(
-    label: 'Signed in as $userLabel on $serverLabel',
-    excludeSemantics: true,
-    child: CircleAvatar(
-      radius: 15,
-      backgroundColor: colors.manila,
-      foregroundColor: colors.ink,
-      child: Text(
-        initialsFor(userLabel),
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-      ),
-    ),
-  );
 }
 
 class EmptyState extends StatelessWidget {
@@ -344,6 +343,7 @@ class DocumentThumb extends StatefulWidget {
     super.key,
     this.width = 48,
     this.height = 56,
+    this.available = true,
     this.reveal = false,
     this.onUnauthorized,
   });
@@ -354,6 +354,7 @@ class DocumentThumb extends StatefulWidget {
   final bool sensitive;
   final double width;
   final double height;
+  final bool available;
   final bool reveal;
   final void Function(ApiException error)? onUnauthorized;
 
@@ -375,6 +376,7 @@ class _DocumentThumbState extends State<DocumentThumb> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.documentId != widget.documentId ||
         oldWidget.reveal != widget.reveal ||
+        oldWidget.available != widget.available ||
         oldWidget.sensitive != widget.sensitive ||
         oldWidget.client != widget.client) {
       _load();
@@ -383,7 +385,9 @@ class _DocumentThumbState extends State<DocumentThumb> {
 
   void _load() {
     final client = widget.client;
-    if (client == null || widget.sensitive && !widget.reveal) {
+    if (client == null ||
+        !widget.available ||
+        widget.sensitive && !widget.reveal) {
       _result = null;
       return;
     }
@@ -556,6 +560,7 @@ class IndexRow extends StatelessWidget {
                   cache: cache,
                   documentId: document.id,
                   sensitive: document.isSensitive,
+                  available: document.thumbnailSha?.isNotEmpty == true,
                   width: detailed ? 72 : (compact ? 38 : 48),
                   height: detailed ? 88 : (compact ? 44 : 56),
                   onUnauthorized: onUnauthorized,
@@ -673,7 +678,7 @@ List<String> _detailedMetadata(DocumentSummary document) {
 }
 
 List<String> _detailedTags(DocumentSummary document) => [
-  ...document.tags.take(3),
+  ...document.tagLabels.take(3),
   if (document.tags.length > 3) '+${document.tags.length - 3}',
 ];
 

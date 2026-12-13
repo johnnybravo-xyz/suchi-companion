@@ -616,11 +616,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  Widget _pageHeader() => SuchiPageHeader(
-    serverLabel: widget.session.user!.instanceHost,
-    userLabel: widget.session.user!.label,
-  );
-
   @override
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
@@ -665,7 +660,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _pageHeader(),
+              SuchiPageHeader(session: widget.session),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
                 child: Row(

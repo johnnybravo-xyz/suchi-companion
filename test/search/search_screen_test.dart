@@ -105,6 +105,191 @@ void main() {
     expect(find.text('Stale result'), findsNothing);
   });
 
+  testWidgets(
+    'marked passages open literally, and composing or pending rows stay inert',
+    (tester) async {
+      final pending = Completer<http.Response>();
+      final page =
+          jsonDecode(_fixture('search-page.json')) as Map<String, dynamic>;
+      page['results'][0]['snippet'] = 'March <mark>Electricity</mark> bill';
+      final server = _SavedViewServer()
+        ..search = (request) async =>
+            request.url.queryParameters['q'] == 'electric'
+            ? _jsonResponse(page)
+            : pending.future;
+      final session = await _pairedSession(server);
+      addTearDown(session.dispose);
+      final opened = <int>[];
+      final passages = <(int, String)>[];
+      await _showSearch(
+        tester,
+        session,
+        onOpenResults: (id, ids) {
+          expect(ids, [91, 92]);
+          opened.add(id);
+        },
+        onOpenPassage: (hit, term) => passages.add((hit.id, term)),
+      );
+      final field = find.byKey(const ValueKey('archive-search'));
+      await tester.enterText(field, 'electric');
+      await tester.pump(const Duration(milliseconds: 321));
+      await tester.pumpAndSettle();
+      final excerpt = find.text('March Electricity bill', findRichText: true);
+      final title = find.text('March electricity bill');
+      await tester.tap(excerpt);
+      await tester.tap(title);
+      await tester.tap(find.text('Restricted statement'));
+      expect(passages, [(91, 'Electricity')]);
+      expect(opened, [91, 92]);
+
+      await tester.showKeyboard(field);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '税金',
+          composing: TextRange(start: 0, end: 2),
+          selection: TextSelection.collapsed(offset: 2),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        server.requests.where((r) => r.url.path == '/api/search/'),
+        hasLength(1),
+      );
+      expect(title, findsOneWidget);
+      await tester.tap(title, warnIfMissed: false);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '税金',
+          selection: TextSelection.collapsed(offset: 2),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(excerpt, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 321));
+      expect(server.requests.last.url.queryParameters['q'], '税金');
+      expect(title, findsOneWidget);
+      await tester.tap(title, warnIfMissed: false);
+      expect(passages, hasLength(1));
+      expect(opened, [91, 92]);
+      pending.complete(_searchResponse(title: 'Tax bill'));
+      await tester.pumpAndSettle();
+      expect(title, findsNothing);
+      expect(find.text('Tax bill'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'language counts filter without text and save with a query at large text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final server = _SavedViewServer();
+      final session = await _pairedSession(server);
+      addTearDown(session.dispose);
+      final views = SavedViewController(session: session);
+      addTearDown(views.dispose);
+      await views.reload();
+      await _showSearch(tester, session, views: views, scale: 2);
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      expect(find.text('17 documents'), findsOneWidget);
+      await tester.tap(find.text('German (de)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved-query result'), findsOneWidget);
+      final searches = server.requests.where(
+        (r) => r.url.path == '/api/search/',
+      );
+      expect(searches.single.url.queryParameters['lang'], 'de');
+      expect(searches.single.url.queryParameters['q'], '');
+      await tester.enterText(
+        find.byKey(const ValueKey('archive-search')),
+        'tax',
+      );
+      await tester.pump(const Duration(milliseconds: 321));
+      await tester.pumpAndSettle();
+      expect(searches.last.url.queryParameters['lang'], 'de');
+      expect(searches.last.url.queryParameters['q'], 'tax');
+      await tester.tap(find.byKey(const ValueKey('save-view')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('saved-view-name')),
+        'German bills',
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(views.entries.single.filter?.query, 'tax lang:de');
+      await tester.tap(find.byTooltip('Clear language filter'));
+      await tester.pumpAndSettle();
+      expect(searches.last.url.queryParameters['lang'], isNull);
+      expect(searches.last.url.queryParameters['q'], 'tax');
+    },
+  );
+
+  testWidgets('tracking stores the chosen year without narrowing the search', (
+    tester,
+  ) async {
+    final server = _SavedViewServer();
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final views = SavedViewController(session: session);
+    addTearDown(views.dispose);
+    await views.reload();
+    await _showSearch(tester, session, views: views);
+    await tester.enterText(
+      find.byKey(const ValueKey('archive-search')),
+      'electricity',
+    );
+    await tester.pump(const Duration(milliseconds: 321));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save-view')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('saved-view-name')),
+      'Monthly bills',
+    );
+    await tester.tap(find.text('Track monthly gaps'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Previous year'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    final year = DateTime.now().year - 1;
+    final filter = views.entries.single.filter!;
+    expect(filter.coverage, (
+      from: '$year-01',
+      to: '$year-12',
+      basis: 'document',
+    ));
+    expect(filter.query, 'electricity');
+  });
+
+  testWidgets(
+    'older servers can still search when language counts are unavailable',
+    (tester) async {
+      final server = _SavedViewServer()
+        ..languages = () async => http.Response('', 404);
+      final session = await _pairedSession(server);
+      addTearDown(session.dispose);
+      await _showSearch(tester, session);
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Language filters are unavailable on this server.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('archive-search')),
+        'normal',
+      );
+      await tester.pump(const Duration(milliseconds: 321));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved-query result'), findsOneWidget);
+    },
+  );
+
   testWidgets('Saved Views sync, open, create, and delete through the server', (
     tester,
   ) async {
@@ -145,6 +330,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('saved-view-7')));
     expect(opened?.id, 7);
     expect(opened?.filter?.query, 'annual statements');
+    await tester.tap(find.byTooltip('Monthly coverage for Annual statements'));
+    await tester.pumpAndSettle();
+    expect(find.text('Monthly coverage'), findsOneWidget);
+    expect(server.requests.last.url.path, '/api/saved_views/7/coverage');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
 
     await tester.enterText(
       find.byKey(const ValueKey('archive-search')),
@@ -274,6 +465,39 @@ void main() {
   });
 }
 
+Future<void> _showSearch(
+  WidgetTester tester,
+  SessionController session, {
+  SavedViewController? views,
+  double scale = 1,
+  void Function(int, List<int>)? onOpenResults,
+  void Function(SearchHit, String)? onOpenPassage,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: SuchiTheme.light,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: SearchScreen(
+          client: session.client!,
+          session: session,
+          cache: ThumbnailMemoryCache(),
+          savedViews: views,
+          onOpenDocument: (_) => fail('Should open in result context'),
+          onOpenSavedView: (_) {},
+          onOpenResults: onOpenResults,
+          onOpenPassage: onOpenPassage,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<SessionController> _pairedSession(_SavedViewServer server) async {
   final session = SessionController(
     vault: _MemoryVault(),
@@ -294,6 +518,8 @@ final class _SavedViewServer {
   final int Function() _systemId;
   final viewsBySystem = <int, List<Map<String, Object?>>>{};
   final requests = <http.Request>[];
+  Future<http.Response> Function(http.Request request)? search;
+  Future<http.Response> Function()? languages;
   bool failList = false;
   bool failCreate = false;
   bool failDelete = false;
@@ -320,7 +546,19 @@ final class _SavedViewServer {
       return _jsonResponse(who);
     }
     if (path == '/api/logout') return http.Response('', 204);
+    if (path == '/api/saved_views/7/coverage') {
+      return _jsonResponse({'months': List.filled(12, 0), 'unknown': 0});
+    }
+    if (path == '/api/languages/') {
+      if (languages != null) return languages!();
+      return _jsonResponse({
+        'languages': [
+          {'code': 'de', 'count': 17},
+        ],
+      });
+    }
     if (path == '/api/search/') {
+      if (search != null) return search!(request);
       return _searchResponse(title: 'Saved-query result');
     }
     if (path == '/api/saved_views/' && request.method == 'GET') {

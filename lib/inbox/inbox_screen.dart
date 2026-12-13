@@ -321,7 +321,7 @@ class _InboxScreenState extends State<InboxScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _pageHeader(),
+        SuchiPageHeader(session: widget.session),
         Padding(
           padding: const EdgeInsets.fromLTRB(17, 4, 17, 14),
           child: Row(
@@ -352,11 +352,6 @@ class _InboxScreenState extends State<InboxScreen> {
         Expanded(child: _body()),
       ],
     ),
-  );
-
-  Widget _pageHeader() => SuchiPageHeader(
-    serverLabel: widget.session.user!.instanceHost,
-    userLabel: widget.session.user!.label,
   );
 
   Widget _body() {

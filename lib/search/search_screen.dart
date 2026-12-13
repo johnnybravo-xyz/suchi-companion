@@ -9,8 +9,10 @@ import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
 import '../documents/thumbnail_cache.dart';
 import '../theme/suchi_theme.dart';
+import '../widgets/language_picker.dart';
 import '../widgets/suchi_widgets.dart';
 import 'saved_views.dart';
+import 'view_coverage.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
@@ -19,6 +21,8 @@ class SearchScreen extends StatefulWidget {
     required this.cache,
     required this.onOpenDocument,
     required this.onOpenSavedView,
+    this.onOpenResults,
+    this.onOpenPassage,
     this.savedViews,
     this.focusRequest,
     this.active = true,
@@ -29,6 +33,8 @@ class SearchScreen extends StatefulWidget {
   final SessionController session;
   final ThumbnailMemoryCache cache;
   final ValueChanged<int> onOpenDocument;
+  final void Function(int id, List<int> ids)? onOpenResults;
+  final void Function(SearchHit hit, String term)? onOpenPassage;
   final ValueChanged<SavedView> onOpenSavedView;
   final SavedViewController? savedViews;
 
@@ -45,7 +51,10 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _query = TextEditingController();
   final _focusNode = FocusNode();
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  String _text = '';
+  String? _language;
+  bool _composing = false;
   Timer? _debounce;
   List<SearchHit> _results = const [];
   ApiException? _error;
@@ -56,6 +65,13 @@ class _SearchScreenState extends State<SearchScreen> {
   int _generation = 0;
   int _identityGeneration = 0;
   AccountIdentity? _identity;
+
+  bool get _hasSearch => _text.isNotEmpty || _language != null;
+  bool get _sameAccount =>
+      mounted &&
+      _identity != null &&
+      _identity == widget.session.identity &&
+      identical(widget.session.client, widget.client);
 
   @override
   void initState() {
@@ -73,7 +89,10 @@ class _SearchScreenState extends State<SearchScreen> {
     if (oldWidget.session != widget.session) {
       oldWidget.session.removeListener(_sessionChanged);
       widget.session.addListener(_sessionChanged);
-      _sessionChanged();
+    }
+    if (oldWidget.session != widget.session ||
+        oldWidget.client != widget.client) {
+      _resetAccount();
     }
     if (oldWidget.savedViews != widget.savedViews) {
       oldWidget.savedViews?.removeListener(_savedViewsChanged);
@@ -110,13 +129,21 @@ class _SearchScreenState extends State<SearchScreen> {
   AccountIdentity? get _currentIdentity => widget.session.identity;
 
   void _sessionChanged() {
-    final identity = _currentIdentity;
-    if (identity == _identity) return;
-    _identity = identity;
+    if (_currentIdentity != _identity ||
+        widget.client != widget.session.client) {
+      _resetAccount();
+    }
+  }
+
+  void _resetAccount() {
+    _identity = _currentIdentity;
     _identityGeneration++;
     _focusNode.unfocus();
+    _language = null;
+    _text = '';
+    _composing = false;
     _query.clear();
-    _queryChanged();
+    _reload();
   }
 
   void _savedViewsChanged() {
@@ -125,20 +152,32 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _saveView() async {
     final savedViews = widget.savedViews;
-    final query = _query.text.trim();
-    if (savedViews == null || query.isEmpty || !savedViews.ready) return;
+    if (!_sameAccount ||
+        !_hasSearch ||
+        _composing ||
+        savedViews == null ||
+        !savedViews.ready) {
+      return;
+    }
+    final query = _language == null
+        ? _text
+        : '$_text lang:$_language'.trimLeft();
     final identityGeneration = _identityGeneration;
-    final name = await showDialog<String>(
+    final choice = await showDialog<({String name, CoverageWindow? coverage})>(
       context: context,
       builder: (context) => const _SaveViewDialog(),
     );
-    if (!mounted ||
-        name == null ||
+    if (!_sameAccount ||
+        choice == null ||
         identityGeneration != _identityGeneration ||
         savedViews != widget.savedViews) {
       return;
     }
-    final saved = await savedViews.save(name: name, query: query);
+    final saved = await savedViews.save(
+      name: choice.name,
+      query: query,
+      coverage: choice.coverage,
+    );
     if (mounted &&
         !saved &&
         identityGeneration == _identityGeneration &&
@@ -163,76 +202,101 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  Future<void> _pickLanguage() async {
+    if (!_sameAccount) return;
+    final identityGeneration = _identityGeneration;
+    _focusNode.unfocus();
+    final code = await showLanguagePicker(
+      context,
+      client: widget.client,
+      session: widget.session,
+      archiveOnly: true,
+      selected: {?_language},
+    );
+    if (!_sameAccount ||
+        _identityGeneration != identityGeneration ||
+        code == null ||
+        code == _language) {
+      return;
+    }
+    _language = code;
+    _reload();
+  }
+
   void _queryChanged() {
+    final value = _query.value;
+    final text = value.text.trim();
+    final composing = !value.composing.isCollapsed;
+    if (text == _text && composing == _composing) return;
+    _text = text;
+    _composing = composing;
+    _reload(debounce: true);
+  }
+
+  void _reload({bool debounce = false}) {
     _debounce?.cancel();
     final generation = ++_generation;
-    final query = _query.text.trim();
     setState(() {
-      _results = const [];
+      _loading = _hasSearch || _composing;
+      if (!_loading) _results = const [];
       _error = null;
-      _loading = query.isNotEmpty;
       _loadingMore = false;
       _hasMore = false;
       _page = 0;
     });
-    if (query.isEmpty) return;
-    _debounce = Timer(
-      const Duration(milliseconds: 320),
-      () => _search(query: query, page: 1, generation: generation),
-    );
+    if (!_hasSearch || _composing) return;
+    if (debounce) {
+      _debounce = Timer(
+        const Duration(milliseconds: 320),
+        () => _search(1, generation),
+      );
+    } else {
+      _search(1, generation);
+    }
   }
 
   void _onScroll() {
     if (_scroll.position.extentAfter < 260 &&
         _hasMore &&
-        !_loading &&
+        _error == null &&
         !_loadingMore) {
-      _search(
-        query: _query.text.trim(),
-        page: _page + 1,
-        generation: _generation,
-      );
+      _search(_page + 1, _generation);
     }
   }
 
-  Future<void> _search({
-    required String query,
-    required int page,
-    required int generation,
-  }) async {
-    if (query.isEmpty || generation != _generation) return;
-    setState(() {
-      if (page == 1) {
-        _loading = true;
-      } else {
+  Future<void> _search(int page, int generation) async {
+    if (!_sameAccount || generation != _generation) return;
+    if (page > 1) {
+      setState(() {
         _loadingMore = true;
-      }
-      _error = null;
-    });
+        _error = null;
+      });
+    }
     try {
       final response = await widget.client.search(
-        query: query,
+        query: _text,
+        language: _language,
         page: page,
         pageSize: 25,
       );
-      if (!mounted ||
-          generation != _generation ||
-          query != _query.text.trim()) {
-        return;
-      }
+      if (!_sameAccount || generation != _generation) return;
+      if (page == 1 && _scroll.hasClients) _scroll.jumpTo(0);
       setState(() {
         _results = page == 1
-            ? List.unmodifiable(response.results)
-            : List.unmodifiable([..._results, ...response.results]);
+            ? response.results
+            : [..._results, ...response.results];
         _page = page;
         _hasMore = response.next != null;
       });
     } on ApiException catch (error) {
-      if (!mounted || generation != _generation) return;
+      if (!_sameAccount || generation != _generation) return;
       if (error.expiresSession) widget.session.expire(error);
-      setState(() => _error = error);
+      setState(() {
+        if (page == 1) _results = const [];
+        _error = error;
+      });
     } finally {
-      if (mounted && generation == _generation) {
+      if (_sameAccount && generation == _generation) {
         setState(() {
           _loading = false;
           _loadingMore = false;
@@ -241,74 +305,110 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  void _retry() {
-    final query = _query.text.trim();
-    if (query.isEmpty) return;
-    final generation = ++_generation;
-    _search(query: query, page: 1, generation: generation);
+  void _openResult(SearchHit hit, int generation) {
+    if (!_sameAccount || _loading || generation != _generation) return;
+    final open = widget.onOpenResults;
+    if (open == null) {
+      widget.onOpenDocument(hit.id);
+    } else {
+      open(hit.id, [for (final result in _results) result.id]);
+    }
   }
 
   @override
-  Widget build(BuildContext context) => widget.session.user == null
+  Widget build(BuildContext context) => !_sameAccount
       ? const SizedBox.shrink()
       : SafeArea(
           bottom: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SuchiPageHeader(
-                serverLabel: widget.session.user!.instanceHost,
-                userLabel: widget.session.user!.label,
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(17, 4, 17, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Search',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: const ValueKey('archive-search'),
-                      controller: _query,
-                      focusNode: _focusNode,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: 'Search every word in your archive',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _query.text.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Clear search',
-                                onPressed: _query.clear,
-                                icon: const Icon(Icons.close),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 380;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!compact) SuchiPageHeader(session: widget.session),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(17, 4, 17, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!compact) ...[
+                          Text(
+                            'Search',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        TextField(
+                          key: const ValueKey('archive-search'),
+                          controller: _query,
+                          focusNode: _focusNode,
+                          keyboardType: TextInputType.text,
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            hintText: 'Search every word in your archive',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Clear search',
+                                    onPressed: _query.clear,
+                                    icon: const Icon(Icons.close),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: InputChip(
+                                avatar: const Icon(Icons.translate, size: 18),
+                                label: Text(
+                                  _language == null
+                                      ? 'Language'
+                                      : languageLabel(_language!),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                selected: _language != null,
+                                showCheckmark: false,
+                                onPressed: _pickLanguage,
+                                deleteButtonTooltipMessage:
+                                    'Clear language filter',
+                                onDeleted: _language == null
+                                    ? null
+                                    : () {
+                                        _language = null;
+                                        _reload();
+                                      },
                               ),
-                      ),
+                            ),
+                            if (widget.savedViews != null && _hasSearch)
+                              IconButton(
+                                key: const ValueKey('save-view'),
+                                tooltip: 'Save as Saved View',
+                                onPressed:
+                                    widget.savedViews!.ready && !_composing
+                                    ? _saveView
+                                    : null,
+                                icon: const Icon(Icons.bookmark_add_outlined),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-                    if (widget.savedViews != null &&
-                        _query.text.trim().isNotEmpty)
-                      TextButton.icon(
-                        key: const ValueKey('save-view'),
-                        onPressed: widget.savedViews!.ready ? _saveView : null,
-                        icon: const Icon(Icons.bookmark_add_outlined, size: 20),
-                        label: const Text('Save as Saved View'),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(child: _body()),
-            ],
+                  ),
+                  Expanded(child: _body()),
+                ],
+              );
+            },
           ),
         );
 
   Widget _body() {
     final colors = SuchiColors.of(context);
-    final query = _query.text.trim();
     final searches = widget.savedViews;
-    if (query.isEmpty) {
+    final identityGeneration = _identityGeneration;
+    if (!_hasSearch && !_composing) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(17, 5, 17, 28),
         children: [
@@ -352,7 +452,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       Expanded(
                         child: InkWell(
                           key: ValueKey('saved-view-${entry.id}'),
-                          onTap: () => widget.onOpenSavedView(entry),
+                          onTap: () {
+                            if (_sameAccount &&
+                                identityGeneration == _identityGeneration) {
+                              widget.onOpenSavedView(entry);
+                            }
+                          },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             child: Column(
@@ -364,6 +469,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                       .textTheme
                                       .titleMedium,
                                 ),
+                                if (entry.filter?.coverage != null)
+                                  Text(
+                                    'Monthly tracker',
+                                    style: TextStyle(color: colors.accent),
+                                  ),
                                 const SizedBox(height: 4),
                                 Text(
                                   entry.available
@@ -380,6 +490,30 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                       ),
+                      if (entry.available)
+                        IconButton(
+                          tooltip: 'Monthly coverage for ${entry.name}',
+                          color: entry.filter?.coverage == null
+                              ? null
+                              : colors.accent,
+                          onPressed: () {
+                            if (!_sameAccount ||
+                                identityGeneration != _identityGeneration) {
+                              return;
+                            }
+                            showViewCoverage(
+                              context,
+                              view: entry,
+                              client: widget.client,
+                              session: widget.session,
+                              onOpenDocument: widget.onOpenDocument,
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.calendar_month_outlined,
+                            size: 21,
+                          ),
+                        ),
                       IconButton(
                         tooltip: 'Delete ${entry.name}',
                         onPressed: searches.ready && entry.ownerId == null
@@ -396,9 +530,9 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
     if (_loading && _results.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 17),
-        child: ListSkeleton(rows: 4),
+      return ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 17),
+        children: const [ListSkeleton(rows: 4)],
       );
     }
     final error = _error;
@@ -414,7 +548,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     fallback: 'Search results could not be loaded.',
                   ),
             requestId: error.requestId,
-            onRetry: _retry,
+            onRetry: _reload,
           ),
         ],
       );
@@ -430,6 +564,21 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
       );
     }
+    return ExcludeFocus(
+      excluding: _loading,
+      child: ExcludeSemantics(
+        excluding: _loading,
+        child: IgnorePointer(
+          ignoring: _loading,
+          child: Opacity(opacity: _loading ? .5 : 1, child: _resultList(error)),
+        ),
+      ),
+    );
+  }
+
+  Widget _resultList(ApiException? error) {
+    final generation = _generation;
+    final openPassage = widget.onOpenPassage;
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(17, 0, 17, 28),
@@ -451,7 +600,16 @@ class _SearchScreenState extends State<SearchScreen> {
                 hit: hit,
                 client: widget.client,
                 cache: widget.cache,
-                onTap: () => widget.onOpenDocument(hit.id),
+                onTap: () => _openResult(hit, generation),
+                onPassage: openPassage == null
+                    ? null
+                    : (term) {
+                        if (_sameAccount &&
+                            !_loading &&
+                            generation == _generation) {
+                          openPassage(hit, term);
+                        }
+                      },
                 onUnauthorized: widget.session.expire,
               ),
             ),
@@ -472,22 +630,14 @@ class _SearchScreenState extends State<SearchScreen> {
                 fallback: 'More results could not be loaded.',
               ),
               requestId: error.requestId,
-              onRetry: () => _search(
-                query: query,
-                page: _page + 1,
-                generation: _generation,
-              ),
+              onRetry: () => _search(_page + 1, generation),
             ),
           );
         }
         if (_hasMore) {
           return Center(
             child: TextButton(
-              onPressed: () => _search(
-                query: query,
-                page: _page + 1,
-                generation: _generation,
-              ),
+              onPressed: () => _search(_page + 1, generation),
               child: const Text('Load more'),
             ),
           );
@@ -507,6 +657,9 @@ class _SaveViewDialog extends StatefulWidget {
 
 class _SaveViewDialogState extends State<_SaveViewDialog> {
   final _name = TextEditingController();
+  bool _track = false;
+  int _year = DateTime.now().year;
+  String _basis = 'document';
 
   @override
   void dispose() {
@@ -516,22 +669,49 @@ class _SaveViewDialogState extends State<_SaveViewDialog> {
 
   void _save() {
     final name = _name.text.trim();
-    if (name.isNotEmpty) Navigator.of(context).pop(name);
+    if (name.isEmpty) return;
+    final CoverageWindow? coverage = _track
+        ? (from: '$_year-01', to: '$_year-12', basis: _basis)
+        : null;
+    Navigator.of(context).pop((name: name, coverage: coverage));
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Save as Saved View'),
     scrollable: true,
-    content: TextField(
-      key: const ValueKey('saved-view-name'),
-      controller: _name,
-      autofocus: true,
-      textCapitalization: TextCapitalization.sentences,
-      textInputAction: TextInputAction.done,
-      decoration: const InputDecoration(labelText: 'Name'),
-      onChanged: (_) => setState(() {}),
-      onSubmitted: (_) => _save(),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          key: const ValueKey('saved-view-name'),
+          controller: _name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(labelText: 'Name'),
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _save(),
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Track monthly gaps'),
+          value: _track,
+          onChanged: (value) {
+            FocusScope.of(context).unfocus();
+            setState(() => _track = value!);
+          },
+        ),
+        if (_track) ...[
+          const Text('Check for at least one match in each finished month.'),
+          CoverageControls(
+            year: _year,
+            basis: _basis,
+            onYear: (year) => setState(() => _year = year),
+            onBasis: (basis) => setState(() => _basis = basis),
+          ),
+        ],
+      ],
     ),
     actions: [
       TextButton(
@@ -552,6 +732,7 @@ class _SearchRow extends StatelessWidget {
     required this.client,
     required this.cache,
     required this.onTap,
+    required this.onPassage,
     required this.onUnauthorized,
   });
 
@@ -560,6 +741,47 @@ class _SearchRow extends StatelessWidget {
   final ThumbnailMemoryCache cache;
   final VoidCallback onTap;
   final void Function(ApiException error) onUnauthorized;
+  final ValueChanged<String>? onPassage;
+
+  Widget _excerpt(BuildContext context) {
+    final colors = SuchiColors.of(context);
+    final spans = sanitizedHighlightSpans(
+      hit.snippet,
+      highlightStyle: TextStyle(
+        color: colors.ink,
+        backgroundColor: colors.manila,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    final text = Text.rich(
+      TextSpan(children: spans),
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+    if (onPassage != null) {
+      for (final span in spans) {
+        if (span is! TextSpan || span.style == null) continue;
+        final term = span.text!.trim();
+        if (term.isEmpty) continue;
+        return Semantics(
+          button: true,
+          hint: 'Show match in document text',
+          child: InkWell(
+            onTap: () => onPassage!(term),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: text,
+              ),
+            ),
+          ),
+        );
+      }
+    }
+    return text;
+  }
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -608,21 +830,7 @@ class _SearchRow extends StatelessWidget {
                       ],
                     )
                   else if (hit.snippet.isNotEmpty)
-                    Text.rich(
-                      TextSpan(
-                        children: sanitizedHighlightSpans(
-                          hit.snippet,
-                          highlightStyle: TextStyle(
-                            color: SuchiColors.of(context).ink,
-                            backgroundColor: SuchiColors.of(context).manila,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    _excerpt(context),
                 ],
               ),
             ),
@@ -647,7 +855,9 @@ List<InlineSpan> sanitizedHighlightSpans(
       spans.add(
         TextSpan(
           text: snippet.substring(cursor, match.start),
-          style: highlighted ? highlightStyle : null,
+          style: highlighted && match.group(0) == '</mark>'
+              ? highlightStyle
+              : null,
         ),
       );
     }
@@ -655,12 +865,7 @@ List<InlineSpan> sanitizedHighlightSpans(
     cursor = match.end;
   }
   if (cursor < snippet.length) {
-    spans.add(
-      TextSpan(
-        text: snippet.substring(cursor),
-        style: highlighted ? highlightStyle : null,
-      ),
-    );
+    spans.add(TextSpan(text: snippet.substring(cursor)));
   }
   return spans;
 }

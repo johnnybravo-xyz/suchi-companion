@@ -35,7 +35,7 @@ void main() {
   });
 
   testWidgets(
-    'pending Inbox card opens approvals while the profile avatar stays inert',
+    'profile opens account details without losing Inbox or Documents',
     (tester) async {
       await _pumpShell(
         tester,
@@ -61,7 +61,11 @@ void main() {
 
       await tester.tap(find.byType(CircleAvatar));
       await tester.pumpAndSettle();
+      expect(find.text('Account details'), findsOneWidget);
+      expect(find.text('https://suchi.example.com'), findsOneWidget);
       expect(find.byType(ApprovalsScreen), findsNothing);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('approvals-inbox-card')));
       await tester.pumpAndSettle(
@@ -136,7 +140,11 @@ void main() {
       expect(find.byType(CircleAvatar), findsOneWidget);
       await tester.tap(find.byType(CircleAvatar));
       await tester.pumpAndSettle();
+      expect(find.text('Account details'), findsOneWidget);
+      expect(find.text('https://suchi.example.com'), findsOneWidget);
       expect(find.byType(ApprovalsScreen), findsNothing);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Inbox').last);
       await tester.pumpAndSettle();

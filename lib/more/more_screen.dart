@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/session_controller.dart';
 import '../documents/document_list_mode.dart';
@@ -12,6 +9,7 @@ import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
 import 'about_sheet.dart';
+import 'account_sheet.dart';
 import 'app_settings_controller.dart';
 
 class MoreScreen extends StatefulWidget {
@@ -40,30 +38,6 @@ class _MoreScreenState extends State<MoreScreen> {
   bool _choosingCaptureMode = false;
   bool _savingDocumentListMode = false;
   bool _retrying = false;
-  VoidCallback? _concealAccountSheet;
-
-  @override
-  void didUpdateWidget(covariant MoreScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.session != widget.session) _concealAccountSheet?.call();
-  }
-
-  @override
-  void dispose() {
-    _concealAccountSheet?.call();
-    super.dispose();
-  }
-
-  Future<void> _openWebApp(BuildContext context) async {
-    final origin = widget.session.origin;
-    if (origin == null ||
-        !await launchUrl(origin, mode: LaunchMode.externalApplication)) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('The Suchi web app could not be opened.')),
-      );
-    }
-  }
 
   Future<void> _signOut(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -108,129 +82,71 @@ class _MoreScreenState extends State<MoreScreen> {
   Future<T?> _showSettingsSheet<T>({
     required String title,
     required WidgetBuilder builder,
-    bool accountBearing = false,
-  }) async {
-    final session = widget.session;
-    final identity = session.identity;
-    ModalRoute<T>? ownedRoute;
-    var invalidated = false;
-
-    bool sameAccount() =>
-        !invalidated &&
-        (session.state == SessionState.signedIn ||
-            session.state == SessionState.offline) &&
-        session.identity == identity;
-
-    void conceal() {
-      invalidated = true;
-      // Remove only this sheet, even if another route has since opened above it.
-      // A microtask also makes removal safe when More is being disposed in build.
-      scheduleMicrotask(() {
-        final route = ownedRoute;
-        if (route != null && route.isActive) {
-          route.navigator?.removeRoute(route);
-        }
-      });
-    }
-
-    void accountChanged() {
-      if (!sameAccount()) conceal();
-    }
-
-    if (accountBearing) {
-      if (identity == null || !sameAccount()) return null;
-      _concealAccountSheet?.call();
-      _concealAccountSheet = conceal;
-      session.addListener(accountChanged);
-    }
-    try {
-      final result = await showModalBottomSheet<T>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: SuchiColors.of(context).paper,
-        sheetAnimationStyle: SuchiMotion.sheetStyle(context),
-        clipBehavior: Clip.antiAlias,
-        builder: (context) {
-          ownedRoute = ModalRoute.of<T>(context);
-          return ListenableBuilder(
-            listenable: session,
-            builder: (context, _) {
-              if (accountBearing && !sameAccount()) {
-                conceal();
-                return const SizedBox.shrink();
-              }
-              final colors = SuchiColors.of(context);
-              return AdaptiveSheetContent(
-                padding: EdgeInsets.zero,
-                includeKeyboardInset: false,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: constraints.maxHeight * 0.85,
+  }) => showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: SuchiColors.of(context).paper,
+    sheetAnimationStyle: SuchiMotion.sheetStyle(context),
+    clipBehavior: Clip.antiAlias,
+    builder: (context) {
+      final colors = SuchiColors.of(context);
+      return AdaptiveSheetContent(
+        padding: EdgeInsets.zero,
+        includeKeyboardInset: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) => ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: constraints.maxHeight * 0.85,
+            ),
+            child: Material(
+              color: colors.paper,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Close'),
+                        ),
+                      ],
                     ),
-                    child: Material(
-                      color: colors.paper,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                TextButton(
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(48, 48),
-                                  ),
-                                  onPressed: () => Navigator.pop(context),
-                                  child: const Text('Close'),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Flexible(
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.fromLTRB(
-                                20,
-                                8,
-                                20,
-                                24 + MediaQuery.viewInsetsOf(context).bottom,
-                              ),
-                              child: ListTileTheme(
-                                data: _rowTheme(context),
-                                child: Builder(builder: builder),
-                              ),
-                            ),
-                          ),
-                        ],
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        8,
+                        20,
+                        24 + MediaQuery.viewInsetsOf(context).bottom,
+                      ),
+                      child: ListTileTheme(
+                        data: _rowTheme(context),
+                        child: Builder(builder: builder),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
-          );
-        },
+                ],
+              ),
+            ),
+          ),
+        ),
       );
-      return accountBearing && !sameAccount() ? null : result;
-    } finally {
-      if (accountBearing) {
-        session.removeListener(accountChanged);
-        if (identical(_concealAccountSheet, conceal)) {
-          _concealAccountSheet = null;
-        }
-      }
-    }
-  }
+    },
+  );
 
   Future<void> _chooseTheme() async {
     if (_savingTheme || !widget.settings.loaded) return;
@@ -393,68 +309,6 @@ class _MoreScreenState extends State<MoreScreen> {
     }
   }
 
-  Future<void> _showAccountDetails() async {
-    final session = widget.session;
-    final user = session.user;
-    final origin = session.origin;
-    final client = session.client;
-    final identity = session.identity;
-    if (user == null || origin == null || identity == null) return;
-    await _showSettingsSheet<void>(
-      title: 'Account details',
-      accountBearing: true,
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SectionLabel('Verified host'),
-          const SizedBox(height: 6),
-          SelectableText(user.instanceHost),
-          const SizedBox(height: 18),
-          const SectionLabel('Server address'),
-          const SizedBox(height: 6),
-          SelectableText(origin.toString()),
-          const SizedBox(height: 18),
-          const SectionLabel('Account'),
-          const SizedBox(height: 6),
-          SelectableText(user.label),
-          if (user.label != user.email) ...[
-            const SizedBox(height: 4),
-            SelectableText(user.email),
-          ],
-          const SizedBox(height: 18),
-          const SectionLabel('Filing system'),
-          const SizedBox(height: 6),
-          SelectableText(
-            user.systemCode.isEmpty
-                ? user.systemName
-                : '${user.systemCode} · ${user.systemName}',
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Pair this device again to use a different filing system.',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: SuchiColors.of(context).muted),
-          ),
-          if (client != null) ...[
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: () {
-                if (identical(session.client, client) &&
-                    session.identity == identity &&
-                    session.state == SessionState.signedIn) {
-                  _openWebApp(context);
-                }
-              },
-              icon: const Icon(Icons.open_in_browser),
-              label: const Text('Open Suchi web app'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Future<void> _retryConnection() async {
     if (_retrying || !widget.session.canRetryStoredCredentials) return;
     setState(() => _retrying = true);
@@ -579,7 +433,8 @@ class _MoreScreenState extends State<MoreScreen> {
                                 title: Text(user.instanceHost),
                                 subtitle: Text(user.label),
                                 trailing: const Icon(Icons.chevron_right),
-                                onTap: _showAccountDetails,
+                                onTap: () =>
+                                    showAccountDetails(context, widget.session),
                               ),
                             ),
                           ),

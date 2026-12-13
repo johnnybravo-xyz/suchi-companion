@@ -61,7 +61,8 @@ void main() {
     addTearDown(fixture.close);
     final document = _document(
       correspondents: ['North Bank', 'Alex Smith', 'Not rendered'],
-      tags: ['Tax year', 'Household', 'Original', 'Fourth tag', 'Fifth tag'],
+      tags: ['tax-year', 'Household', 'Original', 'Fourth tag', 'Fifth tag'],
+      tagNames: const {'tax-year': 'Tax year'},
     );
     await _showRow(
       tester,
@@ -103,6 +104,21 @@ void main() {
     expect(label, isNot(contains('Fourth tag')));
     expect(fixture.requests.map((uri) => uri.path), ['/api/documents/7/thumb']);
     semantics.dispose();
+  });
+
+  testWidgets('a row without a thumbnail does not fetch the file', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    addTearDown(fixture.close);
+    await _showRow(
+      tester,
+      fixture,
+      document: _document(hasThumbnail: false),
+      mode: DocumentListMode.standard,
+    );
+    expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+    expect(fixture.requests, isEmpty);
   });
 
   for (final sensitivity in ['confidential', 'restricted']) {
@@ -294,7 +310,11 @@ DocumentSummary _document({
   String sensitivity = 'internal',
   List<String> correspondents = const [],
   List<String> tags = const [],
+  Map<String, String> tagNames = const {},
+  bool hasThumbnail = true,
 }) => DocumentSummary.fromJson({
+  if (hasThumbnail) 'thumb_sha': 'a' * 64,
+  if (tagNames.isNotEmpty) 'tag_names': tagNames,
   'id': 7,
   'title': title,
   'created_at': 1704110400,

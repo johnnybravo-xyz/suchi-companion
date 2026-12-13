@@ -6,6 +6,7 @@ import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/session_controller.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/language_picker.dart';
 import '../widgets/suchi_widgets.dart';
 
 class DocumentEditScreen extends StatefulWidget {
@@ -27,13 +28,12 @@ class DocumentEditScreen extends StatefulWidget {
 class _DocumentEditScreenState extends State<DocumentEditScreen> {
   final _form = GlobalKey<FormState>();
   late final _title = TextEditingController(text: widget.document.title);
-  late final _languages = TextEditingController(
-    text: widget.document.languages,
-  );
+  late final _languages = {..._savedLanguages};
   final _tagSearch = TextEditingController();
   late final _client = widget.client;
   late String _savedTitle = widget.document.title;
-  late List<String> _savedLanguages = _languageCodes(widget.document.languages);
+  late Set<String> _savedLanguages = _languageCodes(widget.document.languages);
+  late bool _languagesLocked = widget.document.languagesLocked;
   late Set<String> _serverTags = widget.document.tags.toSet();
   late final Set<String> _selectedTags = widget.document.tags.toSet();
   List<TagView> _tags = const [];
@@ -52,7 +52,7 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
   bool get _changed =>
       _title.text.trim() != _savedTitle ||
       _tagsChanged ||
-      !listEquals(_languageCodes(_languages.text), _savedLanguages);
+      !setEquals(_languages, _savedLanguages);
 
   @override
   void initState() {
@@ -63,9 +63,21 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
   @override
   void dispose() {
     _title.dispose();
-    _languages.dispose();
     _tagSearch.dispose();
     super.dispose();
+  }
+
+  Future<void> _addLanguage() async {
+    final code = await showLanguagePicker(
+      context,
+      client: _client,
+      session: widget.session,
+      archiveOnly: false,
+      selected: _languages,
+    );
+    if (mounted && _sameAccount && code != null) {
+      setState(() => _languages.add(code));
+    }
   }
 
   Future<void> _loadTags() async {
@@ -129,6 +141,7 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
     setState(() {
       _savedTitle = current.title;
       _savedLanguages = _languageCodes(current.languages);
+      _languagesLocked = current.languagesLocked;
       _serverTags = current.tags.toSet();
       if (clearedReview) _selectedTags.remove('needs-review');
       _needsReconcile = false;
@@ -140,7 +153,6 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
     if (!_form.currentState!.validate()) return;
     if (_tagsChanged && (_loadingTags || _catalogError != null)) return;
     final title = _title.text.trim();
-    final languages = _languageCodes(_languages.text);
     setState(() {
       _saving = true;
       _error = null;
@@ -150,17 +162,20 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
       if (_needsReconcile) await _reconcile();
       if (!mounted || !_sameAccount) return;
       final changedTitle = title != _savedTitle;
-      final changedLanguages = !listEquals(languages, _savedLanguages);
+      final changedLanguages = !setEquals(_languages, _savedLanguages);
       if (changedTitle || changedLanguages) {
         writeStarted = true;
         await _client.patchDocument(
           widget.document.id,
           title: changedTitle ? title : null,
-          languages: changedLanguages ? languages : null,
+          languages: changedLanguages ? _languages.toList() : null,
         );
         if (!mounted || !_sameAccount) return;
         _savedTitle = title;
-        _savedLanguages = languages;
+        if (changedLanguages) {
+          _savedLanguages = _languages.toSet();
+          _languagesLocked = _languages.isNotEmpty;
+        }
       }
       final bySlug = {for (final tag in _tags) tag.slug: tag};
       for (final slug in _serverTags.difference(_selectedTags).toList()) {
@@ -338,29 +353,50 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                       ),
                   ],
                   const SizedBox(height: 20),
-                  TextFormField(
-                    controller: _languages,
-                    enabled: !_saving,
-                    decoration: const InputDecoration(
-                      labelText: 'Languages',
-                      hintText: 'en, de',
-                    ),
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    textCapitalization: TextCapitalization.none,
-                  ),
-                  const SizedBox(height: 10),
                   Text(
-                    widget.document.languagesLocked
-                        ? 'These languages were set manually.'
-                        : 'These languages were detected automatically.',
+                    'Languages',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    setEquals(_languages, _savedLanguages)
+                        ? _languagesLocked
+                              ? 'These languages were set manually.'
+                              : 'Languages are detected automatically.'
+                        : _languages.isEmpty
+                        ? 'Save to restore automatic detection.'
+                        : 'Processing will keep your selection.',
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Use language codes separated by commas. Changes keep your '
-                    'choice during processing. Clear this field to allow '
-                    'automatic detection again.',
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final code in _languages)
+                        InputChip(
+                          label: Text(languageLabel(code)),
+                          deleteButtonTooltipMessage:
+                              'Remove ${languageLabel(code)}',
+                          onDeleted: _saving
+                              ? null
+                              : () => setState(() => _languages.remove(code)),
+                        ),
+                      ActionChip(
+                        avatar: const Icon(Icons.add, size: 18),
+                        label: const Text('Add language'),
+                        onPressed: _saving ? null : _addLanguage,
+                      ),
+                    ],
                   ),
+                  if (_languages.isNotEmpty)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: _saving
+                            ? null
+                            : () => setState(_languages.clear),
+                        child: const Text('Use automatic detection'),
+                      ),
+                    ),
                   if (_error != null) ...[
                     const SizedBox(height: 20),
                     Semantics(
@@ -394,11 +430,8 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
   );
 }
 
-List<String> _languageCodes(String value) =>
-    value
-        .split(',')
-        .map((code) => code.trim().toLowerCase())
-        .where((code) => code.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+Set<String> _languageCodes(String value) => value
+    .split(',')
+    .map((code) => code.trim().toLowerCase())
+    .where((code) => code.isNotEmpty)
+    .toSet();

@@ -91,11 +91,74 @@ void main() {
     });
     await _openEditor(tester, session, languagesLocked: true);
     expect(find.text('These languages were set manually.'), findsOneWidget);
-    await tester.enterText(find.widgetWithText(TextFormField, 'Languages'), '');
+    await tester.ensureVisible(find.text('Use automatic detection'));
+    await tester.tap(find.text('Use automatic detection'));
+    await tester.pump();
+    expect(find.text('Save to restore automatic detection.'), findsOneWidget);
     await _save(tester);
     expect(patches, [
       {'languages': <String>[]},
     ]);
+  });
+
+  testWidgets('adds by name and code without losing unlisted languages', (
+    tester,
+  ) async {
+    final patches = <Map<String, dynamic>>[];
+    final session = await _session((request) async {
+      patches.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return _json({'id': 91});
+    });
+    await _openEditor(tester, session, languages: 'de,qaa');
+    await tester.ensureVisible(find.byTooltip('Remove German (de)'));
+    await tester.tap(find.byTooltip('Remove German (de)'));
+    await tester.pump();
+    expect(find.text('qaa'), findsOneWidget);
+    final field = find.widgetWithText(TextField, 'Language name or code');
+    for (final (query, choice) in [
+      ('hind', 'Hindi (hi)'),
+      ('QAB', 'Use code “qab”'),
+    ]) {
+      await tester.ensureVisible(find.text('Add language'));
+      await tester.tap(find.text('Add language'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, 'hi-IN');
+      await tester.pump();
+      expect(find.textContaining('two- or three-letter'), findsOneWidget);
+      await tester.enterText(field, query);
+      await tester.pump();
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+    }
+    await _save(tester);
+    expect(patches, [
+      {
+        'languages': ['qaa', 'hi', 'qab'],
+      },
+    ]);
+  });
+
+  testWidgets('language selection closes when the original account signs out', (
+    tester,
+  ) async {
+    final session = await _session((_) async => _json({'id': 91}));
+    await _openEditor(tester, session);
+    await tester.ensureVisible(find.text('Add language'));
+    await tester.tap(find.text('Add language'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Language name or code'),
+      'kok',
+    );
+    await tester.pump();
+    expect(find.text('Konkani (kok)'), findsOneWidget);
+    await session.signOut();
+    await tester.pumpAndSettle();
+    expect(find.text('Konkani (kok)'), findsNothing);
+    expect(
+      find.text('The account changed. Reopen the document to edit it.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('ignores a save result after the original account signs out', (
@@ -414,6 +477,7 @@ Future<ValueNotifier<bool?>> _openEditor(
   WidgetTester tester,
   SessionController session, {
   bool languagesLocked = false,
+  String? languages,
   TargetPlatform platform = TargetPlatform.android,
   double textScale = 1,
   Set<String>? initialTags,
@@ -422,6 +486,7 @@ Future<ValueNotifier<bool?>> _openEditor(
   final detail =
       jsonDecode(_fixture('document-detail.json')) as Map<String, dynamic>;
   detail['languages_locked'] = languagesLocked;
+  if (languages != null) detail['languages'] = languages;
   if (initialTags != null) detail['tags'] = initialTags.toList();
   await tester.pumpWidget(
     MaterialApp(

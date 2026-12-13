@@ -833,58 +833,55 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       if (!current() || !mounted || ModalRoute.isCurrentOf(context) != true) {
         return;
       }
-      final selected = <String>{};
-      final confirmed = await showDialog<bool>(
-        context: context,
-        useRootNavigator: false,
-        builder: (context) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-            title: const Text('Rescan document?'),
-            scrollable: true,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  choices.isEmpty
-                      ? 'Suchi will reprocess this document using archive settings.'
-                      : 'Choose OCR languages for this run, or leave all unchecked to use archive settings.',
-                ),
-                for (final code in choices)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(languageLabel(code)),
-                    value: selected.contains(code),
-                    onChanged: (checked) => update(() {
-                      if (checked == true) {
-                        selected.add(code);
-                      } else {
-                        selected.remove(code);
-                      }
-                    }),
+      List<String>? languages;
+      if (choices.length > 1) {
+        final selected = <String>{};
+        final confirmed = await showDialog<bool>(
+          context: context,
+          useRootNavigator: false,
+          builder: (context) => StatefulBuilder(
+            builder: (context, update) => AlertDialog(
+              title: const Text('Rescan document?'),
+              scrollable: true,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Choose OCR languages for this run, or leave all unchecked to use archive settings.',
                   ),
+                  for (final code in choices)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(languageLabel(code)),
+                      value: selected.contains(code),
+                      onChanged: (checked) => update(() {
+                        if (checked == true) {
+                          selected.add(code);
+                        } else {
+                          selected.remove(code);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Queue rescan'),
+                ),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Queue rescan'),
-              ),
-            ],
           ),
-        ),
-      );
-      if (confirmed != true || !current()) return;
-      await widget.client.rescanDocument(
-        document.id,
-        ocrLanguages: selected.isEmpty
-            ? null
-            : selected.toList(growable: false),
-      );
+        );
+        if (confirmed != true || !current()) return;
+        if (selected.isNotEmpty) languages = selected.toList(growable: false);
+      }
+      await widget.client.rescanDocument(document.id, ocrLanguages: languages);
       if (!current() || !mounted) return;
       widget.onChanged?.call();
       ScaffoldMessenger.of(context)
@@ -1271,7 +1268,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                 : Icons.document_scanner_outlined,
             label: document.processing
                 ? 'Processing · Refresh status'
-                : 'Rescan document…',
+                : 'Rescan document',
             onPressed: _mutating || _fileLoading || _offlineMutating || _loading
                 ? null
                 : document.processing

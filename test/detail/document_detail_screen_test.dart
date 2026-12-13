@@ -35,9 +35,9 @@ void main() {
   group('Rescan', () {
     Future<void> prompt(WidgetTester tester) async {
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Rescan document…'), 180);
+      await tester.scrollUntilVisible(find.text('Rescan document'), 180);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Rescan document…'));
+      await tester.tap(find.text('Rescan document'));
       await tester.pumpAndSettle();
     }
 
@@ -80,6 +80,38 @@ void main() {
       },
     );
 
+    for (final available in [
+      <String>[],
+      ['eng'],
+      ['eng', 'eng'],
+    ]) {
+      testWidgets('rescan queues once without a picker for $available', (
+        tester,
+      ) async {
+        final requests = <http.Request>[];
+        await _openDetail(
+          tester,
+          requests: requests,
+          respond: (request) async {
+            if (request.url.path == '/api/documents/rescan-languages') {
+              return _json(jsonEncode({'available': available}));
+            }
+            if (request.url.path == '/api/documents/bulk_edit') {
+              return _json(
+                '{"method":"rescan_enqueue","total":1,"applied":1,"results":[{"id":91,"ok":true}]}',
+              );
+            }
+            return null;
+          },
+        );
+        await prompt(tester);
+        expect(find.byType(AlertDialog), findsNothing);
+        final write = requests.singleWhere((r) => r.method == 'POST');
+        expect(jsonDecode(write.body)['parameters'], isEmpty);
+        expect(find.text('Rescan queued.'), findsOneWidget);
+      });
+    }
+
     testWidgets(
       'older archives use defaults and per-file refusals are not successes',
       (tester) async {
@@ -97,8 +129,7 @@ void main() {
           },
         );
         await prompt(tester);
-        await tester.tap(find.text('Queue rescan'));
-        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
         expect(
           jsonDecode(
             requests.singleWhere((r) => r.method == 'POST').body,

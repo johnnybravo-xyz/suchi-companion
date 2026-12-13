@@ -14,6 +14,7 @@ import '../documents/thumbnail_cache.dart';
 import '../offline/offline_document_store.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/language_picker.dart';
 import '../widgets/suchi_widgets.dart';
 import 'document_calendar_sheet.dart';
 import 'document_files.dart';
@@ -41,6 +42,8 @@ class DocumentDetailScreen extends StatefulWidget {
     required this.files,
     this.offlineDocuments,
     this.onChanged,
+    this.onPrevious,
+    this.onNext,
     super.key,
   });
 
@@ -52,6 +55,8 @@ class DocumentDetailScreen extends StatefulWidget {
   final DocumentFiles files;
   final OfflineDocumentStore? offlineDocuments;
   final VoidCallback? onChanged;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
   @override
   State<DocumentDetailScreen> createState() => _DocumentDetailScreenState();
@@ -801,6 +806,108 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     );
   }
 
+  Future<void> _rescan() async {
+    final document = _document;
+    if (document == null ||
+        document.processing ||
+        _mutating ||
+        !_sameAccount ||
+        _offlineFallback != null) {
+      return;
+    }
+    final epoch = _sensitivePreviewEpoch;
+    bool current() =>
+        mounted &&
+        _sameAccount &&
+        _document == document &&
+        epoch == _sensitivePreviewEpoch;
+    setState(() => _mutating = true);
+    try {
+      List<String> choices;
+      try {
+        choices = await widget.client.rescanLanguages();
+      } on ApiException catch (error) {
+        if (error.statusCode != 404 && error.statusCode != 405) rethrow;
+        choices = const [];
+      }
+      if (!current() || !mounted || ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      final selected = <String>{};
+      final confirmed = await showDialog<bool>(
+        context: context,
+        useRootNavigator: false,
+        builder: (context) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Rescan document?'),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  choices.isEmpty
+                      ? 'Suchi will reprocess this document using archive settings.'
+                      : 'Choose OCR languages for this run, or leave all unchecked to use archive settings.',
+                ),
+                for (final code in choices)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(languageLabel(code)),
+                    value: selected.contains(code),
+                    onChanged: (checked) => update(() {
+                      if (checked == true) {
+                        selected.add(code);
+                      } else {
+                        selected.remove(code);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Queue rescan'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed != true || !current()) return;
+      await widget.client.rescanDocument(
+        document.id,
+        ocrLanguages: selected.isEmpty
+            ? null
+            : selected.toList(growable: false),
+      );
+      if (!current() || !mounted) return;
+      widget.onChanged?.call();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Rescan queued.')));
+      await _load();
+    } on ApiException catch (error) {
+      if (!current() || !mounted) return;
+      if (error.expiresSession) {
+        await widget.session.expire(error);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            friendlyApiMessage(error, fallback: 'Could not queue the rescan.'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _mutating = false);
+    }
+  }
+
   Future<void> _fileUnder() async {
     final document = _document;
     if (document == null ||
@@ -823,15 +930,50 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         category.id == document.jdCategoryId) {
       return;
     }
+    await _setCategory(
+      document,
+      category.id,
+      'Filed under ${category.label}.',
+      undo: document.jdCategoryId,
+    );
+  }
+
+  Future<void> _setCategory(
+    DocumentDetail document,
+    int id,
+    String notice, {
+    int? undo,
+  }) async {
+    final generation = _generation;
     setState(() => _mutating = true);
     try {
-      await widget.client.patchDocument(document.id, jdCategoryId: category.id);
+      await widget.client.patchDocument(document.id, jdCategoryId: id);
       if (!mounted || generation != _generation || !_sameAccount) return;
       widget.onChanged?.call();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Filed under ${category.label}.')));
       await _load();
+      if (!mounted || !_sameAccount) return;
+      final filed = _document;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(notice),
+            action: undo != null && filed != null && filed.jdCategoryId == id
+                ? SnackBarAction(
+                    label: 'Undo',
+                    onPressed: () {
+                      if (mounted &&
+                          _sameAccount &&
+                          _document == filed &&
+                          !_mutating &&
+                          _offlineFallback == null) {
+                        _setCategory(filed, undo, 'Filing undone.');
+                      }
+                    },
+                  )
+                : null,
+          ),
+        );
     } on ApiException catch (error) {
       if (!mounted || generation != _generation || !_sameAccount) return;
       if (error.expiresSession) widget.session.expire(error);
@@ -943,47 +1085,79 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: SuchiColors.of(context).paper,
-    appBar: AppBar(
-      leading: const BackButton(),
-      actions: [
-        IconButton(
-          tooltip: 'Share document',
-          onPressed:
-              _mutating || _fileLoading || _offlineMutating || _document == null
-              ? null
-              : _shareDocument,
-          icon: const Icon(Icons.ios_share_outlined),
+  Widget build(BuildContext context) {
+    final busy = _mutating || _fileLoading || _offlineMutating;
+    final previous = busy ? null : widget.onPrevious;
+    final next = busy ? null : widget.onNext;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): ?previous,
+        const SingleActivator(LogicalKeyboardKey.arrowRight): ?next,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: SuchiColors.of(context).paper,
+          appBar: AppBar(
+            leading: const BackButton(),
+            actions: [
+              if (widget.onPrevious != null || widget.onNext != null) ...[
+                IconButton(
+                  tooltip: 'Previous document',
+                  onPressed: previous,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                IconButton(
+                  tooltip: 'Next document',
+                  onPressed: next,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+              IconButton(
+                tooltip: 'Share document',
+                onPressed:
+                    _mutating ||
+                        _fileLoading ||
+                        _offlineMutating ||
+                        _document == null
+                    ? null
+                    : _shareDocument,
+                icon: const Icon(Icons.ios_share_outlined),
+              ),
+              IconButton(
+                tooltip: 'Edit document',
+                onPressed:
+                    _mutating ||
+                        _fileLoading ||
+                        _offlineMutating ||
+                        _offlineFallback != null ||
+                        _document == null
+                    ? null
+                    : _edit,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
+                tooltip: 'Move to Trash',
+                onPressed:
+                    _mutating ||
+                        _fileLoading ||
+                        _offlineMutating ||
+                        _offlineFallback != null ||
+                        _document == null
+                    ? null
+                    : _trash,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            child: AdaptiveCenteredContent(child: _body()),
+          ),
         ),
-        IconButton(
-          tooltip: 'Edit document',
-          onPressed:
-              _mutating ||
-                  _fileLoading ||
-                  _offlineMutating ||
-                  _offlineFallback != null ||
-                  _document == null
-              ? null
-              : _edit,
-          icon: const Icon(Icons.edit_outlined),
-        ),
-        IconButton(
-          tooltip: 'Move to Trash',
-          onPressed:
-              _mutating ||
-                  _fileLoading ||
-                  _offlineMutating ||
-                  _offlineFallback != null ||
-                  _document == null
-              ? null
-              : _trash,
-          icon: const Icon(Icons.delete_outline),
-        ),
-      ],
-    ),
-    body: SafeArea(top: false, child: AdaptiveCenteredContent(child: _body())),
-  );
+      ),
+    );
+  }
 
   Widget _body() {
     if (!_sameAccount) return const SizedBox.shrink();
@@ -1087,6 +1261,24 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         const SectionLabel('Details'),
         const SizedBox(height: 8),
         _metadataCard(document),
+        if (_offlineFallback == null &&
+            document.trashedAt == null &&
+            (!document.isSensitive || _revealed)) ...[
+          const SizedBox(height: 12),
+          _bodyAction(
+            icon: document.processing
+                ? Icons.refresh
+                : Icons.document_scanner_outlined,
+            label: document.processing
+                ? 'Processing · Refresh status'
+                : 'Rescan document…',
+            onPressed: _mutating || _fileLoading || _offlineMutating || _loading
+                ? null
+                : document.processing
+                ? _load
+                : _rescan,
+          ),
+        ],
       ],
     );
   }
@@ -1097,7 +1289,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       MapEntry('From', _sender(document) ?? 'None'),
       MapEntry(
         'Tags',
-        document.tags.isEmpty ? 'None' : document.tags.join(' · '),
+        document.tags.isEmpty ? 'None' : document.tagLabels.join(' · '),
       ),
       MapEntry('Sensitivity', _classification(document.sensitivity)),
       if (document.languages.trim().isNotEmpty)

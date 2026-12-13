@@ -32,6 +32,85 @@ String _fixture(String name) =>
     File('test/fixtures/api/v1/$name').readAsStringSync();
 
 void main() {
+  group('Rescan', () {
+    Future<void> prompt(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Rescan document…'), 180);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rescan document…'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'only sends the one-time OCR override after confirmation, in selection order',
+      (tester) async {
+        final requests = <http.Request>[];
+        await _openDetail(
+          tester,
+          requests: requests,
+          respond: (request) async {
+            if (request.url.path == '/api/documents/rescan-languages') {
+              return _json('{"available":["deu","eng"]}');
+            }
+            if (request.url.path == '/api/documents/bulk_edit') {
+              return _json(
+                '{"method":"rescan_enqueue","total":1,"applied":1,"results":[{"id":91,"ok":true}]}',
+              );
+            }
+            return null;
+          },
+        );
+        await prompt(tester);
+        final writes = requests.where((request) => request.method == 'POST');
+        expect(writes, isEmpty);
+        await tester.tap(find.text('English (eng)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('German (deu)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Queue rescan'));
+        await tester.pumpAndSettle();
+        expect(jsonDecode(writes.single.body), {
+          'documents': [91],
+          'method': 'rescan_enqueue',
+          'parameters': {
+            'ocr_languages': ['eng', 'deu'],
+          },
+        });
+        expect(find.text('Rescan queued.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'older archives use defaults and per-file refusals are not successes',
+      (tester) async {
+        final requests = <http.Request>[];
+        await _openDetail(
+          tester,
+          requests: requests,
+          respond: (request) async {
+            if (request.url.path == '/api/documents/bulk_edit') {
+              return _json(
+                '{"method":"rescan_enqueue","total":1,"applied":0,"results":[{"id":91,"ok":false,"code":"forbidden"}]}',
+              );
+            }
+            return null;
+          },
+        );
+        await prompt(tester);
+        await tester.tap(find.text('Queue rescan'));
+        await tester.pumpAndSettle();
+        expect(
+          jsonDecode(
+            requests.singleWhere((r) => r.method == 'POST').body,
+          )['parameters'],
+          isEmpty,
+        );
+        expect(find.text('Rescan queued.'), findsNothing);
+        expect(find.byType(SnackBar), findsOneWidget);
+      },
+    );
+  });
+
   group('Calendar dates', () {
     const channel = MethodChannel('test.suchi/calendar');
     const reviewed = {

@@ -75,6 +75,30 @@ private-LAN HTTP for development. Redirects never receive mobile credentials.
 The exact compatible server revision and API contract are pinned in
 [`tool/toolchain.json`](tool/toolchain.json).
 
+## Check for missing monthly documents
+
+Search for one recurring bill, statement or payslip. Choose **Save as Saved
+View → Track monthly gaps**, then select the year and date to use. **Issued**
+uses accepted issue dates; **Document date** uses the document's creation date,
+not its upload date. The tracker does not change which documents match the view.
+
+In **Search → Saved Views**, open the calendar beside the view. **Gaps only**
+shows finished months with no matches in the selected range. Tap **Check** to
+review files with an unknown month or try another date. A gap is a lead, not
+proof that a file is missing. Unknown dates span all years. After adding or
+correcting a file, refresh coverage. Monthly coverage requires server support.
+
+## Find, file and reprocess
+
+Tap a highlighted search excerpt to find the passage in extracted text, or
+filter by language without typing a query. Use the arrows in detail to move
+between loaded results. Long-press a document to refile it. With a keyboard,
+use **J/K** to move, **Enter** to open and **F** to file.
+
+**Rescan document** queues another processing pass on the server. Languages
+selected there apply only to this run. Leave them unchecked to use the
+archive settings. Tap your initials to check the account and filing system.
+
 ## Add a document date to your calendar
 
 Open an online document and tap **Calendar dates**. For a sensitive document,

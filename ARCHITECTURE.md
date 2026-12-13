@@ -38,8 +38,9 @@ widget lifetime before publishing state.
 `AppSettingsController` stores device-wide appearance, document-row density,
 and capture mode in Drift. `SuchiColors` supplies the shared light/dark palette,
 and motion helpers honor reduced-motion settings. More owns focused settings,
-account, privacy, and About sheets and closes account-bearing sheets when the
-identity changes.
+privacy and About sheets. More and the archive headers share an account
+sheet that dismisses on identity changes. Only the verified origin is opened
+externally.
 
 The shell uses one nested document navigator in compact and wide layouts, so
 Back, loaded pages, filters and scroll position survive resizing. Compact
@@ -170,6 +171,9 @@ Network loss pauses work. Failed items stay until the user retries or discards
 them. Successful history and deduplication receipts are limited to the newest
 20 and 30 days. The shell observes account-scoped completion transitions to
 refresh archive lists without treating historical results as new activity.
+Live processing labels are account-bound and transient. Both extraction and
+classification must finish, including on split children. Server pause and
+status-check failures are distinct from failed processing.
 
 Android schedules WorkManager after the app backgrounds. On iOS, a queued
 user-started transfer submits a concrete continued-processing request while the
@@ -189,6 +193,10 @@ metadata and permissions. List requests do not download document bodies.
 Documents sorting resets paging while retaining its filing scope. Saved Views
 are fetched from the server and applied as complete typed filters; malformed or
 unsupported filters remain visible but fail before a document request.
+The optional coverage window controls display, never list membership. A
+coverage sheet reads one year at a time and requests document IDs and titles
+only for a selected bucket. Counts, passage highlights and loaded result
+navigation are transient and discarded on account changes.
 
 Inbox uses full horizontal gestures for File and Trash. Online Documents rows
 use the same gesture model: a full right swipe saves or updates the offline
@@ -224,8 +232,7 @@ The shell-owned `ApprovalsController` loads every task returned in the server's
 online account. Document-change tasks render title, filing category, tag,
 correspondent, language, and custom-field proposals. Other workflows render
 their prompt and exact server-provided choices. Inbox shows one manila approvals
-card above its document list only while reviews are pending; the account avatar
-remains an inert identity indicator on every screen. The approvals route
+card above its document list only while reviews are pending. The approvals route
 captures its originating identity and client, removes itself on an account
 transition, and never publishes late reads or mutations from a previous
 account. Rows remain until a mutation is confirmed; stale or conflicting

@@ -1189,6 +1189,22 @@ void main() {
     },
   );
 
+  testNavigation('filing Undo sits immediately above the phone dock', (
+    tester,
+  ) async {
+    await showShell(tester);
+    await tester.drag(find.text('Receipt 066'), const Offset(500, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Utilities'));
+    await tester.pumpAndSettle();
+    final undo = tester.getCenter(find.text('Undo'));
+    final dock = tester.getTopLeft(find.byType(ScanDockButton));
+    expect(undo.dy, inInclusiveRange(dock.dy - 115, dock.dy));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Receipt 066'), findsOneWidget);
+  });
+
   testNavigation('filing from detail refreshes the Inbox', (tester) async {
     await showShell(tester);
     await tester.tap(find.text('Receipt 066'));

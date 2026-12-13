@@ -575,141 +575,144 @@ class _SuchiShellState extends State<SuchiShell> {
     onOpenDocument: _openDocument,
   );
 
-  Widget _adaptiveShell({required Widget master, required bool offlineOnly}) {
-    final environment = DisplayEnvironmentScope.of(context);
-    return PopScope<void>(
-      canPop: !_documentOpen,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _documentOpen) {
-          unawaited(
-            _documentNavigatorKey.currentState?.maybePop() ??
-                Future<bool>.value(false),
+  Widget _adaptiveShell({required Widget master, required bool offlineOnly}) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final environment = DisplayEnvironmentScope.of(context);
+          final screen = constraints.biggest;
+          final shellLayout = resolveSuchiShellLayout(
+            width: screen.width,
+            verticalBarEdge: environment.verticalBarEdge,
           );
-        }
-      },
-      child: Scaffold(
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final size = constraints.biggest;
-            final shellLayout = resolveSuchiShellLayout(
-              width: size.width,
-              verticalBarEdge: environment.verticalBarEdge,
-            );
-            final occlusionInsets = additionalOcclusionInsets(
-              occlusionInsetsFor(Offset.zero & size, environment.occlusions),
-              MediaQuery.paddingOf(context),
-            );
-            final documentWorkspace = _selected != 2 && _selected != 4;
-            Widget workspace(Offset origin) => _DocumentWorkspace(
-              key: _workspaceKey,
-              master: master,
-              detail: _documentNavigator(),
-              documentOpen: _documentOpen,
-              wide: shellLayout.isWide && documentWorkspace,
-              divisions: documentWorkspace
-                  ? environment.divisions
-                        .map((division) => division.shift(-origin))
-                        .toList(growable: false)
-                  : const <Rect>[],
-            );
-            Widget insetWorkspace(Offset origin, EdgeInsets padding) => Padding(
-              padding: padding,
-              child: workspace(origin + Offset(padding.left, padding.top)),
-            );
+          final dock =
+              shellLayout.mode == SuchiChromeMode.bottomDock && !_documentOpen;
+          final occlusionInsets = additionalOcclusionInsets(
+            occlusionInsetsFor(Offset.zero & screen, environment.occlusions),
+            MediaQuery.paddingOf(context),
+          );
+          return PopScope<void>(
+            canPop: !_documentOpen,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && _documentOpen) {
+                unawaited(
+                  _documentNavigatorKey.currentState?.maybePop() ??
+                      Future<bool>.value(false),
+                );
+              }
+            },
+            child: Scaffold(
+              // Keep floating Undo actions above the dock, including the raised Scan button.
+              bottomNavigationBar: dock
+                  ? Padding(
+                      padding: EdgeInsets.only(
+                        left: occlusionInsets.left,
+                        right: occlusionInsets.right,
+                        bottom: occlusionInsets.bottom,
+                      ),
+                      child: _queueDock(offlineOnly: offlineOnly),
+                    )
+                  : null,
+              body: Builder(
+                builder: (context) {
+                  final documentWorkspace = _selected != 2 && _selected != 4;
+                  Widget workspace(Offset origin) => _DocumentWorkspace(
+                    key: _workspaceKey,
+                    master: master,
+                    detail: _documentNavigator(),
+                    documentOpen: _documentOpen,
+                    wide: shellLayout.isWide && documentWorkspace,
+                    divisions: documentWorkspace
+                        ? environment.divisions
+                              .map((division) => division.shift(-origin))
+                              .toList(growable: false)
+                        : const <Rect>[],
+                  );
+                  Widget insetWorkspace(Offset origin, EdgeInsets padding) =>
+                      Padding(
+                        padding: padding,
+                        child: workspace(
+                          origin + Offset(padding.left, padding.top),
+                        ),
+                      );
 
-            if (!shellLayout.isWide && _documentOpen) {
-              return insetWorkspace(Offset.zero, occlusionInsets);
-            }
-            if (shellLayout.mode == SuchiChromeMode.bottomDock) {
-              return Column(
-                children: [
-                  Expanded(
-                    child: insetWorkspace(
+                  if (!shellLayout.isWide && _documentOpen) {
+                    return insetWorkspace(Offset.zero, occlusionInsets);
+                  }
+                  if (dock) {
+                    return insetWorkspace(
                       Offset.zero,
-                      EdgeInsets.fromLTRB(
-                        occlusionInsets.left,
-                        occlusionInsets.top,
-                        occlusionInsets.right,
-                        0,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.only(
-                      left: occlusionInsets.left,
-                      right: occlusionInsets.right,
-                      bottom: occlusionInsets.bottom,
-                    ),
-                    child: _queueDock(offlineOnly: offlineOnly),
-                  ),
-                ],
-              );
-            }
+                      occlusionInsets.copyWith(bottom: 0),
+                    );
+                  }
 
-            final edgeInset = shellLayout.edge == SuchiHorizontalEdge.leading
-                ? occlusionInsets.left
-                : occlusionInsets.right;
-            final workspaceOrigin =
-                shellLayout.edge == SuchiHorizontalEdge.leading
-                ? Offset(kSuchiRailWidth + edgeInset, 0)
-                : Offset.zero;
-            final rail = Padding(
-              padding: EdgeInsets.only(
-                left: shellLayout.edge == SuchiHorizontalEdge.leading
-                    ? edgeInset
-                    : 0,
-                top: occlusionInsets.top,
-                right: shellLayout.edge == SuchiHorizontalEdge.trailing
-                    ? edgeInset
-                    : 0,
-                bottom: occlusionInsets.bottom,
-              ),
-              child: _queueRail(
-                offlineOnly: offlineOnly,
-                compact: shellLayout.mode == SuchiChromeMode.sideDock,
-              ),
-            );
-            final contentLeft = shellLayout.edge == SuchiHorizontalEdge.trailing
-                ? occlusionInsets.left
-                : 0.0;
-            final contentRight = shellLayout.edge == SuchiHorizontalEdge.leading
-                ? occlusionInsets.right
-                : 0.0;
-            final content = Expanded(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: insetWorkspace(
-                      workspaceOrigin,
-                      EdgeInsets.fromLTRB(
-                        contentLeft,
-                        occlusionInsets.top,
-                        contentRight,
-                        0,
-                      ),
-                    ),
-                  ),
-                  Padding(
+                  final edgeInset =
+                      shellLayout.edge == SuchiHorizontalEdge.leading
+                      ? occlusionInsets.left
+                      : occlusionInsets.right;
+                  final workspaceOrigin =
+                      shellLayout.edge == SuchiHorizontalEdge.leading
+                      ? Offset(kSuchiRailWidth + edgeInset, 0)
+                      : Offset.zero;
+                  final rail = Padding(
                     padding: EdgeInsets.only(
-                      left: contentLeft,
-                      right: contentRight,
+                      left: shellLayout.edge == SuchiHorizontalEdge.leading
+                          ? edgeInset
+                          : 0,
+                      top: occlusionInsets.top,
+                      right: shellLayout.edge == SuchiHorizontalEdge.trailing
+                          ? edgeInset
+                          : 0,
                       bottom: occlusionInsets.bottom,
                     ),
-                    child: _queueActivity(),
-                  ),
-                ],
+                    child: _queueRail(
+                      offlineOnly: offlineOnly,
+                      compact: shellLayout.mode == SuchiChromeMode.sideDock,
+                    ),
+                  );
+                  final contentLeft =
+                      shellLayout.edge == SuchiHorizontalEdge.trailing
+                      ? occlusionInsets.left
+                      : 0.0;
+                  final contentRight =
+                      shellLayout.edge == SuchiHorizontalEdge.leading
+                      ? occlusionInsets.right
+                      : 0.0;
+                  final content = Expanded(
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: insetWorkspace(
+                            workspaceOrigin,
+                            EdgeInsets.fromLTRB(
+                              contentLeft,
+                              occlusionInsets.top,
+                              contentRight,
+                              0,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.only(
+                            left: contentLeft,
+                            right: contentRight,
+                            bottom: occlusionInsets.bottom,
+                          ),
+                          child: _queueActivity(),
+                        ),
+                      ],
+                    ),
+                  );
+                  return Row(
+                    children: shellLayout.edge == SuchiHorizontalEdge.leading
+                        ? [rail, content]
+                        : [content, rail],
+                  );
+                },
               ),
-            );
-            return Row(
-              children: shellLayout.edge == SuchiHorizontalEdge.leading
-                  ? [rail, content]
-                  : [content, rail],
-            );
-          },
-        ),
-      ),
-    );
-  }
+            ),
+          );
+        },
+      );
 
   Widget _documentNavigator() => Navigator(
     key: _documentNavigatorKey,

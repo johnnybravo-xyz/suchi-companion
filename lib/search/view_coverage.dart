@@ -234,11 +234,13 @@ class _CoverageState extends State<_Coverage> {
           if (_view != null) _rows.remove(_view!.id);
           _month = null;
           _counts = null;
-          _error = error.statusCode == 403
-              ? 'You don’t have access to this view.'
-              : widget.query != null
-              ? 'This server doesn’t support one-time coverage checks.'
-              : 'This view is unavailable or your server doesn’t support Recurring Documents.';
+          _error = switch (error.statusCode) {
+            403 when error.code == 'token_route_forbidden' => 'Monthly checks aren’t available on this connection. They require Suchi v0.7.0 or later.',
+            403 => 'The server denied this monthly check.',
+            _ when widget.query != null =>
+              'This server doesn’t support one-time coverage checks.',
+            _ => 'This view is unavailable or your server doesn’t support Recurring Documents.',
+          };
         } else {
           _error = friendlyApiMessage(
             error,

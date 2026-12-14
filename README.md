@@ -92,7 +92,7 @@ each tracker’s saved date setting or compare them on the same date basis.
 Use the menu beside a tracker to open its documents or delete a view you own.
 
 For a one-time check, search and tap the calendar next to **Language**.
-Nothing is saved.
+This doesn’t create a tracker or use your device calendar.
 
 ## Find, file and reprocess
 

@@ -438,17 +438,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('RECURRING DOCUMENTS'), findsOneWidget);
+    expect(find.textContaining('Save a search with'), findsNothing);
     expect(find.text('SAVED VIEWS'), findsOneWidget);
     expect(find.text('Synced with your Suchi server.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('saved-view-7')));
     expect(opened?.id, 7);
     expect(opened?.filter?.query, 'annual statements');
-    await tester.tap(find.byTooltip('Check months for Annual statements'));
-    await tester.pumpAndSettle();
-    expect(find.text('Recurring Documents'), findsOneWidget);
-    expect(server.requests.last.url.path, '/api/saved_views/7/coverage');
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.calendar_month_outlined), findsNothing);
 
     await tester.enterText(
       find.byKey(const ValueKey('archive-search')),

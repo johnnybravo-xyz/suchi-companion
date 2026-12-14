@@ -460,15 +460,6 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
               ],
             ),
-            if (tracked.isEmpty &&
-                !searches.loading &&
-                searches.errorMessage == null)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(
-                  'Save a search with “Track monthly gaps” to check recurring bills or statements.',
-                ),
-              ),
             if (tracked.isNotEmpty)
               SuchiCard(
                 child: Column(
@@ -584,15 +575,6 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                       ),
-                      if (entry.available)
-                        IconButton(
-                          tooltip: 'Check months for ${entry.name}',
-                          onPressed: () => _coverage(view: entry),
-                          icon: const Icon(
-                            Icons.calendar_month_outlined,
-                            size: 21,
-                          ),
-                        ),
                       IconButton(
                         tooltip: 'Delete ${entry.name}',
                         onPressed: searches.ready && entry.ownerId == null

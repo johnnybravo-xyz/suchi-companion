@@ -202,6 +202,22 @@ void main() {
     },
   );
 
+  testWidgets('a refused monthly check does not imply the view is private', (
+    tester,
+  ) async {
+    var code = 'token_route_forbidden';
+    await open(
+      tester,
+      (_) => jsonResponse({'code': code, 'error': 'forbidden'}, status: 403),
+    );
+    expect(find.textContaining('Suchi v0.7.0 or later'), findsOneWidget);
+    code = 'insufficient_scope';
+    await tester.tap(find.byTooltip('Next year'));
+    await tester.pumpAndSettle();
+    expect(find.text('The server denied this monthly check.'), findsOneWidget);
+    expect(find.text('No match'), findsNothing);
+  });
+
   testWidgets('older servers rejecting coverage as an ID do not report gaps', (
     tester,
   ) async {

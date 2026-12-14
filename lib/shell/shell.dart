@@ -52,8 +52,8 @@ class _SuchiShellState extends State<SuchiShell> {
   bool _startupInboxPending = true;
   int _searchFocusSerial = 0;
   int? _searchFocusRequest;
-  SavedView? _requestedSavedView;
-  int _savedViewRevision = 0;
+  SavedView? _savedView;
+  final _searchNavigatorKey = GlobalKey<NavigatorState>();
   bool _approvalsRouteOpen = false;
   bool _choosingCaptureMode = false;
   int _readerRevision = 0;
@@ -133,16 +133,11 @@ class _SuchiShellState extends State<SuchiShell> {
     if (_observedIdentity == identity) return;
     final previous = _observedIdentity;
     _observedIdentity = identity;
-    if (previous != null) _startupInboxPending = false;
     _previousQueueStates = null;
     if (previous != null) {
+      _startupInboxPending = false;
       _clearDocumentDetail();
-      if (mounted) {
-        setState(() {
-          _requestedSavedView = null;
-          _savedViewRevision++;
-        });
-      }
+      if (mounted) setState(() => _savedView = null);
     }
   }
 
@@ -175,6 +170,7 @@ class _SuchiShellState extends State<SuchiShell> {
     _clearDocumentDetail();
     setState(() {
       _startupInboxPending = false;
+      _savedView = null;
       _selected = 2;
     });
   }
@@ -184,6 +180,7 @@ class _SuchiShellState extends State<SuchiShell> {
     _clearDocumentDetail();
     setState(() {
       _selected = index;
+      _savedView = null;
       _searchFocusRequest = null;
     });
     if (index == 2) _capture();
@@ -194,6 +191,7 @@ class _SuchiShellState extends State<SuchiShell> {
     _clearDocumentDetail();
     setState(() {
       _selected = 3;
+      _savedView = null;
       _searchFocusRequest = ++_searchFocusSerial;
     });
   }
@@ -294,11 +292,7 @@ class _SuchiShellState extends State<SuchiShell> {
   void _openSavedView(SavedView view) {
     if (_client == null) return;
     _clearDocumentDetail();
-    setState(() {
-      _requestedSavedView = view;
-      _savedViewRevision++;
-      _selected = 1;
-    });
+    setState(() => _savedView = view);
   }
 
   Future<void> _openDocument(
@@ -501,6 +495,24 @@ class _SuchiShellState extends State<SuchiShell> {
       );
     }
     final startupIdentity = _currentIdentity;
+    final searchActive = _selected == 3 && !_documentOpen;
+    DocumentsScreen documents({SavedView? view}) => DocumentsScreen(
+      key: const ValueKey('documents'),
+      listMode: _listMode,
+      refreshRevision: _readerRevision,
+      savedView: view,
+      client: client,
+      session: widget.services.session,
+      cache: widget.services.thumbnails,
+      categories: categories,
+      offlineDocuments: widget.services.offlineDocuments,
+      network: widget.services.network,
+      onOpenSearch: _openSearchFromDocuments,
+      onOpenDocument: _openDocument,
+      onOpenResults: _openDocument,
+      onOpenOfflineDocument: _openOfflineDocument,
+      approvals: _approvals,
+    );
     final screens = <Widget>[
       InboxScreen(
         key: const ValueKey('inbox'),
@@ -517,37 +529,47 @@ class _SuchiShellState extends State<SuchiShell> {
         approvals: _approvals,
         onOpenApprovals: _openApprovals,
       ),
-      DocumentsScreen(
-        key: const ValueKey('documents'),
-        listMode: _listMode,
-        refreshRevision: _readerRevision,
-        savedView: _requestedSavedView,
-        savedViewRevision: _savedViewRevision,
-        client: client,
-        session: widget.services.session,
-        cache: widget.services.thumbnails,
-        categories: categories,
-        offlineDocuments: widget.services.offlineDocuments,
-        network: widget.services.network,
-        onOpenSearch: _openSearchFromDocuments,
-        onOpenDocument: _openDocument,
-        onOpenResults: _openDocument,
-        onOpenOfflineDocument: _openOfflineDocument,
-        approvals: _approvals,
-      ),
+      documents(),
       _scanQueueScreen(),
-      SearchScreen(
-        client: client,
-        session: widget.services.session,
-        cache: widget.services.thumbnails,
-        onOpenDocument: _openDocument,
-        onOpenResults: _openDocument,
-        onOpenPassage: (hit, term) =>
-            _openDocument(hit.id, const [], hit, term),
-        onOpenSavedView: _openSavedView,
-        savedViews: _savedViews,
-        active: _selected == 3,
-        focusRequest: _selected == 3 ? _searchFocusRequest : null,
+      NavigatorPopHandler<void>(
+        enabled: searchActive,
+        onPopWithResult: searchActive
+            ? (_) => _searchNavigatorKey.currentState?.maybePop()
+            : null,
+        child: Navigator(
+          key: _searchNavigatorKey,
+          pages: [
+            MaterialPage<void>(
+              key: const ValueKey('search'),
+              child: Material(
+                color: SuchiColors.of(context).paper,
+                child: SearchScreen(
+                  client: client,
+                  session: widget.services.session,
+                  cache: widget.services.thumbnails,
+                  onOpenDocument: _openDocument,
+                  onOpenResults: _openDocument,
+                  onOpenPassage: (hit, term) =>
+                      _openDocument(hit.id, const [], hit, term),
+                  onOpenSavedView: _openSavedView,
+                  savedViews: _savedViews,
+                  active: _selected == 3 && _savedView == null,
+                  focusRequest: _selected == 3 ? _searchFocusRequest : null,
+                ),
+              ),
+            ),
+            if (_savedView case final view?)
+              MaterialPage<void>(
+                key: ObjectKey(view),
+                child: documents(view: view),
+              ),
+          ],
+          onDidRemovePage: (page) {
+            if (page.key != ObjectKey(_savedView)) return;
+            _clearDocumentDetail();
+            setState(() => _savedView = null);
+          },
+        ),
       ),
       MoreScreen(
         session: widget.services.session,

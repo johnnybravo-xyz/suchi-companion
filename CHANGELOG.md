@@ -8,6 +8,11 @@
   checklist for one tracker, **Compare all** trackers, or check a search
   once without saving it. Each tracker appears once, with a menu to open
   its documents or delete your view.
+- Return from a Saved View to Search with Back or an iOS edge swipe without
+  losing your place in Documents. Monthly checks now distinguish a refused
+  request from a missing view.
+- Account details, Appearance, Camera mode and other short sheets fit their
+  contents again.
 - Filter by language, jump from highlighted excerpts into searchable document
   text and move between loaded documents without losing your place.
 - Refile from Documents and undo filing just above the navigation dock.

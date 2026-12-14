@@ -35,6 +35,7 @@ Future<void> showAccountDetails(
   try {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: SuchiColors.of(context).paper,

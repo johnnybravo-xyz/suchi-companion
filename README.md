@@ -94,6 +94,9 @@ Use the menu beside a tracker to open its documents or delete a view you own.
 For a one-time check, search and tap the calendar next to **Language**.
 This doesn’t create a tracker or use your device calendar.
 
+Tap a Saved View’s name to open its documents. Use **Back** or swipe from
+the left edge on iOS to return to Search without changing your Documents tab.
+
 ## Find, file and reprocess
 
 Tap a highlighted search excerpt to find the passage in extracted text, or

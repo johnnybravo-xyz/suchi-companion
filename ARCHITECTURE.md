@@ -42,8 +42,9 @@ privacy and About sheets. More and the archive headers share an account
 sheet that dismisses on identity changes. Only the verified origin is opened
 externally.
 
-The shell uses one nested document navigator in compact and wide layouts, so
-Back, loaded pages, filters and scroll position survive resizing. Compact
+The shell keeps document detail navigation separate from the Search stack.
+Saved Views open over Search without replacing the Documents tab. Both stacks
+survive resizing with their loaded pages, filters and scroll position. Compact
 windows use the bottom dock; system-reported vertical controls move navigation
 to that edge; regular-width windows use a rail. Document destinations split
 into master and detail panes at 720 logical pixels. Other destinations use the

@@ -110,6 +110,7 @@ Future<String?> showLanguagePicker(
   Set<String> selected = const {},
 }) => showModalBottomSheet<String>(
   context: context,
+  useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
   sheetAnimationStyle: SuchiMotion.sheetStyle(context),

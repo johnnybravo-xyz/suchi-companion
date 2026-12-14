@@ -822,8 +822,9 @@ void main() {
     expect(tester.widget<TextField>(field).controller!.text, 'receipt');
   });
 
-  testNavigation('server Saved View opens its exact scope in Documents', (
-    tester,
+  Future<void> openSavedView(
+    WidgetTester tester,
+    TargetPlatform platform,
   ) async {
     archive.savedViews.add({
       'id': 7,
@@ -834,7 +835,7 @@ void main() {
       'created_at': 1770000000,
       'updated_at': 1770000000,
     });
-    await showShell(tester);
+    await showShell(tester, platform: platform);
     await tester.tap(find.text('Search').last);
     await tester.pumpAndSettle();
     expect(find.text('Quarterly tax').hitTestable(), findsOneWidget);
@@ -853,6 +854,54 @@ void main() {
       'tags__id__in': '2,4',
       'document_ids': '17,42',
     });
+  }
+
+  testNavigation('Saved View Back and system back return to Search', (
+    tester,
+  ) async {
+    await openSavedView(tester, TargetPlatform.android);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('saved-view-7')).hitTestable();
+    expect(row, findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Receipt 001'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DocumentDetailScreen), findsNothing);
+    expect(find.text('Receipt 001').hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    await tester.tap(find.text('Documents').last);
+    await tester.pumpAndSettle();
+    expect(find.text('All documents'), findsOneWidget);
+  });
+
+  testNavigation('iOS Saved View returns to Search only on a left-edge swipe', (
+    tester,
+  ) async {
+    await openSavedView(tester, TargetPlatform.iOS);
+    final row = find.byKey(const ValueKey('saved-view-7')).hitTestable();
+    // A swipe starting on a row must still offer to keep it offline.
+    await tester.dragFrom(const Offset(120, 420), const Offset(260, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep sensitive document offline?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Receipt 001').hitTestable(), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text('Receipt 001').hitTestable(), findsOneWidget);
+    await tester.dragFrom(const Offset(5, 420), const Offset(370, 0));
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    expect(find.byType(DocumentsScreen), findsNothing);
   });
 
   testNavigation('780px workspace keeps document list and detail together', (

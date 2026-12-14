@@ -222,6 +222,7 @@ Future<JDCategory?> showJdCategorySheet(
   }
   return showModalBottomSheet<JDCategory>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: SuchiColors.of(context).paper,

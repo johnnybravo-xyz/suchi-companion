@@ -34,7 +34,6 @@ class DocumentsScreen extends StatefulWidget {
     this.onOpenOfflineDocument,
     this.onOpenResults,
     this.savedView,
-    this.savedViewRevision = 0,
     this.refreshRevision = 0,
     this.approvals,
     super.key,
@@ -52,7 +51,6 @@ class DocumentsScreen extends StatefulWidget {
   final NetworkMonitor? network;
   final DocumentListMode listMode;
   final SavedView? savedView;
-  final int savedViewRevision;
   final int refreshRevision;
   final ApprovalsController? approvals;
 
@@ -142,9 +140,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         _startOnlineLoad();
       }
       if (_scroll.hasClients) _scroll.jumpTo(0);
-    } else if (oldWidget.savedViewRevision != widget.savedViewRevision &&
-        widget.client != null) {
-      _activateSavedView(widget.savedView);
     } else if (oldWidget.refreshRevision != widget.refreshRevision) {
       _load(reset: true);
       if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -411,17 +406,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   void _onScroll() {
     if (!_offlineSelected && _scroll.position.extentAfter < 280) _loadMore();
-  }
-
-  void _activateSavedView(SavedView? view) {
-    _offlineSelected = false;
-    _sharedSelected = false;
-    _activeView = view;
-    _categoryId = null;
-    _scopeError = null;
-    _ordering = view?.filter?.ordering ?? '-created_at';
-    _load(reset: true);
-    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _refresh() async {
@@ -720,6 +704,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
                 child: Row(
                   children: [
+                    if (widget.savedView != null) const BackButton(),
                     Expanded(
                       child: Tooltip(
                         message: categories == null

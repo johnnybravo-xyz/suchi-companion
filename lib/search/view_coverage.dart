@@ -28,6 +28,7 @@ Future<void> showViewCoverage(
   assert([view, compare, query].nonNulls.length == 1);
   final id = await showModalBottomSheet<int>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: SuchiColors.of(context).paper,

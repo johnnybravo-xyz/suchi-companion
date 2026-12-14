@@ -8,6 +8,7 @@
 	<array>
 		<string>page.suchi.companion.background-upload.processing</string>
 		<string>page.suchi.companion.background-upload.continued.*</string>
+		<string>page.suchi.companion.background-upload.continued.queue</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>

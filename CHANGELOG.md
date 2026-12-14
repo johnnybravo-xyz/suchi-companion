@@ -30,9 +30,9 @@
 - iPhone Duo layouts now consume iOS 27.1+ reserved regions and system edge
   placement, keeping document panes and controls outside display divisions and
   occlusions.
-- User-started iOS uploads now submit a concrete continued-processing task
-  before foreground work pauses, allowing transfer to continue without reopening
-  when iOS grants background execution.
+- User-started iOS uploads can continue without reopening the app when iOS
+  grants background execution. Queuing multiple files shares one background
+  transfer and avoids a crash when an upload starts on iOS 27.
 
 ## 0.3.0 (2026-11-20)
 

@@ -23,8 +23,9 @@ import workmanager_apple
     WorkmanagerPlugin.registerBGProcessingTask(
       withIdentifier: "page.suchi.companion.background-upload.processing"
     )
+    // iOS requires a handler for the exact ID before Workmanager submits it.
     WorkmanagerPlugin.registerBGContinuedProcessingTask(
-      withIdentifier: "page.suchi.companion.background-upload.continued.*"
+      withIdentifier: "page.suchi.companion.background-upload.continued.queue"
     )
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

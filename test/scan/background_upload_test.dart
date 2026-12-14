@@ -72,7 +72,7 @@ void main() {
   });
 
   test(
-    'submits a concrete iOS continuation while the app is foregrounded',
+    'shares one registered iOS continuation across a foreground batch',
     () async {
       final gateway = _FakeGateway();
       final scheduler = BackgroundUploadScheduler(
@@ -85,17 +85,28 @@ void main() {
 
       await scheduler.start();
       await scheduler.resume(_identity);
-      final staged = await _stage(queue, temporary, _identity);
+      final first = await _stage(queue, temporary, _identity);
       await Future<void>.delayed(Duration.zero);
       await scheduler.onForegrounded();
+      expect(gateway.iosContinuedTaskIds, [backgroundUploadContinuedTask]);
 
-      final taskId = backgroundUploadContinuedTaskIdentifier(staged.id);
-      expect(gateway.iosContinuedTaskIds, [taskId]);
-      expect(taskId, isNot(endsWith('.*')));
-      expect(isBackgroundUploadTask(taskId), isTrue);
+      await _stage(queue, temporary, _identity);
+      await scheduler.onBackgrounded();
+      expect(gateway.iosContinuedTaskIds, [backgroundUploadContinuedTask]);
+      expect(isBackgroundUploadTask(backgroundUploadContinuedTask), isTrue);
+      expect(
+        isBackgroundUploadTask('$backgroundUploadContinuedTask.${first.id}'),
+        isFalse,
+      );
 
       await scheduler.pause();
       expect(gateway.cancellations, 1);
+      await scheduler.resume(_identity);
+      await scheduler.onBackgrounded();
+      expect(gateway.iosContinuedTaskIds, [
+        backgroundUploadContinuedTask,
+        backgroundUploadContinuedTask,
+      ]);
     },
   );
 

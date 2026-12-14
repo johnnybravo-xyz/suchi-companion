@@ -176,8 +176,9 @@ classification must finish, including on split children. Server pause and
 status-check failures are distinct from failed processing.
 
 Android schedules WorkManager after the app backgrounds. On iOS, a queued
-user-started transfer submits a concrete continued-processing request while the
-app is still foregrounded; the lifecycle waits for that submission before
+user-started batch shares one continued-processing task. The app registers its
+exact queue identifier at launch, before any foreground submission. The
+lifecycle waits for that submission before
 pausing the foreground coordinator. iOS background processing remains the
 system-controlled retry fallback. Both paths start a headless Dart isolate that
 reuses `UploadCoordinator`, performs an anonymous handshake before sending

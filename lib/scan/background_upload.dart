@@ -17,8 +17,8 @@ import 'upload_coordinator.dart';
 const backgroundUploadTaskName = 'suchi.background-upload';
 const backgroundUploadProcessingTask =
     'page.suchi.companion.background-upload.processing';
-const backgroundUploadContinuedTaskPrefix =
-    'page.suchi.companion.background-upload.continued';
+const backgroundUploadContinuedTask =
+    'page.suchi.companion.background-upload.continued.queue';
 
 const _androidUploadWork = 'suchi-background-upload';
 const _androidUploadTag = 'suchi-background-upload';
@@ -89,6 +89,9 @@ final class WorkmanagerBackgroundUploadTaskGateway
   Future<void> cancelUploadTasks() async {
     await Workmanager().cancelByUniqueName(_androidUploadWork);
     await Workmanager().cancelByUniqueName(backgroundUploadProcessingTask);
+    if (Platform.isIOS) {
+      await Workmanager().cancelByUniqueName(backgroundUploadContinuedTask);
+    }
   }
 }
 
@@ -137,7 +140,7 @@ final class BackgroundUploadScheduler implements BackgroundUploadScheduling {
   Future<void> _tail = Future<void>.value();
   bool _backgrounded = false;
   bool _closed = false;
-  final Set<String> _continuedTaskIds = {};
+  bool _continuationRequested = false;
 
   @override
   Future<void> start() async {
@@ -168,7 +171,7 @@ final class BackgroundUploadScheduler implements BackgroundUploadScheduling {
 
   @override
   Future<void> pause() => _serialize(() async {
-    _continuedTaskIds.clear();
+    _continuationRequested = false;
     _identity = null;
     _backgrounded = false;
     await _queue.database.deleteSetting(_uploadPermitKey);
@@ -213,7 +216,7 @@ final class BackgroundUploadScheduler implements BackgroundUploadScheduling {
     );
     if (pending.isEmpty) {
       if (!uploading) {
-        _continuedTaskIds.clear();
+        _continuationRequested = false;
         await _gateway.cancelUploadTasks();
       }
       return;
@@ -225,23 +228,18 @@ final class BackgroundUploadScheduler implements BackgroundUploadScheduling {
         await _gateway.scheduleAndroid(delay: delay);
       case BackgroundUploadPlatform.ios:
         await _gateway.scheduleIosProcessing(delay: delay);
-        if (allowContinued) {
-          final nowMs = now.millisecondsSinceEpoch;
-          for (final upload in pending) {
-            final due = upload.nextAttemptAtMs;
-            if (upload.state != 'queued' || due != null && due > nowMs) {
-              continue;
-            }
-            final taskId = backgroundUploadContinuedTaskIdentifier(upload.id);
-            if (!_continuedTaskIds.add(taskId)) break;
-            try {
-              await _gateway.scheduleIosContinued(taskId: taskId);
-            } catch (_) {
-              _continuedTaskIds.remove(taskId);
-              rethrow;
-            }
-            break;
-          }
+        final nowMs = now.millisecondsSinceEpoch;
+        final ready = pending.any(
+          (upload) =>
+              upload.state == 'queued' &&
+              (upload.nextAttemptAtMs ?? nowMs) <= nowMs,
+        );
+        if (!ready && !uploading) _continuationRequested = false;
+        if (allowContinued && ready && !_continuationRequested) {
+          await _gateway.scheduleIosContinued(
+            taskId: backgroundUploadContinuedTask,
+          );
+          _continuationRequested = true;
         }
       case BackgroundUploadPlatform.unsupported:
         return;
@@ -315,13 +313,10 @@ Duration backgroundUploadDelay(
   return Duration(milliseconds: earliest - nowMs);
 }
 
-String backgroundUploadContinuedTaskIdentifier(String uploadId) =>
-    '$backgroundUploadContinuedTaskPrefix.$uploadId';
-
 bool isBackgroundUploadTask(String task) =>
     task == backgroundUploadTaskName ||
     task == backgroundUploadProcessingTask ||
-    task.startsWith('$backgroundUploadContinuedTaskPrefix.');
+    task == backgroundUploadContinuedTask;
 
 @pragma('vm:entry-point')
 void backgroundUploadCallbackDispatcher() {
@@ -335,11 +330,7 @@ void backgroundUploadCallbackDispatcher() {
       return await BackgroundUploadRunner(
         gateway: gateway,
         platform: platform,
-      ).run(
-        waitForForegroundTransfer: task.startsWith(
-          '$backgroundUploadContinuedTaskPrefix.',
-        ),
-      );
+      ).run(waitForForegroundTransfer: task == backgroundUploadContinuedTask);
     } catch (_) {
       try {
         await _scheduleRetry(gateway, platform);

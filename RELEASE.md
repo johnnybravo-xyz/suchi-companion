@@ -11,18 +11,18 @@ A simulator, unsigned build, unit test, or source-file inspection does not repla
 an explicitly required signed-artifact, console, reviewer-server, or physical-device
 check.
 
-## v0.3.0 contract
+## v0.4.0 contract
 
 | Surface | Required value |
 | --- | --- |
-| Marketing version and source tag | `0.3.0` and signed annotated tag `v0.3.0` |
-| Build number | `3` (published) |
-| iOS app | iPhone only, iOS 26.0 minimum, bundle ID `page.suchi.companion` |
+| Marketing version and source tag | `0.4.0` and signed annotated tag `v0.4.0` |
+| Build number | `4` |
+| iOS app | iPhone and iPad, iOS 26.0 minimum, bundle ID `page.suchi.companion` |
 | iOS extension | `page.suchi.companion.ShareExtension` |
 | Shared App Group | `group.page.suchi.companion` on both iOS targets |
 | Android app | API 31 minimum, target API 36, application ID `page.suchi.companion` |
 | Mobile API | `suchi-companion-v1`, API version `1` |
-| Distribution | Free public iPhone app through Apple App Store and signed Android APK through GitHub Releases |
+| Distribution | Free universal iOS app through Apple App Store and signed Android APK through GitHub Releases |
 | Rollout | Manual publication after all mandatory gates pass |
 
 `tool/toolchain.json` is the machine-readable authority for the compatible server
@@ -30,12 +30,10 @@ tag, exact revision, API version, and pinned build tools. The exact tagged mobil
 source must be public at <https://github.com/johnnybravo-xyz/suchi-companion> before
 distributing its binaries.
 
-## Unreleased universal Apple cutover
+## Universal Apple cutover
 
-Current source after `v0.3.0` enables iPhone and iPad distribution plus adaptive
-iPhone Duo layouts. It must ship under a later marketing version and build;
-`v0.3.0` remains iPhone-only. The iPad/Duo physical, archive, and store gates
-below apply to that later release.
+`v0.4.0` is the first universal iPhone and iPad candidate. It includes adaptive
+iPhone Duo layouts. The iPad/Duo physical, archive and store gates below apply.
 
 ## Release order and evidence
 
@@ -76,12 +74,11 @@ signed mobile tag. It contains no signing key. Run `make
 android-release-unsigned`, verify `dist/android-unsigned/SHA256SUMS`, and bring
 that directory back to the signing Mac.
 
-On `devlab`, from a clean detached `v0.3.0` checkout after Suchi v0.5.0 is
-published:
+On `devlab`, from a clean detached `v0.4.0` checkout with Suchi v0.7.0:
 
 ```sh
 make deps
-make api-check SERVER_ROOT=/path/to/suchi-v0.5.0
+make api-check SERVER_ROOT=/path/to/suchi-v0.7.0
 make check
 make android-release-unsigned
 (cd dist/android-unsigned && sha256sum -c SHA256SUMS)
@@ -183,25 +180,25 @@ export BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
 
 jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
   -keystore "$KEYSTORE" \
-  -signedjar suchi-companion-v0.3.0-build3-android.aab \
-  suchi-companion-v0.3.0-build3-android-unsigned.aab "$ALIAS"
+  -signedjar suchi-companion-v0.4.0-build4-android.aab \
+  suchi-companion-v0.4.0-build4-android-unsigned.aab "$ALIAS"
 jarsigner -verify -verbose -certs \
-  suchi-companion-v0.3.0-build3-android.aab
+  suchi-companion-v0.4.0-build4-android.aab
 
 "$BT/zipalign" -P 16 -f 4 \
-  suchi-companion-v0.3.0-build3-android-unsigned.apk \
-  suchi-companion-v0.3.0-build3-android-aligned.apk
+  suchi-companion-v0.4.0-build4-android-unsigned.apk \
+  suchi-companion-v0.4.0-build4-android-aligned.apk
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \
   --ks-key-alias "$ALIAS" \
-  --out suchi-companion-v0.3.0-build3-android.apk \
-  suchi-companion-v0.3.0-build3-android-aligned.apk
+  --out suchi-companion-v0.4.0-build4-android.apk \
+  suchi-companion-v0.4.0-build4-android-aligned.apk
 "$BT/apksigner" verify --verbose --print-certs \
-  suchi-companion-v0.3.0-build3-android.apk
+  suchi-companion-v0.4.0-build4-android.apk
 ```
 Verify:
 
-- package `page.suchi.companion`, version `0.3.0`, current build number, minimum
+- package `page.suchi.companion`, version `0.4.0`, build `4`, minimum
   API 31, target API 36, and only intended permissions/components;
 - the signing certificate matches the recorded release certificate fingerprint;
 - arm64 libraries and 16 KiB ELF/ZIP alignment on a 16 KiB device or emulator;
@@ -213,10 +210,8 @@ Verify:
 
 ### iOS archive
 
-The command below records the published `v0.3.0` archive inputs. For the first
-universal Apple release, assign a later marketing version and build number before
-archiving with the pinned Xcode version and paid distribution team on the local
-Mac:
+Archive the universal app from the signed tag using the pinned Xcode version
+and paid distribution team on the local Mac:
 
 ```sh
 export FLUTTER_ROOT="$HOME/.local/flutter-sdks/3.47.9/flutter"
@@ -224,8 +219,8 @@ export PATH="$FLUTTER_ROOT/bin:$PATH"
 flutter pub get --enforce-lockfile
 flutter build ipa \
   --release \
-  --build-name 0.3.0 \
-  --build-number 3 \
+  --build-name 0.4.0 \
+  --build-number 4 \
   --export-method app-store
 ```
 
@@ -234,7 +229,7 @@ generated privacy report, and signing identities. Verify:
 
 - universal iPhone/iPad distribution (`TARGETED_DEVICE_FAMILY = "1,2"`), iOS
   26.0 minimum, with app, extension, and App Group IDs exactly matching the
-  `v0.3.0` contract above;
+  `v0.4.0` contract above;
 - both targets are provisioned with only required capabilities and the App Group;
 - version/build, icons, permission strings, HTTPS policy, dependency notices,
   export-compliance answers, and absence of debug/test configuration;
@@ -299,7 +294,7 @@ build through internal TestFlight; rerun the signed physical-device matrix; then
 submit that same build for production App Review with manual release. External
 TestFlight remains optional.
 
-For GitHub, create the release from the signed `v0.3.0` tag and attach only the
+For GitHub, create the release from the signed `v0.4.0` tag and attach only the
 inspected signed APK and its `SHA256SUMS`. Release notes must name the minimum
 Android version, manual installation and update model, package ID, source tag,
 APK SHA-256, and signing-certificate SHA-256 fingerprint. Verify the published

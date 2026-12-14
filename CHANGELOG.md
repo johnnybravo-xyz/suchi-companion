@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (unreleased)
 
 - **Search → Recurring Documents** requires Suchi v0.7.0 or later. Open a
   checklist for one tracker, **Compare all** trackers, or check a search
@@ -15,7 +15,6 @@
   one tap unless there are multiple OCR languages to choose from.
 - Tap your initials for account and connection details. Sign-out warns when
   the server could not confirm revocation.
-
 - Open **Calendar dates** on a document to export one reviewed day as an
   all-day `.ics` event. Choose a reminder or leave it off. No calendar account
   or device calendar permission is needed.

@@ -2,17 +2,17 @@
 
 # Suchi Companion store declarations (English, United States)
 
-Use this source-backed worksheet for the `0.1.0+1` artifacts. Recheck the stores' current wording and the final generated binaries on submission day; console completion is separate evidence.
+Use this source-backed worksheet for the `0.4.0+4` candidate. Recheck the stores' current wording and the final generated binaries on submission day; console completion is separate evidence.
 
 ## Artifact identity and business model
 
 - iOS bundle: `page.suchi.companion`; Share Extension: `page.suchi.companion.ShareExtension`; App Group: `group.page.suchi.companion`; minimum iOS 26.0.
 - Android package: `page.suchi.companion`; minimum API 31; target API 36.
 - Free app. No advertising, in-app purchases, subscriptions, paid account creation or digital-goods sales.
-- Worldwide distribution in every App Store and Google Play territory available
-  to the publisher; no country-specific product or payment behavior.
-- EU Digital Services Act status: **non-trader**, as confirmed for this release.
-- Phone-focused. iOS is iPhone-only; Android is resizable without a tablet-specific claim.
+- Distribution: Apple App Store and a signed Android APK on GitHub Releases.
+  Verify storefront availability and regional requirements before release.
+- Confirm EU Digital Services Act **non-trader** status in App Store Connect.
+- iOS supports iPhone and iPad; Android is resizable without a tablet-specific claim.
 - Requires a user-selected, self-hosted Suchi server. The publisher does not provide or relay document hosting.
 
 ## Local storage, backup, uninstall and capacity
@@ -58,7 +58,8 @@ Use this source-backed worksheet for the `0.1.0+1` artifacts. Recheck the stores
 
 - Camera: document/photo capture and pairing QR codes.
 - Local network: direct connection to the server selected by the user.
-- Files, Photos and Share Extension: user-initiated import into the protected queue.
+- Files, Photos and Share Extension: user-initiated import into the protected queue. Folder import remembers access to the chosen folder for manual rescans and reports its name and scan time to the paired server.
+- Calendar export shares an `.ics` file without requesting calendar access.
 - App Group: transfer of user-selected payloads and bounded manifests between Runner and Share Extension.
 - No location, contacts, microphone, Bluetooth, Health, Home, advertising attribution or push-notification capability.
 

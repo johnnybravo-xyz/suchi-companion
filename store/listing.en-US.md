@@ -8,7 +8,7 @@
 - **Price:** Free
 - **Primary category:** Productivity
 - **Secondary category:** Utilities
-- **Supported form factor:** Phones. The iOS app is iPhone-only. The Android app remains resizable but does not claim a tablet-specific interface.
+- **Supported form factor:** iPhone and iPad. The Android app remains resizable but does not claim a tablet-specific interface.
 - **Requirement:** A reachable, self-hosted Suchi server and a scoped pairing link are required. Suchi Companion is not a hosted document service and does not provide a server account.
 - **Source:** <https://github.com/johnnybravo-xyz/suchi-companion>
 - **Marketing:** <https://suchi.page/>
@@ -24,6 +24,15 @@ Capture to your Suchi archive
 
 scanner,documents,archive,offline,PDF,OCR,filing,search,privacy
 
+## Apple What's New in 0.4.0
+
+- On iPad, read a document beside the list and keep your place when you resize the window.
+- Check monthly bills and statements in Search → Recurring Documents. Compare trackers or check a search once without saving it.
+- Import a folder from Files, review what’s new and skip files already in your archive.
+- Jump from a search result to the matching passage, undo filing above the dock and export reviewed dates to your calendar.
+
+Recurring Documents and folder import require Suchi v0.7.0 or later.
+
 ## Google Play short description
 
 Capture, file, search and read documents in your Suchi archive.
@@ -38,14 +47,16 @@ The feature graphic is uploaded directly to Google Play. Google Play accepts the
 
 ## Full description
 
-Suchi Companion connects your phone to a Suchi document archive.
+Suchi Companion connects your iPhone, iPad or Android phone to your own Suchi document archive.
 
-Capture images with the native document scanner, keep an uncropped photo when that is the better record, or import PDFs and images from your phone. Uploads enter a protected, account-bound queue and remain recoverable when a transfer is interrupted.
+Scan a page, keep an uncropped photo or import files from your device. Uploads enter a protected queue tied to your account. If a transfer stops, you can pick up where you left off.
 
-Work with your archive from the phone:
+With Suchi v0.7.0 or later, check recurring bills and statements month by month, compare saved searches and import a folder after reviewing which files are new.
+
+From your device you can:
 
 - review the Inbox and file documents;
-- browse categories, search and open full documents;
+- search by language and jump to matching passages;
 - edit titles, tags, language, filing and sensitivity;
 - move documents to Trash or restore them;
 - save selected files for verified offline access; and

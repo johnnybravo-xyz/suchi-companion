@@ -15,14 +15,14 @@ check.
 
 | Surface | Required value |
 | --- | --- |
-| Marketing version and source tag | `0.4.0` and signed annotated tag `v0.4.0` |
-| Build number | `4` |
-| iOS app | iPhone and iPad, iOS 26.0 minimum, bundle ID `page.suchi.companion` |
+| Marketing version and signed source tags | `0.4.0`, iOS `v0.4.0-build.7`, Android `v0.4.0` |
+| Build number | iOS `7`, Android `4` |
+| iOS app | iPhone only, iOS 26.0 minimum, bundle ID `page.suchi.companion` |
 | iOS extension | `page.suchi.companion.ShareExtension` |
 | Shared App Group | `group.page.suchi.companion` on both iOS targets |
 | Android app | API 31 minimum, target API 36, application ID `page.suchi.companion` |
 | Mobile API | `suchi-companion-v1`, API version `1` |
-| Distribution | Free universal iOS app through Apple App Store and signed Android APK through GitHub Releases |
+| Distribution | Free iPhone app through Apple App Store and signed Android APK through GitHub Releases |
 | Rollout | Manual publication after all mandatory gates pass |
 
 `tool/toolchain.json` is the machine-readable authority for the compatible server
@@ -30,10 +30,11 @@ tag, exact revision, API version, and pinned build tools. The exact tagged mobil
 source must be public at <https://github.com/johnnybravo-xyz/suchi-companion> before
 distributing its binaries.
 
-## Universal Apple cutover
+## Apple device support
 
-`v0.4.0` is the first universal iPhone and iPad candidate. It includes adaptive
-iPhone Duo layouts. The iPad/Duo physical, archive and store gates below apply.
+The iPhone release includes adaptive iPhone Duo layouts. Before adding native
+iPad support in a later release, verify iPad signing, icons, physical-device
+behavior, multitasking and App Store screenshots on that release's binary.
 
 ## Release order and evidence
 
@@ -85,7 +86,7 @@ make android-release-unsigned
 ```
 
 iOS cannot be built on `devlab`: Apple requires Xcode on macOS. Build, sign, and
-export the iOS archive on the pinned local Mac from the same exact tag. This is
+export the iOS archive on the pinned local Mac from the iOS tag above. This is
 the only platform exception to the devlab asset-build rule; GitHub Actions is
 not a fallback release builder.
 
@@ -127,9 +128,9 @@ evidence, not substitutes.
 
 ## Functional and physical-device gates
 
-For the first universal release after `v0.3.0`, exercise the release candidate
-against the immutable reviewer server on at least one physical iPhone, one
-physical iPad and one physical Android phone. Record device and OS versions. Cover:
+Exercise each release candidate against the immutable reviewer server on at
+least one physical iPhone and one physical Android phone for their respective
+builds. Record device and OS versions. Cover:
 
 - QR and pasted-link pairing, device naming, token revocation, account switching,
   offline re-verification, and sign-out recovery;
@@ -146,7 +147,7 @@ physical iPad and one physical Android phone. Record device and OS versions. Cov
   write path;
 - Dynamic Type/text scaling, screen readers, focus/keyboard behavior, contrast,
   touch targets, destructive confirmations, and the lifecycle privacy shield;
-- compact iPhone, resizable iPad, rotation and multitasking layouts; master/detail
+- compact iPhone, rotation and wide layouts; master/detail
   navigation, rail placement, modal widths and state preservation across resize;
 - iPhone Duo outer and inner displays, supported poses, exact display divisions,
   edge controls and occlusions on an iOS 27.1+ Device Hub runtime or physical
@@ -210,7 +211,7 @@ Verify:
 
 ### iOS archive
 
-Archive the universal app from the signed tag using the pinned Xcode version
+Archive the iPhone app from `v0.4.0-build.7` using the pinned Xcode version
 and paid distribution team on the local Mac:
 
 ```sh
@@ -220,14 +221,14 @@ flutter pub get --enforce-lockfile
 flutter build ipa \
   --release \
   --build-name 0.4.0 \
-  --build-number 4 \
+  --build-number 7 \
   --export-method app-store
 ```
 
 Inspect the archive, exported IPA, entitlements, embedded privacy manifests,
 generated privacy report, and signing identities. Verify:
 
-- universal iPhone/iPad distribution (`TARGETED_DEVICE_FAMILY = "1,2"`), iOS
+- iPhone-only distribution (`TARGETED_DEVICE_FAMILY = 1`) for both targets, iOS
   26.0 minimum, with app, extension, and App Group IDs exactly matching the
   `v0.4.0` contract above;
 - both targets are provisioned with only required capabilities and the App Group;
@@ -235,7 +236,7 @@ generated privacy report, and signing identities. Verify:
   export-compliance answers, and absence of debug/test configuration;
 - inherited secret canaries are absent from Xcode activity logs and build
   receipts; and
-- iPhone and iPad icon slots, adaptive compact/regular layouts, and the iOS
+- iPhone icon slots, adaptive compact/regular layouts, and the iOS
   27.1+ reserved-region bridge are present in the processed build; and
 - upload the regular App Store Connect build, install Apple's processed build
   through internal TestFlight, and pass the signed physical matrix before App
@@ -270,14 +271,14 @@ For Apple and GitHub distribution:
 
 - publish the exact corresponding source and notices without changing the fixed
   package or bundle identifiers;
-- prepare truthful English metadata and phone/iPad screenshots captured from the
+- prepare truthful English metadata and phone screenshots captured from the
   signed release build;
 - keep content, privacy/data, rights, encryption, target-audience, advertising,
   reviewer-access, and Android ML Kit disclosures aligned with the final
   dependency and permission inventories;
-- before submitting the universal Apple build, the store owner must update
-  `store/listing.en-US.md`, `store/declarations.en-US.md`, App Store device
-  support and iPad screenshots to match the reviewed artifact;
+- before submitting the Apple build, verify that `store/listing.en-US.md`,
+  `store/declarations.en-US.md`, device support and App Store screenshots
+  match the reviewed artifact;
 - record worldwide availability, free pricing with no ads or purchases, and the
   confirmed EU Digital Services Act non-trader status in App Store Connect;
 - use only approved public privacy, support, security, source, and mobile URLs;

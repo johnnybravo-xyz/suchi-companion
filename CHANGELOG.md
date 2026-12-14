@@ -33,8 +33,7 @@
   or later with the folder import profile.
 - Folder names and scan times appear in the web app's **Watched folders** list.
   Signing out, or disconnecting the app on the web, forgets them.
-- The iOS app now supports both iPhone and iPad, with adaptive navigation,
-  readable content widths, bounded sheets and stable master/detail state.
+- The iPhone app adapts navigation, reading widths and sheets to the display.
 - iPhone Duo layouts now consume iOS 27.1+ reserved regions and system edge
   placement, keeping document panes and controls outside display divisions and
   occlusions.

@@ -9,7 +9,7 @@ The application ID is `page.suchi.companion` on Android and iOS. The iOS Runner
 and Share Extension share `group.page.suchi.companion`. Platform channels use
 the `page.suchi.companion/` prefix with `pairing`, `documents`, `scan`, `share`,
 `folders`, `storage`, and `layout` suffixes. Android targets API 36 with API 31 as its
-minimum. iOS targets iPhone and iPad with iOS 26.0 as its minimum.
+minimum. This release targets iPhone with iOS 26.0 as its minimum.
 
 ## Ownership
 

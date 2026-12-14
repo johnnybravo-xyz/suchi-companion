@@ -704,7 +704,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
                 child: Row(
                   children: [
-                    if (widget.savedView != null) const BackButton(),
                     Expanded(
                       child: Tooltip(
                         message: categories == null
@@ -750,32 +749,36 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                         onPressed: widget.onOpenSearch,
                         icon: const Icon(Icons.search),
                       ),
-                    PopupMenuButton<String>(
-                      tooltip: _activeView == null
-                          ? 'Sort documents'
-                          : 'Saved View controls sorting',
-                      enabled: _activeView == null,
-                      clipBehavior: Clip.antiAlias,
-                      initialValue: _ordering,
-                      onSelected: _selectSort,
-                      icon: const Icon(Icons.sort),
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(48, 48),
+                    if (_activeView == null)
+                      PopupMenuButton<String>(
+                        tooltip: 'Sort documents',
+                        clipBehavior: Clip.antiAlias,
+                        initialValue: _ordering,
+                        onSelected: _selectSort,
+                        icon: const Icon(Icons.sort),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        itemBuilder: (context) => [
+                          for (final entry in const {
+                            '-created_at': 'Newest first',
+                            'created_at': 'Oldest first',
+                            'title': 'Title A–Z',
+                            '-updated_at': 'Recently updated',
+                          }.entries)
+                            CheckedPopupMenuItem(
+                              value: entry.key,
+                              checked: _ordering == entry.key,
+                              child: Text(entry.value),
+                            ),
+                        ],
                       ),
-                      itemBuilder: (context) => [
-                        for (final entry in const {
-                          '-created_at': 'Newest first',
-                          'created_at': 'Oldest first',
-                          'title': 'Title A–Z',
-                          '-updated_at': 'Recently updated',
-                        }.entries)
-                          CheckedPopupMenuItem(
-                            value: entry.key,
-                            checked: _ordering == entry.key,
-                            child: Text(entry.value),
-                          ),
-                      ],
-                    ),
+                    if (widget.savedView != null)
+                      IconButton(
+                        tooltip: 'Back to Search',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.close),
+                      ),
                   ],
                 ),
               ),

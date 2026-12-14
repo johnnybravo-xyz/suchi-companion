@@ -206,7 +206,7 @@ void main() {
       'document_ids': '17,42',
     });
     expect(find.text('Quarterly tax'), findsOneWidget);
-    expect(find.byTooltip('Saved View controls sorting'), findsOneWidget);
+    expect(find.byTooltip('Sort documents'), findsNothing);
   });
 
   for (final ordering in ['-added_at', 'added_at']) {

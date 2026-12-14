@@ -844,7 +844,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('saved-view-7')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Quarterly tax').hitTestable(), findsOneWidget);
+    final title = find.text('Quarterly tax').hitTestable();
+    expect(title, findsOneWidget);
+    final count = find.textContaining(RegExp(r'^\d+ documents?$'));
+    expect(tester.getTopLeft(title).dx, tester.getTopLeft(count).dx);
     expect(archive.listRequests, hasLength(requestsBefore + 1));
     expect(archive.listRequests.last.url.queryParameters, {
       'page': '1',
@@ -856,11 +859,11 @@ void main() {
     });
   }
 
-  testNavigation('Saved View Back and system back return to Search', (
+  testNavigation('Saved View close and system back return to Search', (
     tester,
   ) async {
     await openSavedView(tester, TargetPlatform.android);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byTooltip('Back to Search'));
     await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('saved-view-7')).hitTestable();
     expect(row, findsOneWidget);
@@ -892,7 +895,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Receipt 001').hitTestable(), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byTooltip('Back to Search'));
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     await tester.tap(row);

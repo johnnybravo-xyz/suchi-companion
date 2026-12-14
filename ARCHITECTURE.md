@@ -71,6 +71,8 @@ use localhost or private-LAN HTTP. Redirects are refused, and credentials are
 never sent until the unauthenticated origin check succeeds. Platform secure
 storage contains the token and a bounded verified user snapshot; passwords and
 pairing codes are never persisted.
+The snapshot can include a filing tree name for display. It never identifies
+an account or replaces the filing-system ID.
 
 An account identity is the normalized origin, server user ID, and filing-system
 ID. Capture, imports, queued uploads, downloads, offline files, Saved Views, and

@@ -87,8 +87,11 @@ final class SecureCredentialVault implements CredentialVault {
       final snapshotValue = value['user_snapshot'];
       if (snapshotValue != null &&
           (snapshotValue is! Map<String, dynamic> ||
-              snapshotValue.length != _snapshotKeys.length ||
-              !snapshotValue.keys.toSet().containsAll(_snapshotKeys))) {
+              !_snapshotKeys.every(snapshotValue.containsKey) ||
+              snapshotValue.keys.any(
+                (key) =>
+                    key != 'filing_tree_name' && !_snapshotKeys.contains(key),
+              ))) {
         throw const FormatException();
       }
       final snapshot = snapshotValue == null

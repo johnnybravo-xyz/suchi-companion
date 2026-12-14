@@ -88,12 +88,12 @@ void main() {
       await tester.tap(find.text('suchi.example.com').last);
       await tester.pumpAndSettle();
       expect(find.text('https://suchi.example.com'), findsOneWidget);
-      expect(find.text('FILING SYSTEM'), findsOneWidget);
-      expect(find.widgetWithText(SelectableText, 'Archive'), findsOneWidget);
-      expect(
-        find.text('Pair this device again to use a different filing system.'),
-        findsOneWidget,
-      );
+      final sheet = tester.getRect(find.byType(BottomSheet));
+      final action = tester.getRect(find.text('Open Suchi web app'));
+      expect(sheet.bottom, 932);
+      expect(sheet.bottom - action.bottom, lessThan(80));
+      expect(find.text('FILING TREE'), findsNothing);
+      expect(find.widgetWithText(SelectableText, 'Archive'), findsNothing);
       await tester.runAsync(harness.services.session.signOut);
       await tester.pumpAndSettle();
       expect(find.text('Account details'), findsNothing);

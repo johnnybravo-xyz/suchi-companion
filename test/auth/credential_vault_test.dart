@@ -41,6 +41,28 @@ void main() {
   });
 
   test(
+    'keeps the filing tree distinct from the offline account identity',
+    () async {
+      final vault = SecureCredentialVault();
+      final value = jsonDecode(
+        File('test/fixtures/api/v1/whoami.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      value['filing_tree_name'] = 'Solo filing';
+      await vault.save(
+        StoredCredentials(
+          origin: Uri.parse('https://suchi.example.com'),
+          token: _token,
+          userSnapshot: UserSelf.fromJson(value),
+        ),
+      );
+      final user = (await vault.read())!.userSnapshot!;
+      expect(user.filingTreeName, 'Solo filing');
+      expect(user.systemName, 'Archive');
+      expect(user.systemId, 1);
+    },
+  );
+
+  test(
     'reads legacy credentials without treating them as verified offline',
     () async {
       FlutterSecureStorage.setMockInitialValues({

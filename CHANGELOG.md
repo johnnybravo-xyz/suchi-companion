@@ -20,8 +20,8 @@
   when available, and rows skip missing thumbnails.
 - See when uploads are being read, classified or paused. Rescans queue in
   one tap unless there are multiple OCR languages to choose from.
-- Tap your initials for account and connection details. Sign-out warns when
-  the server could not confirm revocation.
+- Tap your initials to see your account, connection and filing tree name
+  when available. Sign-out warns when the server could not confirm revocation.
 - Open **Calendar dates** on a document to export one reviewed day as an
   all-day `.ics` event. Choose a reminder or leave it off. No calendar account
   or device calendar permission is needed.

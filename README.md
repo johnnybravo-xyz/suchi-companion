@@ -107,7 +107,8 @@ use **J/K** to move, **Enter** to open and **F** to file.
 **Rescan document** queues another processing pass. If the archive offers
 multiple OCR languages, choose languages for this run or leave all unchecked
 to use the archive settings. Otherwise the rescan queues immediately.
-Tap your initials to check the account and filing system.
+Tap your initials to check your account and connection. **Filing tree** shows
+the tree’s name, such as **Household**, when your server supplies it.
 
 ## Add a document date to your calendar
 

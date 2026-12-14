@@ -62,6 +62,8 @@ void main() {
       await tester.tap(find.byType(CircleAvatar));
       await tester.pumpAndSettle();
       expect(find.text('Account details'), findsOneWidget);
+      expect(find.text('FILING TREE'), findsOneWidget);
+      expect(find.widgetWithText(SelectableText, 'Household'), findsOneWidget);
       expect(find.text('https://suchi.example.com'), findsOneWidget);
       expect(find.byType(ApprovalsScreen), findsNothing);
       await tester.tap(find.text('Close'));
@@ -705,6 +707,7 @@ http.Response _whoamiResponse(int userId) => jsonResponse({
   'system_id': 1,
   'system_name': 'Archive',
   'system_code': '',
+  'filing_tree_name': 'Household',
   'capabilities': ['archive_intelligence'],
   'scopes': ['documents:read', 'documents:write'],
 });

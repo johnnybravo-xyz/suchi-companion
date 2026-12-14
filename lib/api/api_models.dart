@@ -77,6 +77,7 @@ final class UserSelf {
     required this.systemCode,
     required this.capabilities,
     required this.scopes,
+    this.filingTreeName,
   });
 
   factory UserSelf.fromJson(Object? value) {
@@ -102,6 +103,7 @@ final class UserSelf {
       systemId: _positiveInteger(json, 'system_id'),
       systemName: _nonEmptyString(json, 'system_name'),
       systemCode: systemCode,
+      filingTreeName: _optionalString(json, 'filing_tree_name')?.trim(),
       capabilities: _stringList(json, 'capabilities'),
       scopes: _stringList(json, 'scopes'),
     );
@@ -119,6 +121,7 @@ final class UserSelf {
     'system_id': systemId,
     'system_name': systemName,
     'system_code': systemCode,
+    'filing_tree_name': ?filingTreeName,
     'capabilities': capabilities,
     'scopes': scopes,
   };
@@ -134,6 +137,7 @@ final class UserSelf {
   final int systemId;
   final String systemName;
   final String systemCode;
+  final String? filingTreeName;
   final List<String> capabilities;
   final List<String> scopes;
 

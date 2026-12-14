@@ -78,22 +78,18 @@ Future<void> showAccountDetails(
                     const SizedBox(height: 16),
                     SelectableText(user.label, style: type.headlineSmall),
                     if (user.label != user.email) SelectableText(user.email),
-                    const SizedBox(height: 20),
-                    Text(
-                      'FILING SYSTEM',
-                      style: SuchiTheme.monoLabel.copyWith(color: colors.muted),
-                    ),
-                    const SizedBox(height: 6),
-                    SelectableText(
-                      user.systemCode.isEmpty
-                          ? user.systemName
-                          : '${user.systemCode} · ${user.systemName}',
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Pair this device again to use a different filing system.',
-                      style: type.bodySmall,
-                    ),
+                    if (user.filingTreeName case final name?
+                        when name.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        'FILING TREE',
+                        style: SuchiTheme.monoLabel.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(name),
+                    ],
                     const SizedBox(height: 20),
                     Text(
                       'VERIFIED HOST',

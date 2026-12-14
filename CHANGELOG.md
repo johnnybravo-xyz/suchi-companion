@@ -2,6 +2,8 @@
 
 ## 0.4.0 (unreleased)
 
+- Fix a blank screen after sign-in on iPhones where iOS reports the status
+  bar as a full-width reserved area.
 - **Search → Recurring Documents** requires Suchi v0.7.0 or later. Open a
   checklist for one tracker, **Compare all** trackers, or check a search
   once without saving it. Each tracker appears once, with a menu to open

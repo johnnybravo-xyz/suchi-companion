@@ -99,6 +99,22 @@ void main() {
     );
   });
 
+  test('spanning bars only inset the axis they obstruct', () {
+    const screen = Rect.fromLTWH(0, 0, 430, 932);
+    expect(
+      occlusionInsetsFor(screen, const [Rect.fromLTWH(0, 0, 430, 54)]),
+      const EdgeInsets.only(top: 54),
+    );
+    expect(
+      occlusionInsetsFor(screen, const [
+        Rect.fromLTWH(-10, 898, 450, 50),
+        Rect.fromLTWH(0, -10, 24, 960),
+        Rect.fromLTWH(410, 0, 20, 932),
+      ]),
+      const EdgeInsets.fromLTRB(24, 0, 20, 34),
+    );
+  });
+
   test('safe-area coverage is not added twice for occlusions', () {
     expect(
       additionalOcclusionInsets(

@@ -14,6 +14,7 @@ import 'package:suchi_companion/folders/folder_bridge.dart';
 import 'package:suchi_companion/folders/folder_import_controller.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/app/app_services.dart';
+import 'package:suchi_companion/app/display_environment.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
 import 'package:suchi_companion/detail/document_detail_screen.dart';
@@ -293,6 +294,40 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
+
+  testNavigation(
+    'full-width iPhone status bar leaves the signed-in shell usable',
+    (tester) async {
+      const channel = MethodChannel(layoutChannelName);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {
+          'verticalBarEdge': 'unspecified',
+          'regions': [
+            {'kind': 'occlusion', 'x': 0, 'y': 0, 'width': 430, 'height': 54},
+          ],
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        DisplayEnvironmentScope(
+          child: MaterialApp(
+            theme: SuchiTheme.dark.copyWith(platform: TargetPlatform.iOS),
+            home: SuchiShell(services: services),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(find.byType(InboxScreen)).width, 430);
+      await tester.tap(find.text('Documents').last);
+      await tester.pumpAndSettle();
+      expect(find.text('All documents').hitTestable(), findsOneWidget);
+    },
+  );
 
   testNavigation('empty Inbox cold start opens Documents only once', (
     tester,

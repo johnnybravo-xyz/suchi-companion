@@ -179,18 +179,16 @@ EdgeInsets occlusionInsetsFor(Rect bounds, Iterable<Rect> occlusions) {
   for (final occlusion in occlusions) {
     final clipped = occlusion.intersect(bounds);
     if (clipped.isEmpty) continue;
-    if (occlusion.left <= bounds.left) {
-      left = math.max(left, clipped.right - bounds.left);
-    }
-    if (occlusion.top <= bounds.top) {
-      top = math.max(top, clipped.bottom - bounds.top);
-    }
-    if (occlusion.right >= bounds.right) {
-      right = math.max(right, bounds.right - clipped.left);
-    }
-    if (occlusion.bottom >= bounds.bottom) {
-      bottom = math.max(bottom, bounds.bottom - clipped.top);
-    }
+    // A full-width status bar touches both sides but only consumes height.
+    // Likewise, a full-height side bar only consumes width.
+    final atLeft = clipped.left == bounds.left;
+    final atRight = clipped.right == bounds.right;
+    final atTop = clipped.top == bounds.top;
+    final atBottom = clipped.bottom == bounds.bottom;
+    if (atLeft && !atRight) left = math.max(left, clipped.width);
+    if (atRight && !atLeft) right = math.max(right, clipped.width);
+    if (atTop && !atBottom) top = math.max(top, clipped.height);
+    if (atBottom && !atTop) bottom = math.max(bottom, clipped.height);
   }
   return EdgeInsets.fromLTRB(left, top, right, bottom);
 }

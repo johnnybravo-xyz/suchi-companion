@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- **Search → Monthly coverage** shows a checklist for each tracker and a
-  **Compare all** overview. Check a search once without saving it on supported
-  servers. Review undated files before deciding a month is missing.
+- **Search → Monthly coverage** requires Suchi v0.7.0 or later. Open a
+  checklist for one tracker, **Compare all** trackers, or check a search
+  once without saving it. Review undated files before deciding a month is missing.
 - Filter by language, jump from highlighted excerpts into searchable document
   text and move between loaded documents without losing your place.
 - Refile from Documents and undo filing just above the navigation dock.
@@ -33,8 +33,8 @@
 - User-started iOS uploads now submit a concrete continued-processing task
   before foreground work pauses, allowing transfer to continue without reopening
   when iOS grants background execution.
-- Mobile contract fixtures are pinned to the unreleased Suchi revision that adds
-  folder import; `tool/toolchain.json` names it v0.7.0 ahead of that release.
+- Companion targets the upcoming Suchi v0.7.0 for folder import and monthly
+  coverage.
 
 ## 0.3.0 (2026-11-20)
 

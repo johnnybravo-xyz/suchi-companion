@@ -77,6 +77,8 @@ The exact compatible server revision and API contract are pinned in
 
 ## Check monthly coverage
 
+Monthly coverage requires **Suchi v0.7.0** or later.
+
 Search for one recurring bill, statement or payslip. Choose **Save as Saved
 View → Track monthly gaps**, then select the year and date to use. **Issued**
 uses accepted issue dates; **Document date** uses the document's creation date,
@@ -89,9 +91,7 @@ copy. **Compare all** lines up the trackers by month. Choose a year and use
 each tracker’s saved date setting or compare them on the same date basis.
 
 For a one-time check, search and tap the calendar next to **Language**.
-Nothing is saved. The pinned Suchi revision (`61d823a8`) lacks both coverage
-endpoints. Trackers and **Compare all** require the saved-view coverage API
-(`f982f822`); one-time checks require the query coverage API (`b46ab688`).
+Nothing is saved.
 
 ## Find, file and reprocess
 

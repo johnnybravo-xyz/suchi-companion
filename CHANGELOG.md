@@ -21,8 +21,8 @@
 - **Scan → Folder** imports every supported file in a folder you pick, after a
   preview of new, already-archived and skipped files. **Rescan folder** picks up
   new files; nothing is scanned in the background. Files the archive already
-  has, including ones in Trash, are not uploaded again. Requires a server that
-  advertises the folder import profile.
+  has, including ones in Trash, are not uploaded again. Requires Suchi v0.7.0
+  or later with the folder import profile.
 - Folder names and scan times appear in the web app's **Watched folders** list.
   Signing out, or disconnecting the app on the web, forgets them.
 - The iOS app now supports both iPhone and iPad, with adaptive navigation,
@@ -33,8 +33,6 @@
 - User-started iOS uploads now submit a concrete continued-processing task
   before foreground work pauses, allowing transfer to continue without reopening
   when iOS grants background execution.
-- Companion targets the upcoming Suchi v0.7.0 for folder import and monthly
-  coverage.
 
 ## 0.3.0 (2026-11-20)
 

@@ -75,20 +75,21 @@ private-LAN HTTP for development. Redirects never receive mobile credentials.
 The exact compatible server revision and API contract are pinned in
 [`tool/toolchain.json`](tool/toolchain.json).
 
-## Check monthly coverage
+## Recurring Documents
 
-Monthly coverage requires **Suchi v0.7.0** or later.
+Recurring Documents requires **Suchi v0.7.0** or later.
 
 Search for one recurring bill, statement or payslip. Choose **Save as Saved
 View → Track monthly gaps**, then select the year and date to use. **Issued**
 uses accepted issue dates; **Document date** uses the document's creation date,
 not its upload date. The tracker does not change which documents match the view.
 
-In **Search → Monthly coverage**, above **Saved Views**, tap a tracker to
+In **Search → Recurring Documents**, above **Saved Views**, tap a tracker to
 check finished months with no matches. Expand **Matched months** to open
 files, or review **Unknown month** across all years before uploading another
 copy. **Compare all** lines up the trackers by month. Choose a year and use
 each tracker’s saved date setting or compare them on the same date basis.
+Use the menu beside a tracker to open its documents or delete a view you own.
 
 For a one-time check, search and tap the calendar next to **Language**.
 Nothing is saved.

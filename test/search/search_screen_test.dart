@@ -303,7 +303,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 321));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Check monthly coverage'));
+      await tester.tap(find.byTooltip('Check months'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Unknown month'));
       await tester.pumpAndSettle();
@@ -346,13 +346,20 @@ void main() {
       await views.reload();
       await _showSearch(tester, session, views: views);
       expect(
-        tester.getTopLeft(find.text('MONTHLY COVERAGE')).dy,
+        tester.getTopLeft(find.text('RECURRING DOCUMENTS')).dy,
         lessThan(tester.getTopLeft(find.text('SAVED VIEWS')).dy),
       );
       final reads = server.requests.where(
         (r) => r.url.path.endsWith('/coverage'),
       );
       expect(reads, isEmpty);
+      expect(find.text('Bills'), findsOneWidget);
+      await tester.tap(find.byTooltip('Actions for Bills'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open documents'), findsOneWidget);
+      expect(find.text('Delete view'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tracker-7')));
       await tester.pumpAndSettle();
       expect(find.text('January 2025'), findsOneWidget);
@@ -436,9 +443,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('saved-view-7')));
     expect(opened?.id, 7);
     expect(opened?.filter?.query, 'annual statements');
-    await tester.tap(find.byTooltip('Monthly coverage for Annual statements'));
+    await tester.tap(find.byTooltip('Check months for Annual statements'));
     await tester.pumpAndSettle();
-    expect(find.text('Monthly coverage'), findsOneWidget);
+    expect(find.text('Recurring Documents'), findsOneWidget);
     expect(server.requests.last.url.path, '/api/saved_views/7/coverage');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

@@ -399,7 +399,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                             if (_hasSearch)
                               IconButton(
-                                tooltip: 'Check monthly coverage',
+                                tooltip: 'Check months',
                                 onPressed: _composing
                                     ? null
                                     : () => _coverage(),
@@ -451,7 +451,7 @@ class _SearchScreenState extends State<SearchScreen> {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const SectionLabel('Monthly coverage'),
+                const SectionLabel('Recurring Documents'),
                 if (tracked.isNotEmpty)
                   TextButton.icon(
                     onPressed: () => _coverage(compare: tracked),
@@ -484,7 +484,32 @@ class _SearchScreenState extends State<SearchScreen> {
                         subtitle: Text(
                           '${entry.filter!.coverage!.from} – ${entry.filter!.coverage!.to}',
                         ),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: PopupMenuButton<String>(
+                          tooltip: 'Actions for ${entry.name}',
+                          onSelected: (action) {
+                            if (!_sameAccount ||
+                                identityGeneration != _identityGeneration) {
+                              return;
+                            }
+                            if (action == 'open') {
+                              widget.onOpenSavedView(entry);
+                            } else if (action == 'delete') {
+                              _removeView(entry);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'open',
+                              child: Text('Open documents'),
+                            ),
+                            if (entry.ownerId == null)
+                              PopupMenuItem(
+                                value: 'delete',
+                                enabled: searches.ready,
+                                child: const Text('Delete view'),
+                              ),
+                          ],
+                        ),
                         onTap: () => _coverage(view: entry),
                       ),
                   ],
@@ -506,14 +531,16 @@ class _SearchScreenState extends State<SearchScreen> {
               const LinearProgressIndicator(),
               const SizedBox(height: 12),
             ],
-            if (searches.entries.isEmpty &&
+            if (searches.entries.length == tracked.length &&
                 !searches.loading &&
                 searches.errorMessage == null)
               Text(
                 'Run a search, then save it as a Saved View.',
                 style: TextStyle(color: colors.muted),
               ),
-            for (final entry in searches.entries)
+            for (final entry in searches.entries.where(
+              (entry) => entry.filter?.coverage == null,
+            ))
               Padding(
                 padding: const EdgeInsets.only(bottom: 9),
                 child: SuchiCard(
@@ -557,9 +584,9 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                       ),
-                      if (entry.available && entry.filter?.coverage == null)
+                      if (entry.available)
                         IconButton(
-                          tooltip: 'Monthly coverage for ${entry.name}',
+                          tooltip: 'Check months for ${entry.name}',
                           onPressed: () => _coverage(view: entry),
                           icon: const Icon(
                             Icons.calendar_month_outlined,

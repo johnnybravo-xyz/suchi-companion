@@ -238,7 +238,7 @@ class _CoverageState extends State<_Coverage> {
               ? 'You don’t have access to this view.'
               : widget.query != null
               ? 'This server doesn’t support one-time coverage checks.'
-              : 'This view is unavailable or your server doesn’t support monthly coverage.';
+              : 'This view is unavailable or your server doesn’t support Recurring Documents.';
         } else {
           _error = friendlyApiMessage(
             error,
@@ -463,7 +463,7 @@ class _CoverageState extends State<_Coverage> {
                         Expanded(
                           child: Text(
                             month == null
-                                ? 'Monthly coverage'
+                                ? 'Recurring Documents'
                                 : month == 'unknown'
                                 ? 'Unknown'
                                 : DateFormat.yMMMM().format(

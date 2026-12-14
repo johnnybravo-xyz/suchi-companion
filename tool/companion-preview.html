@@ -618,7 +618,7 @@
         "Move a receipt to another category. Undo is just above the dock.",
       ],
       [
-        "Monthly coverage",
+        "Recurring Documents",
         "Open a checklist or compare all three trackers. Try March, then switch to Service.",
       ],
       [
@@ -803,8 +803,8 @@
     }
     function searchBody() {
       if (query || lang)
-        return btn("once", "Check monthly coverage", "action") + list();
-      return `<div class="row spread"><span class="label">Monthly coverage</span>${btn("compare", "Compare all", "blue")}</div><div class="card">${trackers.map((name, i) => btn("tracker:" + i, `<span class="fill">${name}<small style="display:block">Jan – Dec 2025</small></span> ›`)).join("")}</div><span class="label">Saved Views</span><div class="card">${btn("saved", "Warranty documents")}</div>`;
+        return btn("once", "Check months", "action") + list();
+      return `<div class="row spread"><span class="label">Recurring Documents</span>${btn("compare", "Compare all", "blue")}</div><div class="card">${trackers.map((name, i) => btn("tracker:" + i, `<span class="fill">${name}<small style="display:block">Jan – Dec 2025</small></span> ›`)).join("")}</div><span class="label">Saved Views</span><div class="card">${btn("saved", "Warranty documents")}</div>`;
     }
     function detail() {
       let [name, c, l, text] = docs[id],
@@ -918,7 +918,7 @@
       const c = counts(tracker),
         gaps = c.filter((n) => !n).length;
       sheet(
-        "Monthly coverage",
+        "Recurring Documents",
         `${tracker < 0 ? "" : btn("compare", "‹ Compare all", "blue")}<h3>${heading}</h3>${controls}<h3>${gaps} ${gaps === 1 ? "month" : "months"} to check</h3><small>${12 - gaps} of 12 finished months matched.</small><div class="segments">${c.map((n) => `<i class="${n ? "" : "gap"}"></i>`).join("")}</div>${c.map((n, m) => (n ? "" : btn("month:" + m, `<span>${months[m]} ${year}</span><small>No match ›</small>`, "row check"))).join("")}<details><summary>Matched months (${12 - gaps})</summary>${c.map((n, m) => (!n ? "" : btn("month:" + m, `${months[m]} · ${n} ›`, "action"))).join("")}</details>${tracker < 0 ? "" : btn("month:-1", "Unknown month · 1", "action")}<small>Unknown dates span all years.</small>`,
       );
     }
@@ -1138,7 +1138,7 @@
         case "sample":
           sheet(
             "Sample document",
-            `<h3>${tracker < 0 ? esc(docs[n][0]) : trackers[tracker]}</h3><p>${n < 0 ? "Unknown date" : months[n] + " " + year}${w === "1" ? " amendment" : ""}</p><article>${tracker < 0 ? esc(docs[n][3]) : ["Cedar Electric · 205 kWh", "Acme Payroll · Monthly", "North Bank · Account ending 8206"][tracker]}</article>${btn("coverage", "‹ Monthly coverage", "blue")}`,
+            `<h3>${tracker < 0 ? esc(docs[n][0]) : trackers[tracker]}</h3><p>${n < 0 ? "Unknown date" : months[n] + " " + year}${w === "1" ? " amendment" : ""}</p><article>${tracker < 0 ? esc(docs[n][3]) : ["Cedar Electric · 205 kWh", "Acme Payroll · Monthly", "North Bank · Account ending 8206"][tracker]}</article>${btn("coverage", "‹ Recurring Documents", "blue")}`,
           );
           break;
         case "rescan":

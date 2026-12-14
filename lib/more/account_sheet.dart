@@ -53,6 +53,9 @@ Future<void> showAccountDetails(
             final type = Theme.of(context).textTheme;
             return AdaptiveSheetContent(
               child: SingleChildScrollView(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.paddingOf(context).bottom,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,

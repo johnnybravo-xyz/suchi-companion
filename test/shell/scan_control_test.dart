@@ -118,9 +118,11 @@ void main() {
       await _frames(tester);
       await tester.tap(find.text('Camera mode'));
       await _frames(tester);
+      final sheet = tester.getRect(find.byType(BottomSheet));
+      expect(sheet.bottom, tester.view.physicalSize.height);
       expect(
-        tester.getRect(find.byType(BottomSheet)).bottom,
-        tester.view.physicalSize.height,
+        sheet.bottom - tester.getRect(find.text('Keep full frame')).bottom,
+        lessThan(100),
       );
       await tester.tap(find.widgetWithText(TextButton, 'Close'));
       await _frames(tester);

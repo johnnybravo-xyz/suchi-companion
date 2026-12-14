@@ -251,6 +251,7 @@ final class AdaptiveSheetContent extends StatelessWidget {
         padding: padding.copyWith(bottom: padding.bottom + keyboardInset),
         child: Align(
           alignment: Alignment.topCenter,
+          heightFactor: 1,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: math.min(

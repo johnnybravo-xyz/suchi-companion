@@ -32,6 +32,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Appearance'));
       await tester.pumpAndSettle();
+      final sheet = tester.getRect(find.byType(BottomSheet));
+      expect(
+        sheet.bottom - tester.getRect(find.text('Dark').last).bottom,
+        lessThan(90),
+      );
       await tester.tap(find.text('Dark').last);
       await tester.pumpAndSettle();
       expect(harness.services.settings.themeMode, ThemeMode.dark);
@@ -74,6 +79,8 @@ void main() {
   testWidgets(
     'account details disappear on sign-out without exposing prior identity',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(SuchiMobileApp(services: harness.services));
       await tester.pumpAndSettle();
       await tester.tap(find.text('More').last);

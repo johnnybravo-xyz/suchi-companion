@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.5.0 (unreleased)
 
 - Fix a blank screen after sign-in on iPhones where iOS reports the status
   bar as a full-width reserved area.

@@ -24,7 +24,7 @@ Capture to your Suchi archive
 
 scanner,documents,archive,offline,PDF,OCR,filing,search,privacy
 
-## Apple What's New in 0.4.0
+## Apple What's New in 0.5.0
 
 - On iPad, read a document beside the list and keep your place when you resize the window.
 - Check monthly bills and statements in Search → Recurring Documents. Compare trackers or check a search once without saving it.

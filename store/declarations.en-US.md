@@ -2,7 +2,7 @@
 
 # Suchi Companion store declarations (English, United States)
 
-Use this source-backed worksheet for the `0.4.0+4` candidate. Recheck the stores' current wording and the final generated binaries on submission day; console completion is separate evidence.
+Use this source-backed worksheet for the `0.5.0+8` candidate. Recheck the stores' current wording and the final generated binaries on submission day; console completion is separate evidence.
 
 ## Artifact identity and business model
 

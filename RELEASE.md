@@ -11,12 +11,12 @@ A simulator, unsigned build, unit test, or source-file inspection does not repla
 an explicitly required signed-artifact, console, reviewer-server, or physical-device
 check.
 
-## v0.4.0 contract
+## v0.5.0 contract
 
 | Surface | Required value |
 | --- | --- |
-| Marketing version and source tag | `0.4.0` and signed annotated tag `v0.4.0` |
-| Build number | `4` |
+| Marketing version and source tag | `0.5.0` and signed annotated tag `v0.5.0` |
+| Build number | `8` |
 | iOS app | iPhone and iPad, iOS 26.0 minimum, bundle ID `page.suchi.companion` |
 | iOS extension | `page.suchi.companion.ShareExtension` |
 | Shared App Group | `group.page.suchi.companion` on both iOS targets |
@@ -32,7 +32,7 @@ distributing its binaries.
 
 ## Universal Apple cutover
 
-`v0.4.0` is the first universal iPhone and iPad candidate. It includes adaptive
+`v0.5.0` targets iPhone and iPad. It includes adaptive
 iPhone Duo layouts. The iPad/Duo physical, archive and store gates below apply.
 
 ## Release order and evidence
@@ -74,7 +74,7 @@ signed mobile tag. It contains no signing key. Run `make
 android-release-unsigned`, verify `dist/android-unsigned/SHA256SUMS`, and bring
 that directory back to the signing Mac.
 
-On `devlab`, from a clean detached `v0.4.0` checkout with Suchi v0.7.0:
+On `devlab`, from a clean detached `v0.5.0` checkout with Suchi v0.7.0:
 
 ```sh
 make deps
@@ -180,25 +180,25 @@ export BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
 
 jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
   -keystore "$KEYSTORE" \
-  -signedjar suchi-companion-v0.4.0-build4-android.aab \
-  suchi-companion-v0.4.0-build4-android-unsigned.aab "$ALIAS"
+  -signedjar suchi-companion-v0.5.0-build8-android.aab \
+  suchi-companion-v0.5.0-build8-android-unsigned.aab "$ALIAS"
 jarsigner -verify -verbose -certs \
-  suchi-companion-v0.4.0-build4-android.aab
+  suchi-companion-v0.5.0-build8-android.aab
 
 "$BT/zipalign" -P 16 -f 4 \
-  suchi-companion-v0.4.0-build4-android-unsigned.apk \
-  suchi-companion-v0.4.0-build4-android-aligned.apk
+  suchi-companion-v0.5.0-build8-android-unsigned.apk \
+  suchi-companion-v0.5.0-build8-android-aligned.apk
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \
   --ks-key-alias "$ALIAS" \
-  --out suchi-companion-v0.4.0-build4-android.apk \
-  suchi-companion-v0.4.0-build4-android-aligned.apk
+  --out suchi-companion-v0.5.0-build8-android.apk \
+  suchi-companion-v0.5.0-build8-android-aligned.apk
 "$BT/apksigner" verify --verbose --print-certs \
-  suchi-companion-v0.4.0-build4-android.apk
+  suchi-companion-v0.5.0-build8-android.apk
 ```
 Verify:
 
-- package `page.suchi.companion`, version `0.4.0`, build `4`, minimum
+- package `page.suchi.companion`, version `0.5.0`, build `8`, minimum
   API 31, target API 36, and only intended permissions/components;
 - the signing certificate matches the recorded release certificate fingerprint;
 - arm64 libraries and 16 KiB ELF/ZIP alignment on a 16 KiB device or emulator;
@@ -219,8 +219,8 @@ export PATH="$FLUTTER_ROOT/bin:$PATH"
 flutter pub get --enforce-lockfile
 flutter build ipa \
   --release \
-  --build-name 0.4.0 \
-  --build-number 4 \
+  --build-name 0.5.0 \
+  --build-number 8 \
   --export-method app-store
 ```
 
@@ -229,7 +229,7 @@ generated privacy report, and signing identities. Verify:
 
 - universal iPhone/iPad distribution (`TARGETED_DEVICE_FAMILY = "1,2"`), iOS
   26.0 minimum, with app, extension, and App Group IDs exactly matching the
-  `v0.4.0` contract above;
+  `v0.5.0` contract above;
 - both targets are provisioned with only required capabilities and the App Group;
 - version/build, icons, permission strings, HTTPS policy, dependency notices,
   export-compliance answers, and absence of debug/test configuration;
@@ -294,7 +294,7 @@ build through internal TestFlight; rerun the signed physical-device matrix; then
 submit that same build for production App Review with manual release. External
 TestFlight remains optional.
 
-For GitHub, create the release from the signed `v0.4.0` tag and attach only the
+For GitHub, create the release from the signed `v0.5.0` tag and attach only the
 inspected signed APK and its `SHA256SUMS`. Release notes must name the minimum
 Android version, manual installation and update model, package ID, source tag,
 APK SHA-256, and signing-certificate SHA-256 fingerprint. Verify the published

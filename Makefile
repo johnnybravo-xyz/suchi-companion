@@ -33,14 +33,14 @@ android:
 
 android-release-unsigned:
 	@test "$$(uname -s)" = Linux || { echo 'Unsigned Android release assets must be built on the Linux release host.' >&2; exit 1; }
-	@grep -Fqx 'version: 0.5.0+8' pubspec.yaml || { echo 'pubspec.yaml must declare version 0.5.0+8.' >&2; exit 1; }
+	@grep -Fqx 'version: 0.5.0+9' pubspec.yaml || { echo 'pubspec.yaml must declare version 0.5.0+9.' >&2; exit 1; }
 	ORG_GRADLE_PROJECT_allowUnsignedRelease=true flutter build appbundle --release --no-pub
 	ORG_GRADLE_PROJECT_allowUnsignedRelease=true flutter build apk --release --no-pub
 	rm -rf dist/android-unsigned
 	mkdir -p dist/android-unsigned
-	cp build/app/outputs/bundle/release/app-release.aab dist/android-unsigned/suchi-companion-v0.5.0-build8-android-unsigned.aab
-	cp build/app/outputs/flutter-apk/app-release.apk dist/android-unsigned/suchi-companion-v0.5.0-build8-android-unsigned.apk
-	cd dist/android-unsigned && sha256sum suchi-companion-v0.5.0-build8-android-unsigned.aab suchi-companion-v0.5.0-build8-android-unsigned.apk > SHA256SUMS
+	cp build/app/outputs/bundle/release/app-release.aab dist/android-unsigned/suchi-companion-v0.5.0-build9-android-unsigned.aab
+	cp build/app/outputs/flutter-apk/app-release.apk dist/android-unsigned/suchi-companion-v0.5.0-build9-android-unsigned.apk
+	cd dist/android-unsigned && sha256sum suchi-companion-v0.5.0-build9-android-unsigned.aab suchi-companion-v0.5.0-build9-android-unsigned.apk > SHA256SUMS
 
 ios:
 	python3 tool/xcode_build.py

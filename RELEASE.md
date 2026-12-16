@@ -16,7 +16,7 @@ check.
 | Surface | Required value |
 | --- | --- |
 | Marketing version and source tag | `0.5.0` and signed annotated tag `v0.5.0` |
-| Build number | `8` |
+| Build number | `9` |
 | iOS app | iPhone and iPad, iOS 26.0 minimum, bundle ID `page.suchi.companion` |
 | iOS extension | `page.suchi.companion.ShareExtension` |
 | Shared App Group | `group.page.suchi.companion` on both iOS targets |
@@ -180,25 +180,25 @@ export BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
 
 jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
   -keystore "$KEYSTORE" \
-  -signedjar suchi-companion-v0.5.0-build8-android.aab \
-  suchi-companion-v0.5.0-build8-android-unsigned.aab "$ALIAS"
+  -signedjar suchi-companion-v0.5.0-build9-android.aab \
+  suchi-companion-v0.5.0-build9-android-unsigned.aab "$ALIAS"
 jarsigner -verify -verbose -certs \
-  suchi-companion-v0.5.0-build8-android.aab
+  suchi-companion-v0.5.0-build9-android.aab
 
 "$BT/zipalign" -P 16 -f 4 \
-  suchi-companion-v0.5.0-build8-android-unsigned.apk \
-  suchi-companion-v0.5.0-build8-android-aligned.apk
+  suchi-companion-v0.5.0-build9-android-unsigned.apk \
+  suchi-companion-v0.5.0-build9-android-aligned.apk
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \
   --ks-key-alias "$ALIAS" \
-  --out suchi-companion-v0.5.0-build8-android.apk \
-  suchi-companion-v0.5.0-build8-android-aligned.apk
+  --out suchi-companion-v0.5.0-build9-android.apk \
+  suchi-companion-v0.5.0-build9-android-aligned.apk
 "$BT/apksigner" verify --verbose --print-certs \
-  suchi-companion-v0.5.0-build8-android.apk
+  suchi-companion-v0.5.0-build9-android.apk
 ```
 Verify:
 
-- package `page.suchi.companion`, version `0.5.0`, build `8`, minimum
+- package `page.suchi.companion`, version `0.5.0`, build `9`, minimum
   API 31, target API 36, and only intended permissions/components;
 - the signing certificate matches the recorded release certificate fingerprint;
 - arm64 libraries and 16 KiB ELF/ZIP alignment on a 16 KiB device or emulator;
@@ -220,7 +220,7 @@ flutter pub get --enforce-lockfile
 flutter build ipa \
   --release \
   --build-name 0.5.0 \
-  --build-number 8 \
+  --build-number 9 \
   --export-method app-store
 ```
 

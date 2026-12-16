@@ -1,20 +1,20 @@
-package page.suchi.companion
+package page.suchi.companion.storage
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.PluginRegistry
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
-import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
  * holds a persisted read grant for that tree only; it never asks for broad
  * storage access.
  */
-class FolderChannel(private val activity: FlutterActivity) {
+internal class FolderChannel(binding: FlutterPluginBinding) : PluginRegistry.ActivityResultListener {
     private companion object {
         const val CHANNEL_NAME = "page.suchi.companion/folders"
         const val STORE_NAME = "suchi-folder-imports"
@@ -33,26 +33,41 @@ class FolderChannel(private val activity: FlutterActivity) {
 
     private class FolderAccessLostException : IOException("folder access lost")
 
+    private val context = binding.applicationContext
+    private val channel = MethodChannel(binding.binaryMessenger, CHANNEL_NAME)
     private val executor = Executors.newSingleThreadExecutor()
+    private val copies = FolderCopies(File(context.filesDir, STORE_NAME))
+    private var activityBinding: ActivityPluginBinding? = null
     private var pendingPickResult: MethodChannel.Result? = null
-    private var channel: MethodChannel? = null
 
-    fun register(engine: FlutterEngine) {
-        channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL_NAME).also {
-            it.setMethodCallHandler(::onMethodCall)
+    init {
+        executor.execute { copies.cleanOrphans() }
+        channel.setMethodCallHandler(::onMethodCall)
+    }
+
+    fun attachActivity(binding: ActivityPluginBinding) {
+        activityBinding = binding
+        binding.addActivityResultListener(this)
+    }
+
+    fun detachActivity(forConfigChange: Boolean) {
+        activityBinding?.removeActivityResultListener(this)
+        activityBinding = null
+        if (!forConfigChange) {
+            pendingPickResult?.success(null)
+            pendingPickResult = null
         }
-        // Copies left by a killed import are orphans; queued before any copy call.
-        executor.execute { File(activity.filesDir, STORE_NAME).listFiles()?.forEach { it.delete() } }
     }
 
     fun close() {
-        channel?.setMethodCallHandler(null)
-        channel = null
-        pendingPickResult = null
+        channel.setMethodCallHandler(null)
+        detachActivity(forConfigChange = false)
+        // Run after any in-flight copy, including one interrupted by worker teardown.
+        executor.execute { copies.close() }
         executor.shutdown()
     }
 
-    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != PICKER_REQUEST) return false
         val result = pendingPickResult ?: return true
         pendingPickResult = null
@@ -62,7 +77,7 @@ class FolderChannel(private val activity: FlutterActivity) {
             return true
         }
         try {
-            activity.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
             result.error("folder_pick_failed", "Suchi could not keep access to that folder.", null)
             return true
@@ -85,6 +100,11 @@ class FolderChannel(private val activity: FlutterActivity) {
     }
 
     private fun pick(result: MethodChannel.Result) {
+        val activity = activityBinding?.activity
+        if (activity == null) {
+            result.error("folder_pick_unavailable", "Open Suchi to pick a folder.", null)
+            return
+        }
         if (pendingPickResult != null) {
             result.error("folder_pick_busy", "The folder picker is already open.", null)
             return
@@ -108,7 +128,8 @@ class FolderChannel(private val activity: FlutterActivity) {
             } catch (error: Exception) {
                 Result.failure(error)
             }
-            activity.runOnUiThread {
+            context.mainExecutor.execute reply@{
+                if (executor.isShutdown) return@reply
                 outcome.fold(
                     onSuccess = { result.success(it) },
                     onFailure = { error ->
@@ -133,7 +154,7 @@ class FolderChannel(private val activity: FlutterActivity) {
     private fun treeArgument(call: MethodCall): Uri {
         val tree = Uri.parse(call.argument<String>("platform_ref") ?: throw IllegalArgumentException())
         if (tree.scheme != "content" || !DocumentsContract.isTreeUri(tree)) throw IllegalArgumentException()
-        val granted = activity.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
+        val granted = context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
         if (!granted) throw FolderAccessLostException()
         return tree
     }
@@ -162,7 +183,7 @@ class FolderChannel(private val activity: FlutterActivity) {
         while (pending.isNotEmpty() && !truncated) {
             val (parentId, prefix) = pending.removeFirst()
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-            val cursor = activity.contentResolver.query(children, columns, null, null, null)
+            val cursor = context.contentResolver.query(children, columns, null, null, null)
                 ?: throw FolderAccessLostException()
             cursor.use {
                 while (it.moveToNext()) {
@@ -226,7 +247,7 @@ class FolderChannel(private val activity: FlutterActivity) {
         ) {
             throw IllegalArgumentException()
         }
-        return activity.contentResolver.openInputStream(entry) ?: throw IOException("entry unavailable")
+        return context.contentResolver.openInputStream(entry) ?: throw IOException("entry unavailable")
     }
 
     private fun hash(tree: Uri, entryRef: String): Map<String, Any> {
@@ -245,12 +266,9 @@ class FolderChannel(private val activity: FlutterActivity) {
     }
 
     private fun copy(tree: Uri, entryRef: String): Map<String, Any> {
-        val root = File(activity.filesDir, STORE_NAME)
-        if (!root.exists() && !root.mkdirs()) throw IOException("folder import store unavailable")
-        WritableStorage.requireCapacity(root, NativeIntakeLimits.MAX_DOCUMENT_BYTES)
-        val destination = File(root, UUID.randomUUID().toString())
         val digest = MessageDigest.getInstance("SHA-256")
         val budget = BoundedByteCounter(NativeIntakeLimits.MAX_DOCUMENT_BYTES)
+        val destination = copies.create()
         try {
             openEntry(tree, entryRef).use { source ->
                 FileOutputStream(destination).use { output ->
@@ -266,23 +284,20 @@ class FolderChannel(private val activity: FlutterActivity) {
                 }
             }
         } catch (error: Exception) {
-            destination.delete()
+            copies.discard(destination)
             throw error
         }
         return mapOf("path" to destination.path, "sha256" to hex(digest.digest()), "size" to budget.consumed)
     }
 
     private fun discard(path: String?) {
-        val root = File(activity.filesDir, STORE_NAME).canonicalFile
-        val file = File(path ?: throw IllegalArgumentException()).canonicalFile
-        if (file.parentFile != root) throw IllegalArgumentException()
-        file.delete()
+        copies.discard(File(path ?: throw IllegalArgumentException()))
     }
 
     private fun forget(platformRef: String?) {
         val tree = Uri.parse(platformRef ?: throw IllegalArgumentException())
         try {
-            activity.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
             // Already released; forgetting is idempotent.
         }
@@ -291,7 +306,7 @@ class FolderChannel(private val activity: FlutterActivity) {
     private fun treeDisplayName(tree: Uri): String? {
         val document = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         return try {
-            activity.contentResolver.query(
+            context.contentResolver.query(
                 document,
                 arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
                 null,

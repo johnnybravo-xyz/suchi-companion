@@ -13,6 +13,10 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import page.suchi.companion.storage.BoundedByteCounter
+import page.suchi.companion.storage.LowStorageException
+import page.suchi.companion.storage.NativeIntakeLimits
+import page.suchi.companion.storage.WritableStorage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException

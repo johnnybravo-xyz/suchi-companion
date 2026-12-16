@@ -17,10 +17,8 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     private var scanChannel: ScanChannel? = null
     private var shareChannel: ShareChannel? = null
-    private var storageChannel: StorageChannel? = null
     private var documentChannel: DocumentChannel? = null
     private var pairingChannel: PairingChannel? = null
-    private var folderChannel: FolderChannel? = null
     private var privacyCover: TextView? = null
     private var privacyBlur: RenderEffect? = null
 
@@ -88,10 +86,8 @@ class MainActivity : FlutterActivity() {
             it.register(flutterEngine)
             it.acceptIntent(intent)
         }
-        storageChannel = StorageChannel(this).also { it.register(flutterEngine) }
         documentChannel = DocumentChannel(this).also { it.register(flutterEngine) }
         pairingChannel = PairingChannel(this).also { it.register(flutterEngine) }
-        folderChannel = FolderChannel(this).also { it.register(flutterEngine) }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -99,9 +95,6 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (shareChannel?.onActivityResult(requestCode, resultCode, data) == true) {
-            return
-        }
-        if (folderChannel?.onActivityResult(requestCode, resultCode, data) == true) {
             return
         }
         super.onActivityResult(requestCode, resultCode, data)
@@ -118,14 +111,10 @@ class MainActivity : FlutterActivity() {
         scanChannel = null
         shareChannel?.close()
         shareChannel = null
-        storageChannel?.close()
-        storageChannel = null
         documentChannel?.close()
         documentChannel = null
         pairingChannel?.close()
         pairingChannel = null
-        folderChannel?.close()
-        folderChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

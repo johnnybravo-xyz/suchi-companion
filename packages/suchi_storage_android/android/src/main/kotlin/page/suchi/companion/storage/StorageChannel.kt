@@ -1,28 +1,22 @@
-package page.suchi.companion
+package page.suchi.companion.storage
 
 import android.os.StatFs
-import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.io.IOException
 import java.io.File
+import java.io.IOException
 
-class StorageChannel(private val activity: MainActivity) {
-    private companion object {
-        const val CHANNEL_NAME = "page.suchi.companion/storage"
-    }
+internal class StorageChannel(binding: FlutterPluginBinding) {
+    private val context = binding.applicationContext
+    private val channel = MethodChannel(binding.binaryMessenger, "page.suchi.companion/storage")
 
-    private var channel: MethodChannel? = null
-
-    fun register(engine: FlutterEngine) {
-        channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL_NAME).also {
-            it.setMethodCallHandler(::onMethodCall)
-        }
+    init {
+        channel.setMethodCallHandler(::onMethodCall)
     }
 
     fun close() {
-        channel?.setMethodCallHandler(null)
-        channel = null
+        channel.setMethodCallHandler(null)
     }
 
     private fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -32,7 +26,7 @@ class StorageChannel(private val activity: MainActivity) {
             return
         }
         try {
-            val root = activity.filesDir.canonicalFile
+            val root = context.filesDir.canonicalFile
             val directory = File(path).canonicalFile
             val contained = directory == root || directory.path.startsWith(root.path + File.separator)
             if (!directory.isDirectory || !contained) {
@@ -57,9 +51,9 @@ class StorageChannel(private val activity: MainActivity) {
     }
 }
 
-internal class LowStorageException : IOException("minimum free storage reserve unavailable")
+class LowStorageException : IOException("minimum free storage reserve unavailable")
 
-internal object WritableStorage {
+object WritableStorage {
     const val MINIMUM_FREE_BYTES = 512L * 1024 * 1024
 
     fun availableBytes(directory: File): Long = StatFs(directory.path).availableBytes

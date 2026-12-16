@@ -1,8 +1,8 @@
-package page.suchi.companion
+package page.suchi.companion.storage
 
 import java.io.IOException
 
-internal object NativeIntakeLimits {
+object NativeIntakeLimits {
     const val MAX_DOCUMENT_BYTES = 64L * 1024 * 1024
     const val MAX_CAPTURE_WORKING_BYTES = 2 * MAX_DOCUMENT_BYTES
     const val MAX_CAPTURE_PAGES = 20
@@ -11,9 +11,9 @@ internal object NativeIntakeLimits {
         "Scans are limited to 20 pages, 16 MiB per page, and 64 MiB total."
 }
 
-internal class IntakeLimitExceededException : IOException("native intake limit exceeded")
+class IntakeLimitExceededException : IOException("native intake limit exceeded")
 
-internal class BoundedByteCounter(private val maximum: Long) {
+class BoundedByteCounter(private val maximum: Long) {
     var consumed: Long = 0
         private set
 

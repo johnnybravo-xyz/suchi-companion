@@ -845,6 +845,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
+  suchi_storage_android:
+    dependency: "direct main"
+    description:
+      path: "packages/suchi_storage_android"
+      relative: true
+    source: path
+    version: "1.0.0"
   term_glyph:
     dependency: transitive
     description:

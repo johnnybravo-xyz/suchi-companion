@@ -25,6 +25,10 @@ import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import page.suchi.companion.storage.BoundedByteCounter
+import page.suchi.companion.storage.FolderCopies
+import page.suchi.companion.storage.IntakeLimitExceededException
+import page.suchi.companion.storage.WritableStorage
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.UUID
@@ -62,6 +66,31 @@ class NativeAdapterInstrumentedTest {
 
         assertTrue(WritableStorage.canWrite(reserve + 1_024, 1_024))
         assertFalse(WritableStorage.canWrite(reserve + 1_024, 1_025))
+    }
+
+    @Test
+    fun folderCleanupPreservesAnotherEnginesStagingCopy() {
+        val root = File(targetContext.cacheDir, "folder-test-${UUID.randomUUID()}")
+        try {
+            assertTrue(root.mkdirs())
+            val orphan = File(root, "abandoned").apply { writeText("interrupted") }
+            FolderCopies(root).use { foreground ->
+                val pending = foreground.create().apply { writeText("staging") }
+                val interrupted = FolderCopies(root).use { worker ->
+                    worker.cleanOrphans()
+                    assertFalse(orphan.exists())
+                    assertEquals("staging", pending.readText())
+                    assertThrows(IllegalArgumentException::class.java) { worker.discard(pending) }
+                    worker.create().apply { writeText("worker") }
+                }
+                assertFalse(interrupted.exists())
+                assertEquals("staging", pending.readText())
+                foreground.discard(pending)
+                assertFalse(pending.exists())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

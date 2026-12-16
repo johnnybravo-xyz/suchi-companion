@@ -1,0 +1,18 @@
+name: suchi_storage_android
+description: Android folder and storage channels for Suchi Companion.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: '>=3.13.7 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: page.suchi.companion.storage
+        pluginClass: SuchiStoragePlugin

@@ -5,17 +5,15 @@ final class StorageChannel {
   private static let channelName = "page.suchi.companion/storage"
 
   private let fileManager = FileManager.default
-  private var channel: FlutterMethodChannel?
 
   func register(binaryMessenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
       name: Self.channelName,
       binaryMessenger: binaryMessenger
     )
-    channel.setMethodCallHandler { [weak self] call, result in
-      self?.handle(call, result: result)
+    channel.setMethodCallHandler { call, result in
+      self.handle(call, result: result)
     }
-    self.channel = channel
   }
 
   private func handle(_ call: FlutterMethodCall, result: FlutterResult) {

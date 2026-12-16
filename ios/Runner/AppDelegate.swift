@@ -6,19 +6,30 @@ import workmanager_apple
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let scanChannel = ScanChannel()
   private let shareChannel = ShareChannel()
-  private let storageChannel = StorageChannel()
+  private static let storageChannel = StorageChannel()
   private let documentChannel = DocumentChannel()
   private let pairingChannel = PairingChannel()
-  private let folderChannel = FolderChannel()
+  private static let folderChannel = FolderChannel()
   private let layoutChannel = LayoutChannel()
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // The first handler registered wins. Restore other handlers only after
+    // setting the repeat delay, which can differ from Dart's initial delay.
+    WorkmanagerPlugin.registerPeriodicTask(
+      withIdentifier: "page.suchi.companion.folder-watch",
+      earliestBeginInSeconds: 900
+    )
     WorkmanagerPlugin.registerLaunchHandlers()
     WorkmanagerPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
+      if let registrar = registry.registrar(forPlugin: "SuchiBackgroundFiles") {
+        let messenger = registrar.messenger()
+        AppDelegate.storageChannel.register(binaryMessenger: messenger)
+        AppDelegate.folderChannel.register(binaryMessenger: messenger, headless: true)
+      }
     }
     WorkmanagerPlugin.registerBGProcessingTask(
       withIdentifier: "page.suchi.companion.background-upload.processing"
@@ -43,7 +54,7 @@ import workmanager_apple
     shareChannel.register(
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
-    storageChannel.register(
+    Self.storageChannel.register(
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     documentChannel.register(
@@ -52,8 +63,9 @@ import workmanager_apple
     pairingChannel.register(
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
-    folderChannel.register(
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    Self.folderChannel.register(
+      binaryMessenger: engineBridge.applicationRegistrar.messenger(),
+      headless: false
     )
   }
 }

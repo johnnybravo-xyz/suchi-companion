@@ -6,6 +6,7 @@
 	<true/>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
+		<string>page.suchi.companion.folder-watch</string>
 		<string>page.suchi.companion.background-upload.processing</string>
 		<string>page.suchi.companion.background-upload.continued.*</string>
 		<string>page.suchi.companion.background-upload.continued.queue</string>
@@ -45,6 +46,7 @@
 	<string>Suchi Companion connects directly to the document server you choose on your local network.</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>fetch</string>
 		<string>processing</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>

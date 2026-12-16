@@ -19,25 +19,41 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
 
   private let fileManager = FileManager.default
   private let workQueue = DispatchQueue(label: "page.suchi.companion.folder-work", qos: .userInitiated)
-  private var channel: FlutterMethodChannel?
   private var pendingPick: (picker: UIDocumentPickerViewController, result: FlutterResult)?
 
-  func register(binaryMessenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: Self.channelName, binaryMessenger: binaryMessenger)
-    channel.setMethodCallHandler { [weak self] call, result in
-      guard let self else {
-        result(FlutterError(code: "folder_unavailable", message: "Folder import is unavailable.", details: nil))
-        return
-      }
-      self.handle(call, result: result)
-    }
-    self.channel = channel
-    // Copies left by a killed import are orphans; queued before any copy call.
+  override init() {
+    super.init()
+    // One queue per process. A later engine may start while Dart still owns
+    // a completed copy, so sweep previous-launch orphans only at startup.
     workQueue.async {
       guard let store = try? self.storeDirectory(),
         let files = try? self.fileManager.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)
       else { return }
       for file in files { try? self.fileManager.removeItem(at: file) }
+    }
+  }
+
+  func register(binaryMessenger: FlutterBinaryMessenger, headless: Bool) {
+    let channel = FlutterMethodChannel(name: Self.channelName, binaryMessenger: binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      if headless && call.method == "pick" {
+        result(FlutterError(
+          code: "folder_pick_unavailable",
+          message: "Open Suchi to choose a folder.",
+          details: ["retryable": true]
+        ))
+        return
+      }
+      if headless && ["list", "hash", "copy"].contains(call.method)
+        && !UIApplication.shared.isProtectedDataAvailable {
+        result(FlutterError(
+          code: "folder_read_failed",
+          message: "Unlock the device to read this folder.",
+          details: ["retryable": true]
+        ))
+        return
+      }
+      self.handle(call, result: result)
     }
   }
 
@@ -172,7 +188,7 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
     }
     var stale = false
     guard
-      let root = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
+      let root = try? URL(resolvingBookmarkData: bookmark, options: .withoutUI, bookmarkDataIsStale: &stale),
       !stale,
       root.startAccessingSecurityScopedResource()
     else {
@@ -194,7 +210,7 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
     var hidden = 0
     var unsupported = 0
     var tooLarge = 0
-    var notDownloaded = 0
+    var unavailablePaths: [String] = []
     var truncated = false
     let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
     for case let url as URL in enumerator {
@@ -213,8 +229,15 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
         unsupported += 1
         continue
       }
+      if entries.count + unavailablePaths.count >= Self.maximumEntries {
+        truncated = true
+        break
+      }
+      let path = url.standardizedFileURL.path
+      guard path.hasPrefix(rootPath) else { continue }
+      let relativePath = String(path.dropFirst(rootPath.count))
       if let status = values.ubiquitousItemDownloadingStatus, status != .current {
-        notDownloaded += 1
+        unavailablePaths.append(relativePath)
         continue
       }
       let size = Int64(values.fileSize ?? 0)
@@ -226,13 +249,6 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
         tooLarge += 1
         continue
       }
-      if entries.count >= Self.maximumEntries {
-        truncated = true
-        break
-      }
-      let path = url.standardizedFileURL.path
-      guard path.hasPrefix(rootPath) else { continue }
-      let relativePath = String(path.dropFirst(rootPath.count))
       entries.append([
         "entry_ref": relativePath,
         "relative_path": relativePath,
@@ -246,8 +262,9 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
         "hidden": hidden,
         "unsupported": unsupported,
         "too_large": tooLarge,
-        "not_downloaded": notDownloaded,
+        "not_downloaded": unavailablePaths.count,
       ],
+      "unavailable_paths": unavailablePaths,
       "truncated": truncated,
     ]
   }
@@ -305,7 +322,7 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
       create: true
     )
     let store = support.appendingPathComponent(Self.storeName, isDirectory: true)
-    try fileManager.createDirectory(at: store, withIntermediateDirectories: true)
+    try SuchiShareStorage.createProtectedDirectory(store)
     return store
   }
 }

@@ -20,6 +20,17 @@ final class RunnerTests: XCTestCase {
   }
 
   #if targetEnvironment(simulator)
+  func testFolderWatchRefreshHasLaunchHandlerBeforeSubmission() throws {
+    let id = "page.suchi.companion.folder-watch"
+    let request = BGAppRefreshTaskRequest(identifier: id)
+    do {
+      try BGTaskScheduler.shared.submit(request)
+      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id)
+    } catch let error as BGTaskScheduler.Error {
+      XCTAssertEqual(error.code, .unavailable)
+    }
+  }
+
   func testContinuedUploadHasLaunchHandlerBeforeSubmission() throws {
     let id = "page.suchi.companion.background-upload.continued.queue"
     let request = BGContinuedProcessingTaskRequest(

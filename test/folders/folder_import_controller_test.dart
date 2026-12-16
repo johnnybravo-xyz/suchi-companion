@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -35,7 +36,11 @@ final class _FakeFolder implements FolderSource {
   final hashed = <String>[];
   final changing = <String>{};
   int copies = 0;
+  int listings = 0;
   FolderFailure? listFailure;
+  bool truncated = false;
+  final cloud = <String>[];
+  Future<void> Function()? onCopy;
 
   @override
   Future<PickedFolder?> pick() async =>
@@ -43,6 +48,7 @@ final class _FakeFolder implements FolderSource {
 
   @override
   Future<FolderListing> list(String platformRef, Set<String> extensions) async {
+    listings++;
     if (listFailure case final failure?) throw failure;
     return FolderListing(
       entries: [
@@ -55,7 +61,8 @@ final class _FakeFolder implements FolderSource {
           ),
       ],
       skipped: const FolderSkipped(hidden: 1, unsupported: 2),
-      truncated: false,
+      truncated: truncated,
+      unavailablePaths: cloud,
     );
   }
 
@@ -78,6 +85,7 @@ final class _FakeFolder implements FolderSource {
 
   @override
   Future<FolderFileCopy> copy(String platformRef, String entryRef) async {
+    await onCopy?.call();
     final bytes = files[entryRef]!;
     final file = File('${root.path}/copy-${copies++}');
     await file.writeAsBytes(bytes, flush: true);
@@ -108,6 +116,19 @@ void main() {
   late List<String> contracts;
   late FolderImportController controller;
   AccountIdentity? identity;
+  late List<bool> scheduled;
+  late SuchiClient client;
+  bool permitted = true;
+
+  FolderImportController newController() => FolderImportController(
+    source: folder,
+    queue: queue,
+    currentClient: () => client,
+    currentIdentity: () => identity,
+    onUnauthorized: (_) async {},
+    scheduleWatch: (enabled) async => scheduled.add(enabled),
+    hasPermit: (_) async => permitted,
+  );
 
   setUp(() async {
     temporary = await Directory.systemTemp.createTemp('suchi-folder-test-');
@@ -123,7 +144,9 @@ void main() {
     reports = [];
     contracts = ['suchi-companion-v1', 'suchi-companion-folder-import-v1'];
     identity = _identity;
-    final client = SuchiClient(
+    permitted = true;
+    scheduled = [];
+    client = SuchiClient(
       origin: _origin,
       token: _token,
       httpClient: MockClient((request) async {
@@ -156,13 +179,7 @@ void main() {
         return http.Response('not found', 404);
       }),
     );
-    controller = FolderImportController(
-      source: folder,
-      queue: queue,
-      currentClient: () => client,
-      currentIdentity: () => identity,
-      onUnauthorized: (_) async {},
-    );
+    controller = newController();
   });
 
   tearDown(() async {
@@ -171,6 +188,36 @@ void main() {
     await database.close();
     if (await temporary.exists()) await temporary.delete(recursive: true);
   });
+
+  Future<void> watch() async {
+    await controller.addFolder();
+    await controller.setAutoImport(controller.folders.single, true);
+  }
+
+  Future<void> review() async {
+    await watch();
+    await controller.rescan(controller.folders.single);
+  }
+
+  test(
+    'adding and restoring a disabled folder never reads its contents',
+    () async {
+      folder.files['private.txt'] = [1];
+      await controller.addFolder();
+      controller.dispose();
+      controller = newController();
+      await controller.checkWatchedFolders(restore: true);
+      final saved = controller.folders.single;
+      await controller.rescan(saved);
+      expect(saved.autoImport, isFalse);
+      expect(saved.lastScanAtMs, isNull);
+      expect(controller.preview, isNull);
+      expect(folder.listings, 0);
+      expect(folder.hashed, isEmpty);
+      expect(scheduled, isEmpty);
+      expect(await queue.allUploads(), isEmpty);
+    },
+  );
 
   test(
     'previews only files the archive does not have, then stages them',
@@ -181,7 +228,7 @@ void main() {
       folder.files['old.txt'] = utf8.encode('already filed');
       serverKnown.add(_digest(utf8.encode('already filed')));
 
-      await controller.addFolder();
+      await review();
 
       final preview = controller.preview!;
       expect(controller.phase, FolderImportPhase.preview);
@@ -208,9 +255,167 @@ void main() {
     },
   );
 
+  test(
+    'only new arrivals after consent are queued, even after restart',
+    () async {
+      folder.files['declined.txt'] = [1];
+      await controller.addFolder();
+      expect(controller.folders.single.autoImport, isFalse);
+      folder.files['before.txt'] = [2];
+      folder.cloud.add('old-cloud.txt');
+      await controller.checkWatchedFolders();
+      expect(await queue.allUploads(), isEmpty);
+      await controller.setAutoImport(controller.folders.single, true);
+      expect(scheduled, [true]);
+      folder.hashed.clear();
+      folder.cloud.clear();
+      folder.files.addAll({
+        'old-cloud.txt': [3],
+        'new.txt': [4],
+        'another/new.txt': [4],
+        'archived.txt': [5],
+      });
+      serverKnown.add(_digest([5]));
+      controller.dispose();
+      controller = newController();
+      await controller.checkWatchedFolders(restore: true);
+      expect(controller.folders.single.autoImport, isTrue);
+      expect(scheduled, [true, true]);
+      expect(folder.hashed, ['new.txt', 'another/new.txt', 'archived.txt']);
+      await controller.checkWatchedFolders();
+      expect((await queue.allUploads()).single.filename, 'new.txt');
+      expect(controller.preview, isNull);
+      await controller.setAutoImport(controller.folders.single, false);
+      expect(scheduled.last, isFalse);
+      folder.files['later.txt'] = [6];
+      await controller.checkWatchedFolders();
+      expect(await queue.allUploads(), hasLength(1));
+      await controller.setAutoImport(controller.folders.single, true);
+      await controller.rescan(controller.folders.single);
+      expect(controller.preview!.newFiles.map((f) => f.entry.relativePath), [
+        'declined.txt',
+        'before.txt',
+        'old-cloud.txt',
+        'later.txt',
+      ]);
+    },
+  );
+
+  test('turning off a folder cancels its pending preview', () async {
+    folder.files['old.txt'] = [1];
+    await review();
+    expect(controller.preview!.newFiles.single.entry.relativePath, 'old.txt');
+    await controller.setAutoImport(controller.folders.single, false);
+    expect(controller.preview, isNull);
+    await controller.importPreview();
+    expect(controller.folders.single.autoImport, isFalse);
+    expect(await queue.allUploads(), isEmpty);
+    expect(scheduled, [true, false]);
+  });
+
+  test(
+    'removing the last watched folder cancels its scheduled checks',
+    () async {
+      await watch();
+      await controller.removeFolder(controller.folders.single);
+      expect(scheduled, [true, false]);
+      expect(controller.folders, isEmpty);
+    },
+  );
+
+  test('cannot enable a partial baseline or upload a changed copy', () async {
+    await controller.addFolder();
+    folder.truncated = true;
+    await controller.setAutoImport(controller.folders.single, true);
+    expect(controller.folders.single.autoImport, isFalse);
+    expect(scheduled, isEmpty);
+    folder.truncated = false;
+    await controller.setAutoImport(controller.folders.single, true);
+    folder.files['new.txt'] = [1];
+    folder.onCopy = () async {
+      folder.files['new.txt'] = [2];
+    };
+    await controller.checkWatchedFolders();
+    expect(await queue.allUploads(), isEmpty);
+    folder.onCopy = null;
+    await controller.checkWatchedFolders();
+    expect((await queue.allUploads()).single.sha256, _digest([2]));
+  });
+
+  test(
+    'automatic imports defer overflow without blocking the worker',
+    () async {
+      await watch();
+      for (var i = 0; i <= FolderImportController.stagingWindow; i++) {
+        folder.files['$i.txt'] = [i];
+      }
+      await controller.checkWatchedFolders();
+      expect(
+        await queue.allUploads(),
+        hasLength(FolderImportController.stagingWindow),
+      );
+      await database
+          .update(database.scanUploads)
+          .write(const ScanUploadsCompanion(state: Value('filed')));
+      await controller.checkWatchedFolders();
+      expect(
+        (await queue.allUploads()).last.filename,
+        '${FolderImportController.stagingWindow}.txt',
+      );
+    },
+  );
+
+  test(
+    'concurrent check and opt-out during copy do not stage or re-enable',
+    () async {
+      await watch();
+      final other = newController();
+      addTearDown(other.dispose);
+      final copying = Completer<void>();
+      final proceed = Completer<void>();
+      folder.files['new.txt'] = [1];
+      folder.onCopy = () {
+        copying.complete();
+        return proceed.future;
+      };
+      final checking = controller.checkWatchedFolders();
+      await copying.future;
+      await other.checkWatchedFolders();
+      await other.setAutoImport(other.folders.single, false);
+      proceed.complete();
+      await checking;
+      await controller.load();
+      expect(controller.folders.single.autoImport, isFalse);
+      expect(await queue.allUploads(), isEmpty);
+      expect(temporary.listSync().whereType<File>(), isEmpty);
+    },
+  );
+
+  test(
+    'a revoked permit or switched account stops a copy before staging',
+    () async {
+      await watch();
+      folder.files['new.txt'] = [1];
+      folder.onCopy = () async {
+        permitted = false;
+      };
+      await controller.checkWatchedFolders();
+      expect(await queue.allUploads(), isEmpty);
+      permitted = true;
+      folder.onCopy = () async {
+        identity = AccountIdentity(origin: _origin, userId: 2, systemId: 1);
+        controller.concealForIdentityTransition();
+      };
+      await controller.checkWatchedFolders();
+      expect(controller.folders, isEmpty);
+      expect(await queue.allUploads(), isEmpty);
+      expect(temporary.listSync().whereType<File>(), isEmpty);
+    },
+  );
+
   test('rescan reuses cached hashes and skips queued files', () async {
     folder.files['bill.pdf'] = utf8.encode('%PDF-1.4 bill');
-    await controller.addFolder();
+    await review();
     await controller.importPreview();
     folder.hashed.clear();
 
@@ -229,7 +434,7 @@ void main() {
     ) {
       folder.files['file-$index.txt'] = utf8.encode('content $index');
     }
-    await controller.addFolder();
+    await review();
 
     final importing = controller.importPreview();
     final deadline = DateTime.now().add(const Duration(seconds: 10));
@@ -262,7 +467,7 @@ void main() {
     folder.files['busy.txt'] = utf8.encode('still writing');
     folder.changing.add('busy.txt');
 
-    await controller.addFolder();
+    await review();
 
     expect(controller.errorMessage, isNull);
     expect(controller.preview!.newFiles.map((f) => f.entry.relativePath), [
@@ -284,8 +489,7 @@ void main() {
 
   test('lost access asks the user to choose the folder again', () async {
     folder.files['bill.pdf'] = utf8.encode('%PDF-1.4 bill');
-    await controller.addFolder();
-    controller.dismissPreview();
+    await watch();
     folder.listFailure = const FolderFailure(
       code: 'folder_access_lost',
       message: 'Suchi no longer has access to this folder.',
@@ -322,6 +526,39 @@ void main() {
     expect(controller.folders, isEmpty);
   });
 
+  testWidgets('large text keeps the opt-in and file review accessible', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(375, 812));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(watch);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SuchiTheme.light.copyWith(platform: TargetPlatform.iOS),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: FoldersScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.text('Review existing files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review existing files').hitTestable(), findsOneWidget);
+    await tester.ensureVisible(find.text('Auto-import new files'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isTrue,
+    );
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Auto-import new files'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Review existing files'), findsNothing);
+    expect(controller.folders.single.autoImport, isFalse);
+  });
+
   testWidgets('folders screen previews, imports, and offers a rescan', (
     tester,
   ) async {
@@ -336,7 +573,21 @@ void main() {
 
     await tester.runAsync(controller.addFolder);
     await tester.pump();
-    expect(find.text('Docs'), findsWidgets);
+    expect(find.text('Docs'), findsOneWidget);
+    expect(find.textContaining('Import 1 file'), findsNothing);
+    expect(find.text('Review existing files'), findsNothing);
+    final toggle = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+    expect(toggle.value, isFalse);
+    expect(toggle.onChanged, isNotNull);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Auto-import new files'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Review existing files').hitTestable(), findsOneWidget);
+    expect(folder.hashed, isEmpty);
+    await tester.runAsync(() => controller.rescan(controller.folders.single));
+    await tester.pump();
     expect(find.textContaining('Import 1 file'), findsOneWidget);
     expect(find.text('Already in your archive or Trash'), findsOneWidget);
 

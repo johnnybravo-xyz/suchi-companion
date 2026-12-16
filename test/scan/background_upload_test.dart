@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +11,8 @@ import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/account_identity.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
+import 'package:suchi_companion/folders/folder_bridge.dart';
+import 'package:suchi_companion/folders/folder_import_controller.dart';
 import 'package:suchi_companion/scan/background_upload.dart';
 import 'package:suchi_companion/scan/scan_database.dart';
 import 'package:suchi_companion/scan/scan_queue_store.dart';
@@ -190,6 +193,76 @@ void main() {
     },
   );
 
+  for (final sameAccount in [true, false]) {
+    test(
+      'empty queue: folder worker ${sameAccount ? 'uploads a new file' : 'refuses a different account'}',
+      () async {
+        final gateway = _FakeGateway();
+        final scheduler = BackgroundUploadScheduler(
+          queue: queue,
+          gateway: gateway,
+          platform: BackgroundUploadPlatform.ios,
+        );
+        await scheduler.resume(_identity);
+        await scheduler.close();
+        final source = _HeadlessFolder(temporary);
+        final folder = ImportFolder(
+          id: 'verified',
+          displayName: 'Receipts',
+          platformRef: 'picked',
+          identity: _identity,
+          createdAtMs: 1,
+          lastScanAtMs: 2,
+          autoImport: true,
+        );
+        await database.setSetting(
+          '${FolderImportController.settingPrefix}${folder.id}',
+          jsonEncode(folder.toJson()),
+        );
+        final requests = <http.Request>[];
+        final transport = _uploadTransport(
+          null,
+          requests,
+          sameAccount: sameAccount,
+        );
+        final result = await BackgroundUploadRunner(
+          gateway: gateway,
+          platform: BackgroundUploadPlatform.ios,
+          vault: _MemoryVault(
+            StoredCredentials(
+              origin: _origin,
+              token: _token,
+              userSnapshot: _user,
+            ),
+          ),
+          openQueue: () async => queue,
+          clientFactory: (origin, token) =>
+              SuchiClient(origin: origin, token: token, httpClient: transport),
+        ).run(watchedFolders: source);
+        expect(result, isTrue);
+        expect(requests.map((r) => r.url.path), [
+          '/api/handshake',
+          '/api/whoami',
+          if (sameAccount) ...[
+            '/api/documents/hash-lookup',
+            '/api/device-folders',
+            '/api/documents/',
+          ],
+        ]);
+        if (sameAccount) {
+          final uploaded = (await database.allUploads()).single;
+          expect(uploaded.state, 'processingServer');
+          expect(uploaded.filename, 'new.pdf');
+          expect(uploaded.identityUserId, _identity.userId);
+          expect(gateway.iosProcessingDelays, isNotEmpty);
+        } else {
+          expect(source.listed, isFalse);
+          expect(await database.allUploads(), isEmpty);
+        }
+      },
+    );
+  }
+
   test(
     'continued worker waits for the foreground lease before taking over',
     () async {
@@ -264,47 +337,103 @@ const _user = UserSelf(
   scopes: ['documents:read', 'documents:write'],
 );
 
-MockClient _uploadTransport(ScanUpload staged, List<http.Request> requests) =>
-    MockClient((request) async {
-      requests.add(request);
-      if (request.url.path == '/api/handshake') {
-        expect(request.headers['Authorization'], isNull);
-        return http.Response(
-          jsonEncode({
-            'product': 'suchi',
-            'mobile_contracts': ['suchi-companion-v1'],
-          }),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      if (request.url.path == '/api/whoami') {
-        return http.Response(
-          jsonEncode(_user.toJson()),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }
-      if (request.method == 'POST' && request.url.path == '/api/documents/') {
-        return http.Response(
-          jsonEncode({
-            'id': 93,
-            'sha256': staged.sha256,
-            'size': staged.byteSize,
-            'mime_type': staged.mimeType,
-            'title': 'Document',
-            'restored': false,
-            'deduplicated': false,
-          }),
-          201,
-          headers: {
-            'content-type': 'application/json',
-            'location': '/api/documents/93',
-          },
-        );
-      }
-      return http.Response('{}', 404);
-    });
+final class _HeadlessFolder extends FolderBridge {
+  _HeadlessFolder(this.root);
+  final Directory root;
+  final digest = sha256.convert(_pdf).toString();
+  bool listed = false;
+
+  @override
+  Future<FolderListing> list(String platformRef, Set<String> extensions) async {
+    listed = true;
+    return FolderListing(
+      entries: [
+        FolderEntry(
+          entryRef: 'new',
+          relativePath: 'new.pdf',
+          size: _pdf.length,
+          mtimeMs: 1000,
+        ),
+      ],
+      skipped: const FolderSkipped(),
+      truncated: false,
+    );
+  }
+
+  @override
+  Future<({String sha256, int size})> hash(
+    String platformRef,
+    String entryRef,
+  ) async => (sha256: digest, size: _pdf.length);
+
+  @override
+  Future<FolderFileCopy> copy(String platformRef, String entryRef) async {
+    final file = await File(path.join(root.path, 'receipt')).writeAsBytes(_pdf);
+    return FolderFileCopy(path: file.path, sha256: digest, size: _pdf.length);
+  }
+
+  @override
+  Future<void> discard(String path) async {
+    await File(path).delete();
+  }
+}
+
+MockClient _uploadTransport(
+  ScanUpload? staged,
+  List<http.Request> requests, {
+  bool sameAccount = true,
+}) => MockClient((request) async {
+  requests.add(request);
+  if (request.url.path == '/api/handshake') {
+    expect(request.headers['Authorization'], isNull);
+    return http.Response(
+      jsonEncode({
+        'product': 'suchi',
+        'mobile_contracts': [
+          'suchi-companion-v1',
+          Handshake.folderImportContract,
+        ],
+        'upload_formats': {'.pdf': 'application/pdf'},
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+  if (request.url.path == '/api/whoami') {
+    return http.Response(
+      jsonEncode({..._user.toJson(), if (!sameAccount) 'user_id': 99}),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+  if (request.url.path == '/api/documents/hash-lookup') {
+    return http.Response(
+      '{"known":[]}',
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+  if (request.url.path == '/api/device-folders') return http.Response('', 204);
+  if (request.method == 'POST' && request.url.path == '/api/documents/') {
+    return http.Response(
+      jsonEncode({
+        'id': 93,
+        'sha256': staged?.sha256 ?? sha256.convert(_pdf).toString(),
+        'size': staged?.byteSize ?? _pdf.length,
+        'mime_type': staged?.mimeType ?? 'application/pdf',
+        'title': 'Document',
+        'restored': false,
+        'deduplicated': false,
+      }),
+      201,
+      headers: {
+        'content-type': 'application/json',
+        'location': '/api/documents/93',
+      },
+    );
+  }
+  return http.Response('{}', 404);
+});
 
 Future<ScanUpload> _stage(
   ScanQueueStore queue,

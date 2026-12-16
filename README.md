@@ -40,8 +40,11 @@ is free, with no ads and no in-app purchases.
 
 - Scan cleaned-up documents or retain the full camera frame as a photo PDF.
 - Import PDF, JPEG, PNG and HEIC/HEIF files from system pickers and share sheets.
-- Import a whole folder in any format the server ingests, preview what is new, and
-  rescan it on demand.
+- In **More → Watched folders**, adding a folder saves it without scanning it.
+  Turn on **Auto-import new files** to queue new arrivals without review.
+  Use **Review existing files** to import files already there.
+  Your phone decides when to check in the background. Companion also checks
+  when you open it or return to it.
 - Keep account-bound uploads in a protected, retryable background queue.
 - Browse Inbox, Documents, Saved Views, Search and Trash; edit filing metadata.
 - Review every pending workflow approval plus title, filing-category, tag,

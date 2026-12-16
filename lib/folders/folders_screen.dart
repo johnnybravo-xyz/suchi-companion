@@ -7,8 +7,7 @@ import '../theme/suchi_theme.dart';
 import '../widgets/suchi_widgets.dart';
 import 'folder_import_controller.dart';
 
-/// Folders picked on this phone. Rescans are always user-initiated; the server's
-/// watched folder and other phones' folders are shown in the web app instead.
+/// Folders picked on this device for the current account.
 class FoldersScreen extends StatelessWidget {
   const FoldersScreen({required this.controller, super.key});
 
@@ -17,7 +16,7 @@ class FoldersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Folders')),
+      appBar: AppBar(title: const Text('Watched folders')),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: controller,
@@ -27,11 +26,11 @@ class FoldersScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(17, 8, 17, 24),
               children: [
                 Text(
-                  'Suchi imports every supported file in a folder you choose. '
-                  'Nothing is scanned in the background: tap Rescan folder to pick up new files.',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  'Turn on auto-import to start watching a folder. '
+                  'New files upload automatically. Existing files need your approval.',
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
-                if (Platform.isAndroid) ...[
+                if (Platform.isAndroid && controller.folders.isEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
                     'Android does not allow choosing the Downloads folder itself. Choose a folder inside it.',
@@ -52,12 +51,11 @@ class FoldersScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
                 if (controller.folders.isEmpty && !controller.busy)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: EmptyState(
-                      icon: Icons.folder_outlined,
-                      title: 'No folders yet',
-                      message: 'Add a folder to import the documents in it.',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'No folders yet',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                 FilledButton.icon(
@@ -115,15 +113,26 @@ class _FolderCard extends StatelessWidget {
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(left: 34, right: 8),
-            child: Text(
-              lastScan == null
-                  ? 'Not scanned yet'
-                  : 'Scanned ${DateFormat.yMMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(lastScan))}'
-                        ' · ${folder.lastImported} imported · ${folder.lastSkipped} skipped',
-              style: Theme.of(context).textTheme.bodySmall,
+          if (lastScan != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 34, right: 8),
+              child: Text(
+                [
+                  'Scanned ${DateFormat.yMMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(lastScan))}',
+                  if (folder.lastImported > 0)
+                    '${folder.lastImported} imported',
+                  if (folder.lastSkipped > 0) '${folder.lastSkipped} skipped',
+                ].join(' · '),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Auto-import new files'),
+            value: folder.autoImport,
+            onChanged: controller.busy
+                ? null
+                : (enabled) => controller.setAutoImport(folder, enabled),
           ),
           if (active && controller.busy) ...[
             const SizedBox(height: 10),
@@ -132,26 +141,30 @@ class _FolderCard extends StatelessWidget {
               child: _Progress(controller: controller),
             ),
           ],
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: OutlinedButton.icon(
-              onPressed: controller.busy
-                  ? null
-                  : controller.accessLost && active
-                  ? controller.addFolder
-                  : () => controller.rescan(folder),
-              icon: const Icon(Icons.refresh),
-              label: Text(
-                controller.accessLost && active
-                    ? 'Choose folder again'
-                    : 'Rescan folder',
-              ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
+          if (folder.autoImport) ...[
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: OutlinedButton.icon(
+                onPressed: controller.busy
+                    ? null
+                    : controller.accessLost && active
+                    ? controller.addFolder
+                    : () => controller.rescan(folder),
+                icon: const Icon(Icons.refresh),
+                label: Text(
+                  controller.accessLost && active
+                      ? 'Choose folder again'
+                      : lastScan == null
+                      ? 'Review existing files'
+                      : 'Rescan folder',
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -254,7 +267,7 @@ class _PreviewCard extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: controller.dismissPreview,
+            onPressed: controller.busy ? null : controller.dismissPreview,
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             child: const Text('Not now'),
           ),
@@ -271,7 +284,13 @@ class _PreviewCard extends StatelessWidget {
           child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
         ),
         const SizedBox(width: 12),
-        Text(value, style: Theme.of(context).textTheme.bodyMedium),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ),
       ],
     ),
   );

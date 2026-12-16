@@ -248,13 +248,14 @@ WHERE created_at_ms < ?
   static const uploadLeaseKey = 'upload_execution_lease_v1';
 
   Future<bool> tryAcquireUploadLease({
+    String key = uploadLeaseKey,
     required String owner,
     required int nowMs,
     required int expiresAtMs,
   }) {
     _validateLeaseArguments(owner, nowMs, expiresAtMs);
     return transaction(() async {
-      final current = await setting(uploadLeaseKey);
+      final current = await setting(key);
       final lease = _parseUploadLease(current);
       if (lease != null && lease.expiresAtMs > nowMs && lease.owner != owner) {
         return false;
@@ -262,16 +263,14 @@ WHERE created_at_ms < ?
       if (current != null) {
         final removed =
             await (delete(appSettings)..where(
-                  (row) =>
-                      row.key.equals(uploadLeaseKey) &
-                      row.value.equals(current),
+                  (row) => row.key.equals(key) & row.value.equals(current),
                 ))
                 .go();
         if (removed == 0) return false;
       }
       final inserted = await into(appSettings).insert(
         AppSettingsCompanion.insert(
-          key: uploadLeaseKey,
+          key: key,
           value: _encodeUploadLease(owner, expiresAtMs),
         ),
         mode: InsertMode.insertOrIgnore,
@@ -309,17 +308,19 @@ WHERE created_at_ms < ?
     });
   }
 
-  Future<void> releaseUploadLease(String owner) async {
+  Future<void> releaseUploadLease(
+    String owner, {
+    String key = uploadLeaseKey,
+  }) async {
     if (!_validLeaseOwner(owner)) {
       throw ArgumentError.value(owner, 'owner', 'Invalid upload lease owner.');
     }
-    final current = await setting(uploadLeaseKey);
+    final current = await setting(key);
     final lease = _parseUploadLease(current);
     if (current == null || lease?.owner != owner) return;
-    await (delete(appSettings)..where(
-          (row) => row.key.equals(uploadLeaseKey) & row.value.equals(current),
-        ))
-        .go();
+    await (delete(
+      appSettings,
+    )..where((row) => row.key.equals(key) & row.value.equals(current))).go();
   }
 
   Future<bool> hasActiveUploadLease(int nowMs) async {

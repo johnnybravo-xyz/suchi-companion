@@ -30,6 +30,7 @@ final class ImportFolder {
     this.lastImported = 0,
     this.lastSkipped = 0,
     this.hashes = const {},
+    this.autoImport = false,
   });
 
   factory ImportFolder.fromJson(Map<String, Object?> json) => ImportFolder(
@@ -45,6 +46,7 @@ final class ImportFolder {
     lastScanAtMs: json['last_scan_at_ms'] as int?,
     lastImported: json['last_imported'] as int? ?? 0,
     lastSkipped: json['last_skipped'] as int? ?? 0,
+    autoImport: json['auto_import'] == true,
     hashes: Map.unmodifiable(
       (json['hashes'] as Map? ?? const {}).cast<String, String>(),
     ),
@@ -59,7 +61,10 @@ final class ImportFolder {
   final int lastImported;
   final int lastSkipped;
 
-  /// relative path -> "size:mtimeMs:sha256".
+  final bool autoImport;
+
+  /// Relative path → "size:mtimeMs:sha256". An empty value marks a file
+  /// present at opt-in without reading its contents or approving its upload.
   final Map<String, String> hashes;
 
   ImportFolder copyWith({
@@ -67,6 +72,7 @@ final class ImportFolder {
     int? lastImported,
     int? lastSkipped,
     Map<String, String>? hashes,
+    bool? autoImport,
   }) => ImportFolder(
     id: id,
     displayName: displayName,
@@ -77,6 +83,7 @@ final class ImportFolder {
     lastImported: lastImported ?? this.lastImported,
     lastSkipped: lastSkipped ?? this.lastSkipped,
     hashes: hashes ?? this.hashes,
+    autoImport: autoImport ?? this.autoImport,
   );
 
   Map<String, Object?> toJson() => {
@@ -91,6 +98,7 @@ final class ImportFolder {
     'last_imported': lastImported,
     'last_skipped': lastSkipped,
     'hashes': hashes,
+    'auto_import': autoImport,
   };
 }
 
@@ -137,6 +145,8 @@ final class FolderImportController extends ChangeNotifier {
     required this._currentClient,
     required this._currentIdentity,
     required this._onUnauthorized,
+    this._scheduleWatch,
+    this._hasPermit,
   });
 
   static const settingPrefix = 'import_folder:';
@@ -152,6 +162,8 @@ final class FolderImportController extends ChangeNotifier {
   final SuchiClient? Function() _currentClient;
   final AccountIdentity? Function() _currentIdentity;
   final Future<void> Function(ApiException error) _onUnauthorized;
+  final Future<void> Function(bool enabled)? _scheduleWatch;
+  final Future<bool> Function(AccountIdentity identity)? _hasPermit;
 
   List<ImportFolder> _folders = const [];
   FolderImportPhase _phase = FolderImportPhase.idle;
@@ -178,9 +190,145 @@ final class FolderImportController extends ChangeNotifier {
 
   Future<void> load() async {
     final identity = _currentIdentity();
-    _folders = identity == null ? const [] : await _storedFolders(identity);
+    final folders = identity == null
+        ? const <ImportFolder>[]
+        : await _storedFolders(identity);
+    if (_disposed || _currentIdentity() != identity) return;
+    _folders = folders;
     _notify();
   }
+
+  bool get _watching => _folders.any((folder) => folder.autoImport);
+
+  Future<void> setAutoImport(ImportFolder folder, bool enabled) async {
+    if (busy || !_current(folder) || enabled == folder.autoImport) return;
+    _clearError();
+    _activeFolderId = folder.id;
+    _setPhase(FolderImportPhase.listing);
+    try {
+      var hashes = folder.hashes;
+      if (enabled) {
+        // Files already present when watching starts require manual review.
+        final handshake = await _handshake();
+        if (!_current(folder)) return;
+        final listing = await _source.list(
+          folder.platformRef,
+          handshake.uploadFormats.keys.toSet(),
+        );
+        if (!_current(folder)) return;
+        if (listing.truncated) {
+          throw const _FolderImportError(
+            'Choose a smaller folder to auto-import new files.',
+          );
+        }
+        hashes = {
+          for (final entry in listing.entries)
+            entry.relativePath: folder.hashes[entry.relativePath] ?? '',
+          for (final path in listing.unavailablePaths) path: '',
+        };
+        if (!_watching) await _scheduleWatch?.call(true);
+      }
+      if (!_current(folder)) return;
+      await _update(folder.copyWith(autoImport: enabled, hashes: hashes));
+      if (!enabled && _preview?.folder.id == folder.id) _preview = null;
+      await load();
+      if (!enabled && !_watching) await stopWatching();
+    } on FolderFailure catch (error) {
+      if (!_current(folder)) return;
+      _accessLost = error.accessLost;
+      _errorMessage = error.message;
+    } on _FolderImportError catch (error) {
+      if (_current(folder)) _errorMessage = error.message;
+    } catch (_) {
+      if (_current(folder)) {
+        _errorMessage = 'Could not change auto-import. Try again.';
+      }
+    } finally {
+      if (_current(folder)) {
+        _activeFolderId = _preview?.folder.id;
+        _setPhase(
+          _preview == null ? FolderImportPhase.idle : FolderImportPhase.preview,
+        );
+      }
+    }
+  }
+
+  Future<void> stopWatching() async {
+    try {
+      await _scheduleWatch?.call(false);
+    } catch (_) {
+      // A pending wake still needs consent and an active account permit.
+    }
+  }
+
+  bool _current(ImportFolder folder) =>
+      !_disposed && _currentIdentity() == folder.identity;
+
+  /// Foreground and headless checks share one scan lease, separate from
+  /// uploads so that a transfer never blocks discovery (or vice versa).
+  Future<void> checkWatchedFolders({
+    Handshake? handshake,
+    bool restore = false,
+  }) async {
+    final identity = _currentIdentity();
+    if (identity == null || busy || _preview != null || _disposed) return;
+    final database = _queue.database;
+    final owner = _uuid.v4();
+    const key = 'folder_watch_lease';
+    var acquired = false;
+    var started = false;
+    try {
+      await load();
+      if (identity != _currentIdentity() || _disposed || !_watching) return;
+      if (restore) {
+        try {
+          await _scheduleWatch?.call(true);
+        } catch (_) {
+          _errorMessage = 'Background checks are unavailable. Open Suchi to check for new files.';
+        }
+      }
+      final now = DateTime.now().millisecondsSinceEpoch;
+      acquired = await database.tryAcquireUploadLease(
+        key: key,
+        owner: owner,
+        nowMs: now,
+        expiresAtMs: now + const Duration(minutes: 5).inMilliseconds,
+      );
+      if (!acquired ||
+          busy ||
+          _preview != null ||
+          _disposed ||
+          identity != _currentIdentity()) {
+        return;
+      }
+      started = true;
+      _setPhase(FolderImportPhase.checking);
+      final profile = handshake ?? await _handshake();
+      if (!profile.supportsFolderImport) return;
+      for (final folder in await _storedFolders(identity)) {
+        if (!folder.autoImport) continue;
+        if (!_current(folder) || !await _permitted(identity)) return;
+        await _scan(folder, profile, automatic: true);
+      }
+    } on _FolderImportError catch (error) {
+      if (identity == _currentIdentity()) _fail(error.message);
+    } catch (_) {
+      if (identity == _currentIdentity()) {
+        _fail('Could not check watched folders. Try again later.');
+      }
+    } finally {
+      if (acquired) {
+        if (started && !_disposed && identity == _currentIdentity() && busy) {
+          _activeFolderId = null;
+          _setPhase(FolderImportPhase.idle);
+        }
+        await database.releaseUploadLease(owner, key: key);
+      }
+    }
+  }
+
+  Future<bool> _permitted(AccountIdentity identity) async =>
+      await _hasPermit?.call(identity) ?? true;
 
   /// Hides folder state when the signed-in account changes.
   void concealForIdentityTransition() {
@@ -211,13 +359,13 @@ final class FolderImportController extends ChangeNotifier {
     final identity = _currentIdentity();
     if (identity == null || busy) return;
     _clearError();
-    final Handshake handshake;
     try {
-      handshake = await _handshake();
+      await _handshake();
     } on _FolderImportError catch (error) {
       _fail(error.message);
       return;
     }
+    if (_disposed || _currentIdentity() != identity) return;
     final PickedFolder? picked;
     try {
       picked = await _source.pick();
@@ -225,7 +373,7 @@ final class FolderImportController extends ChangeNotifier {
       _fail(error.message);
       return;
     }
-    if (picked == null || _currentIdentity() != identity) return;
+    if (picked == null || _disposed || _currentIdentity() != identity) return;
     final folder = ImportFolder(
       id: _uuid.v4(),
       displayName: picked.displayName,
@@ -236,29 +384,31 @@ final class FolderImportController extends ChangeNotifier {
     await _save(folder);
     await load();
     await _reportFolders();
-    await _scan(folder, handshake);
   }
 
   Future<void> rescan(ImportFolder folder) async {
-    if (busy) return;
+    if (busy || !_current(folder) || !folder.autoImport) return;
     _clearError();
+    _activeFolderId = folder.id;
+    _setPhase(FolderImportPhase.checking);
     try {
       await _scan(folder, await _handshake());
     } on _FolderImportError catch (error) {
-      _fail(error.message);
+      if (_current(folder)) _fail(error.message);
     }
   }
 
   Future<void> removeFolder(ImportFolder folder) async {
-    if (busy) return;
+    if (busy || !_current(folder)) return;
+    await _queue.database.deleteSetting('$settingPrefix${folder.id}');
     try {
       await _source.forget(folder.platformRef);
     } catch (_) {
       // Access may already be gone; the stored record is removed regardless.
     }
-    await _queue.database.deleteSetting('$settingPrefix${folder.id}');
     if (_preview?.folder.id == folder.id) dismissPreview();
     await load();
+    if (folder.autoImport && !_watching) await stopWatching();
     await _reportFolders();
   }
 
@@ -275,15 +425,43 @@ final class FolderImportController extends ChangeNotifier {
     final preview = _preview;
     final identity = _currentIdentity();
     if (preview == null || identity == null || busy) return;
-    final folder = preview.folder;
-    _setPhase(FolderImportPhase.importing, total: preview.newFiles.length);
+    final folder = _folders.where((f) => f.id == preview.folder.id).firstOrNull;
+    if (folder == null || !_current(folder) || !folder.autoImport) return;
+    await _importFiles(
+      folder,
+      preview.newFiles,
+      preview.skipped.total + preview.unreadable,
+    );
+  }
+
+  Future<void> _importFiles(
+    ImportFolder folder,
+    List<FolderImportFile> files,
+    int skipped, {
+    Map<String, String>? automaticHashes,
+  }) async {
+    final identity = folder.identity;
+    final expected = automaticHashes == null
+        ? null
+        : jsonEncode(folder.toJson());
+    _setPhase(FolderImportPhase.importing, total: files.length);
     var imported = 0;
     var failed = 0;
-    for (final file in preview.newFiles) {
-      if (_currentIdentity() != identity || _disposed) return;
-      await _waitForStagingRoom(identity);
+    for (final file in files) {
+      if (!_current(folder)) return;
+      if (automaticHashes == null) {
+        await _waitForStagingRoom(identity);
+      } else if (!_hasRoom(await _queue.allUploads(), identity)) {
+        break;
+      }
+      if (!_current(folder)) return;
       try {
-        await _stageFile(folder, file, identity);
+        if (!await _stageFile(folder, file, expected: expected)) return;
+        if (automaticHashes != null) {
+          final entry = file.entry;
+          automaticHashes[entry.relativePath] =
+              '${entry.size}:${entry.mtimeMs}:${file.sha256}';
+        }
         imported++;
       } on FolderFailure catch (error) {
         if (error.accessLost) {
@@ -302,21 +480,24 @@ final class FolderImportController extends ChangeNotifier {
           return;
         }
         failed++;
-      } catch (error) {
-        debugPrint('folder_import.stage_failed error=$error');
+      } catch (_) {
         failed++;
       }
       _progressDone++;
       _notify();
     }
+    if (!_current(folder)) return;
     final updated = folder.copyWith(
       lastImported: imported,
-      lastSkipped: preview.skipped.total + preview.unreadable + failed,
+      lastSkipped: skipped + failed,
+      hashes: automaticHashes,
+      lastScanAtMs: DateTime.now().millisecondsSinceEpoch,
     );
-    await _save(updated);
+    await _update(updated, expected: expected);
+    if (!_current(folder)) return;
     _preview = null;
     _activeFolderId = null;
-    _phase = FolderImportPhase.idle;
+    if (automaticHashes == null) _phase = FolderImportPhase.idle;
     if (failed > 0) {
       _errorMessage = failed == 1
           ? '1 file could not be imported.'
@@ -325,24 +506,47 @@ final class FolderImportController extends ChangeNotifier {
     await load();
   }
 
-  Future<void> _scan(ImportFolder folder, Handshake handshake) async {
+  Future<void> _scan(
+    ImportFolder folder,
+    Handshake handshake, {
+    bool automatic = false,
+  }) async {
+    if (!_current(folder)) return;
     final identity = folder.identity;
     _activeFolderId = folder.id;
     _preview = null;
+    _clearError();
     _setPhase(FolderImportPhase.listing);
     try {
       final listing = await _source.list(
         folder.platformRef,
         handshake.uploadFormats.keys.toSet(),
       );
+      if (!_current(folder)) return;
+      if (automatic && listing.truncated) {
+        throw const _FolderImportError(
+          'Choose a smaller folder to auto-import new files.',
+        );
+      }
       _setPhase(FolderImportPhase.hashing, total: listing.entries.length);
-      final hashes = <String, String>{};
+      final hashes = <String, String>{
+        if (listing.truncated) ...folder.hashes,
+        for (final name in listing.unavailablePaths)
+          if (!automatic || folder.hashes.containsKey(name))
+            name: folder.hashes[name] ?? '',
+      };
       final files = <FolderImportFile>[];
       var unreadable = 0;
       for (final entry in listing.entries) {
         if (_currentIdentity() != identity || _disposed) return;
         final cacheKey = '${entry.size}:${entry.mtimeMs}:';
         final cached = folder.hashes[entry.relativePath];
+        if (automatic && cached != null) {
+          hashes[entry.relativePath] = cached;
+          continue;
+        }
+        // Don't hash a whole backlog when there are only a few staging slots.
+        if (automatic && files.length >= stagingWindow) continue;
         final String sha256;
         if (cached != null && cached.startsWith(cacheKey)) {
           sha256 = cached.substring(cacheKey.length);
@@ -355,6 +559,7 @@ final class FolderImportController extends ChangeNotifier {
           } on FolderFailure catch (error) {
             // One file changing mid-scan must not abort the whole folder.
             if (error.accessLost) rethrow;
+            if (!automatic) hashes[entry.relativePath] = '';
             unreadable++;
             _progressDone++;
             _notify();
@@ -374,8 +579,10 @@ final class FolderImportController extends ChangeNotifier {
         _notify();
       }
 
+      if (!_current(folder)) return;
       _setPhase(FolderImportPhase.checking);
       final known = await _queuedHashes(identity);
+      if (!_current(folder)) return;
       final unknown = {for (final file in files) file.sha256}.difference(known);
       final client = _requireClient();
       final batch = unknown.toList();
@@ -384,19 +591,36 @@ final class FolderImportController extends ChangeNotifier {
             ? batch.length
             : start + _lookupBatch;
         known.addAll(await client.knownHashes(batch.sublist(start, end)));
+        if (!_current(folder)) return;
       }
-      if (_currentIdentity() != identity || _disposed) return;
-
       final seen = <String>{};
       final newFiles = [
         for (final file in files)
           if (!known.contains(file.sha256) && seen.add(file.sha256)) file,
       ];
+      if (automatic) {
+        // Commit only known or successfully staged paths. Leave failed and
+        // over-window files eligible for the next background check.
+        for (final file in files) {
+          if (!known.contains(file.sha256)) {
+            hashes.remove(file.entry.relativePath);
+          }
+        }
+        await _importFiles(
+          folder,
+          newFiles,
+          listing.skipped.total + unreadable,
+          automaticHashes: hashes,
+        );
+        if (_current(folder)) await _reportFolders();
+        return;
+      }
       final scanned = folder.copyWith(
         lastScanAtMs: DateTime.now().toUtc().millisecondsSinceEpoch,
         hashes: hashes,
       );
-      await _save(scanned);
+      await _update(scanned);
+      if (!_current(folder)) return;
       _preview = FolderScanPreview(
         folder: scanned,
         newFiles: List.unmodifiable(newFiles),
@@ -409,27 +633,34 @@ final class FolderImportController extends ChangeNotifier {
       await load();
       await _reportFolders();
     } on FolderFailure catch (error) {
+      if (!_current(folder)) return;
       _accessLost = error.accessLost;
       _fail(error.message);
     } on ApiException catch (error) {
+      if (!_current(folder)) return;
       if (error.expiresSession) await _onUnauthorized(error);
-      _fail(error.message);
+      if (_current(folder)) _fail(error.message);
     } on _FolderImportError catch (error) {
-      _fail(error.message);
-    } catch (error) {
-      // Unexpected native or storage errors must not leave the screen busy.
-      debugPrint('folder_import.scan_failed error=$error');
-      _fail('The folder could not be read.');
+      if (_current(folder)) _fail(error.message);
+    } catch (_) {
+      if (_current(folder)) _fail('The folder could not be read.');
     }
   }
 
-  Future<void> _stageFile(
+  Future<bool> _stageFile(
     ImportFolder folder,
-    FolderImportFile file,
-    AccountIdentity identity,
-  ) async {
+    FolderImportFile file, {
+    required String? expected,
+  }) async {
     final copy = await _source.copy(folder.platformRef, file.entry.entryRef);
     try {
+      if (expected != null &&
+          (!await _permitted(folder.identity) ||
+              await _queue.database.setting('$settingPrefix${folder.id}') !=
+                  expected)) {
+        return false;
+      }
+      if (!_current(folder)) return false;
       await _queue.stage(
         StageDocumentInput(
           sourceFile: File(copy.path),
@@ -440,11 +671,12 @@ final class FolderImportController extends ChangeNotifier {
           sourceMtime: file.entry.mtimeMs >= 1000
               ? file.entry.mtimeMs ~/ 1000
               : null,
-          identity: identity,
-          expectedSize: copy.size,
-          expectedSha256: copy.sha256,
+          identity: folder.identity,
+          expectedSize: file.entry.size,
+          expectedSha256: file.sha256,
         ),
       );
+      return true;
     } finally {
       try {
         await _source.discard(copy.path);
@@ -454,19 +686,22 @@ final class FolderImportController extends ChangeNotifier {
     }
   }
 
+  bool _hasRoom(List<ScanUpload> uploads, AccountIdentity identity) =>
+      uploads
+          .where(
+            (upload) =>
+                upload.source == ScanSource.folder.name &&
+                _waitingStates.contains(upload.state) &&
+                queueUploadBelongsToIdentity(upload, identity),
+          )
+          .length <
+      stagingWindow;
+
   Future<void> _waitForStagingRoom(AccountIdentity identity) async {
-    bool hasRoom(List<ScanUpload> uploads) =>
-        uploads
-            .where(
-              (upload) =>
-                  upload.source == ScanSource.folder.name &&
-                  _waitingStates.contains(upload.state) &&
-                  queueUploadBelongsToIdentity(upload, identity),
-            )
-            .length <
-        stagingWindow;
-    if (hasRoom(await _queue.allUploads())) return;
-    await _queue.watchUploads().firstWhere(hasRoom);
+    if (_hasRoom(await _queue.allUploads(), identity)) return;
+    await _queue.watchUploads().firstWhere(
+      (uploads) => _hasRoom(uploads, identity),
+    );
   }
 
   Future<Set<String>> _queuedHashes(AccountIdentity identity) async => {
@@ -541,6 +776,16 @@ final class FolderImportController extends ChangeNotifier {
     jsonEncode(folder.toJson()),
   );
 
+  Future<void> _update(ImportFolder folder, {String? expected}) =>
+      _queue.database.transaction(() async {
+        final stored = await _queue.database.setting(
+          '$settingPrefix${folder.id}',
+        );
+        if (stored == null || !_current(folder)) return;
+        if (expected != null && stored != expected) return;
+        await _save(folder);
+      });
+
   void _setPhase(FolderImportPhase phase, {int total = 0}) {
     _phase = phase;
     _progressDone = 0;
@@ -557,7 +802,7 @@ final class FolderImportController extends ChangeNotifier {
     _errorMessage = message;
     _phase = FolderImportPhase.idle;
     _preview = null;
-    _activeFolderId = null;
+    if (!_accessLost) _activeFolderId = null;
     _notify();
   }
 

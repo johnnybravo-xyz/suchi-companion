@@ -150,11 +150,17 @@ references are checked against the picked folder.
 keyed by relative path, so a rescan hashes only new or changed files. A scan
 skips hashes already in this account's queue and asks
 `POST /api/documents/hash-lookup` about the rest; trashed documents count as
-known. The user confirms a preview before staging. Import copies a file to
+known. Adding a folder saves its grant without listing or hashing files.
+Enabling auto-import records the files already present without queuing them.
+Importing those files requires a separate preview and confirmation. Only new
+relative paths are eligible. Import copies a file to
 `suchi-folder-imports/`, stages it as source `folder` with its expected size and
 hash, then deletes the copy; at most 20 folder rows wait in the queue at once.
 Staged rows keep uploading in the background; unstaged files return on the next
-rescan. There is no background scanning.
+check. App launch and resume complement one periodic Android WorkManager or
+iOS background refresh task. The headless engine uses the same folder and
+storage adapters, verified account and upload permit as foreground work.
+The OS controls timing; locked or unavailable files can wait for another pass.
 
 After a folder is added, removed or scanned, Companion replaces this pairing's
 folder list with `PUT /api/device-folders` (names and scan times only) so the web

@@ -79,6 +79,7 @@ final class AppServices {
           offlineDocuments!.cancelPending();
           await uploads.pause();
           await backgroundUploads.pause();
+          await folderImport.stopWatching();
           await documentFiles!.clear();
         },
         onBeginOfflineSignOut: offlineDocuments.beginSignOut,
@@ -96,7 +97,7 @@ final class AppServices {
           if (identity == null) return;
           await backgroundUploads.resume(identity);
           await uploads.resume();
-          await folderImport.load();
+          unawaited(folderImport.checkWatchedFolders(restore: true));
         },
       );
       final nativeCaptures = await NativeCaptureStore.open();
@@ -124,6 +125,8 @@ final class AppServices {
       folderImport = FolderImportController(
         source: FolderBridge(),
         queue: queue,
+        scheduleWatch: scheduleFolderWatch,
+        hasPermit: (identity) => hasUploadPermit(queue.database, identity),
         currentClient: () => session.client,
         currentIdentity: currentIdentity,
         onUnauthorized: session.expire,
@@ -170,6 +173,7 @@ final class AppServices {
     await backgroundUploads.onForegrounded();
     if (session.state == SessionState.signedIn) {
       await uploads.resume();
+      unawaited(folderImport.checkWatchedFolders());
     }
     await shareImport.processPending();
     await capture.recoverPending();

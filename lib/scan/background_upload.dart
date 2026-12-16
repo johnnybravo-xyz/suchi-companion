@@ -8,6 +8,8 @@ import '../api/api_error.dart';
 import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/credential_vault.dart';
+import '../folders/folder_bridge.dart';
+import '../folders/folder_import_controller.dart';
 import '../more/app_settings_controller.dart';
 import 'network_monitor.dart';
 import 'scan_database.dart';
@@ -19,6 +21,27 @@ const backgroundUploadProcessingTask =
     'page.suchi.companion.background-upload.processing';
 const backgroundUploadContinuedTask =
     'page.suchi.companion.background-upload.continued.queue';
+
+const _folderWatchTask = 'page.suchi.companion.folder-watch';
+
+Future<void> scheduleFolderWatch(bool enabled) {
+  if (!enabled) return Workmanager().cancelByUniqueName(_folderWatchTask);
+  const interval = Duration(minutes: 15);
+  return Workmanager().registerPeriodicTask(
+    _folderWatchTask,
+    _folderWatchTask,
+    frequency: interval,
+    initialDelay: interval,
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+    constraints: Constraints(networkType: NetworkType.connected),
+  );
+}
+
+Future<bool> hasUploadPermit(
+  ScanDatabase database,
+  AccountIdentity identity,
+) async =>
+    await database.setting(_uploadPermitKey) == _encodeIdentity(identity);
 
 const _androidUploadWork = 'suchi-background-upload';
 const _androidUploadTag = 'suchi-background-upload';
@@ -321,7 +344,8 @@ bool isBackgroundUploadTask(String task) =>
 @pragma('vm:entry-point')
 void backgroundUploadCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
-    if (!isBackgroundUploadTask(task)) {
+    final watch = task == _folderWatchTask;
+    if (!watch && !isBackgroundUploadTask(task)) {
       return true;
     }
     final platform = currentBackgroundUploadPlatform;
@@ -330,8 +354,13 @@ void backgroundUploadCallbackDispatcher() {
       return await BackgroundUploadRunner(
         gateway: gateway,
         platform: platform,
-      ).run(waitForForegroundTransfer: task == backgroundUploadContinuedTask);
+        openQueue: () => ScanQueueStore.open(reconcile: !watch),
+      ).run(
+        waitForForegroundTransfer: task == backgroundUploadContinuedTask,
+        watchedFolders: watch ? FolderBridge() : null,
+      );
     } catch (_) {
+      if (watch) return false;
       try {
         await _scheduleRetry(gateway, platform);
       } catch (_) {
@@ -377,7 +406,10 @@ final class BackgroundUploadRunner {
   final SuchiClient Function(Uri origin, String? token) _clientFactory;
   final DateTime Function() _now;
 
-  Future<bool> run({bool waitForForegroundTransfer = false}) async {
+  Future<bool> run({
+    bool waitForForegroundTransfer = false,
+    FolderSource? watchedFolders,
+  }) async {
     ScanQueueStore? queue;
     SuchiClient? probe;
     SuchiClient? client;
@@ -403,7 +435,9 @@ final class BackgroundUploadRunner {
             upload.state == 'uploading' &&
             queueUploadBelongsToIdentity(upload, storedIdentity),
       );
-      if (before.isEmpty && (!waitForForegroundTransfer || !uploading)) {
+      if (watchedFolders == null &&
+          before.isEmpty &&
+          (!waitForForegroundTransfer || !uploading)) {
         if (uploading) {
           await _scheduleRetry(_gateway, _platform);
         }
@@ -411,7 +445,7 @@ final class BackgroundUploadRunner {
       }
 
       probe = _clientFactory(credentials.origin, null);
-      await probe.handshake();
+      final handshake = await probe.handshake();
       probe.close();
       probe = null;
 
@@ -423,9 +457,31 @@ final class BackgroundUploadRunner {
         return true;
       }
 
-      final serverOcrOnly =
-          await queue.database.setting(serverOcrOnlySettingKey) == 'true';
       var unauthorized = false;
+      final database = queue.database;
+      if (!await hasUploadPermit(database, storedIdentity)) return true;
+      if (watchedFolders != null && handshake.supportsFolderImport) {
+        final folders = FolderImportController(
+          source: watchedFolders,
+          queue: queue,
+          currentClient: () => client,
+          currentIdentity: () => unauthorized ? null : storedIdentity,
+          onUnauthorized: (_) async {
+            unauthorized = true;
+          },
+          hasPermit: (identity) => hasUploadPermit(database, identity),
+        );
+        try {
+          await folders.checkWatchedFolders(handshake: handshake);
+        } finally {
+          folders.dispose();
+        }
+        if (unauthorized || !await hasUploadPermit(database, storedIdentity)) {
+          return true;
+        }
+      }
+      final serverOcrOnly =
+          await database.setting(serverOcrOnlySettingKey) == 'true';
       coordinator = UploadCoordinator(
         store: queue,
         network: const _TaskNetworkMonitor(),

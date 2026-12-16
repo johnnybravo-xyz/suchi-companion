@@ -26,11 +26,11 @@
 - Open **Calendar dates** on a document to export one reviewed day as an
   all-day `.ics` event. Choose a reminder or leave it off. No calendar account
   or device calendar permission is needed.
-- **Scan → Folder** imports every supported file in a folder you pick, after a
-  preview of new, already-archived and skipped files. **Rescan folder** picks up
-  new files; nothing is scanned in the background. Files the archive already
-  has, including ones in Trash, are not uploaded again. Requires Suchi v0.7.0
-  or later with the folder import profile.
+- **More → Watched folders** saves each folder without scanning it. Turn on
+  **Auto-import new files** to start watching, then review existing files
+  separately. Checks run when you open or return to Companion and when your
+  phone allows background work. Files in the archive or Trash are skipped. Requires
+  Suchi v0.7.0 or later with the folder import profile.
 - Folder names and scan times appear in the web app's **Watched folders** list.
   Signing out, or disconnecting the app on the web, forgets them.
 - The iOS app now supports both iPhone and iPad, with adaptive navigation,

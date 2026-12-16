@@ -17,6 +17,7 @@ import '../detail/document_text_screen.dart';
 import '../documents/document_list_mode.dart';
 import '../documents/documents_screen.dart';
 import '../documents/jd_category_store.dart';
+import '../folders/folders_screen.dart';
 import '../inbox/inbox_screen.dart';
 import '../more/more_screen.dart';
 import '../offline/offline_document_store.dart';
@@ -442,6 +443,43 @@ class _SuchiShellState extends State<SuchiShell> {
     }
   }
 
+  Future<void> _openFolders() async {
+    final session = widget.services.session;
+    final identity = session.identity;
+    final client = session.client;
+    if (identity == null ||
+        client == null ||
+        session.state != SessionState.signedIn) {
+      return;
+    }
+    final controller = widget.services.folderImport;
+    final route = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/folders'),
+      builder: (_) => FoldersScreen(controller: controller),
+    );
+    void sessionChanged() {
+      if (session.state == SessionState.signedIn &&
+          session.identity == identity &&
+          identical(session.client, client)) {
+        return;
+      }
+      scheduleMicrotask(() {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+
+    session.addListener(sessionChanged);
+    try {
+      unawaited(controller.load());
+      await Navigator.of(context).push(route);
+    } finally {
+      session.removeListener(sessionChanged);
+      if (controller.preview != null && !controller.busy) {
+        controller.dismissPreview();
+      }
+    }
+  }
+
   Future<void> _openTrash() {
     final client = _client;
     if (client == null) return Future.value();
@@ -576,6 +614,7 @@ class _SuchiShellState extends State<SuchiShell> {
         settings: widget.services.settings,
         offlineDocuments: widget.services.offlineDocuments,
         queue: widget.services.queue,
+        onOpenFolders: _openFolders,
         onOpenTrash: _openTrash,
       ),
     ];
@@ -591,7 +630,6 @@ class _SuchiShellState extends State<SuchiShell> {
     uploads: widget.services.uploads,
     session: widget.services.session,
     shareImport: widget.services.shareImport,
-    folderImport: widget.services.folderImport,
     settings: widget.services.settings,
     onScan: _capture,
     onOpenDocument: _openDocument,

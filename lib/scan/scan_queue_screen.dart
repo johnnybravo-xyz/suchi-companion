@@ -8,8 +8,6 @@ import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
-import '../folders/folder_import_controller.dart';
-import '../folders/folders_screen.dart';
 import '../more/app_settings_controller.dart';
 import '../share/share_import_controller.dart';
 import '../theme/suchi_theme.dart';
@@ -28,7 +26,6 @@ class ScanQueueScreen extends StatefulWidget {
     required this.uploads,
     required this.session,
     required this.shareImport,
-    required this.folderImport,
     required this.settings,
     required this.onScan,
     required this.onOpenDocument,
@@ -40,7 +37,6 @@ class ScanQueueScreen extends StatefulWidget {
   final UploadCoordinator uploads;
   final SessionController session;
   final ShareImportController shareImport;
-  final FolderImportController folderImport;
   final AppSettingsController settings;
   final VoidCallback onScan;
   final ValueChanged<int> onOpenDocument;
@@ -87,38 +83,6 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
               style: style,
               icon: Icon(icon, size: 20),
               label: Text(label),
-            ),
-    );
-  }
-
-  Widget _folderAction({required bool compact}) {
-    final onPressed = widget.session.identity == null
-        ? null
-        : () {
-            unawaited(widget.folderImport.load());
-            Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => FoldersScreen(controller: widget.folderImport),
-              ),
-            );
-          };
-    final style = TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      minimumSize: const Size(48, 48),
-    );
-    return Tooltip(
-      message: 'Import a folder',
-      child: compact
-          ? TextButton(
-              onPressed: onPressed,
-              style: style,
-              child: const Text('Folder'),
-            )
-          : TextButton.icon(
-              onPressed: onPressed,
-              style: style,
-              icon: const Icon(Icons.drive_folder_upload_outlined, size: 20),
-              label: const Text('Folder'),
             ),
     );
   }
@@ -246,38 +210,29 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-                      child: Row(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Expanded(
-                            child: Text(
-                              'Scan',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.headlineMedium,
-                            ),
+                          Text(
+                            'Scan',
+                            style: Theme.of(context).textTheme.headlineMedium,
                           ),
-                          Flexible(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              reverse: true,
-                              child: Row(
-                                children: [
-                                  _importAction(
-                                    source: 'files',
-                                    label: 'Files',
-                                    icon: Icons.folder_open_outlined,
-                                    compact: compactImportActions,
-                                  ),
-                                  _importAction(
-                                    source: 'photos',
-                                    label: 'Photos',
-                                    icon: Icons.photo_library_outlined,
-                                    compact: compactImportActions,
-                                  ),
-                                  _folderAction(compact: compactImportActions),
-                                ],
+                          Wrap(
+                            children: [
+                              _importAction(
+                                source: 'files',
+                                label: 'Files',
+                                icon: Icons.folder_open_outlined,
+                                compact: compactImportActions,
                               ),
-                            ),
+                              _importAction(
+                                source: 'photos',
+                                label: 'Photos',
+                                icon: Icons.photo_library_outlined,
+                                compact: compactImportActions,
+                              ),
+                            ],
                           ),
                         ],
                       ),

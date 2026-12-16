@@ -28,7 +28,7 @@ scanner,documents,archive,offline,PDF,OCR,filing,search,privacy
 
 - On iPad, read a document beside the list and keep your place when you resize the window.
 - Check monthly bills and statements in Search → Recurring Documents. Compare trackers or check a search once without saving it.
-- Import a folder from Files, review what’s new and skip files already in your archive.
+- Choose a folder in More → Watched folders. Review existing files and optionally auto-import new arrivals.
 - Jump from a search result to the matching passage, undo filing above the dock and export reviewed dates to your calendar.
 
 Recurring Documents and folder import require Suchi v0.7.0 or later.
@@ -51,7 +51,7 @@ Suchi Companion connects your iPhone, iPad or Android phone to your own Suchi do
 
 Scan a page, keep an uncropped photo or import files from your device. Uploads enter a protected queue tied to your account. If a transfer stops, you can pick up where you left off.
 
-With Suchi v0.7.0 or later, check recurring bills and statements month by month, compare saved searches and import a folder after reviewing which files are new.
+With Suchi v0.7.0 or later, check recurring bills and statements month by month, compare saved searches and choose folders to watch. Review existing files and optionally auto-import new arrivals.
 
 From your device you can:
 

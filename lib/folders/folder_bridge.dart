@@ -47,11 +47,13 @@ class FolderListing {
     required this.entries,
     required this.skipped,
     required this.truncated,
+    this.unavailablePaths = const [],
   });
 
   final List<FolderEntry> entries;
   final FolderSkipped skipped;
   final bool truncated;
+  final List<String> unavailablePaths;
 }
 
 class FolderFileCopy {
@@ -142,6 +144,8 @@ class FolderBridge implements FolderSource {
         notDownloaded: _int(skipped, 'not_downloaded'),
       ),
       truncated: map['truncated'] as bool,
+      unavailablePaths: (map['unavailable_paths'] as List? ?? const [])
+          .cast<String>(),
     );
   }
 

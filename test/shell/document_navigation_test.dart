@@ -968,6 +968,31 @@ void main() {
     expect(archive.listRequests, hasLength(requestsBefore));
   });
 
+  testNavigation(
+    'Watched folders opens from More, not Scan, without using the camera',
+    (tester) async {
+      await showQueue(tester);
+      expect(find.text('Files'), findsOneWidget);
+      expect(find.text('Photos'), findsOneWidget);
+      expect(find.byTooltip('Import a folder'), findsNothing);
+      expect(find.text('Folder'), findsNothing);
+      expect(find.text('Watched folders'), findsNothing);
+
+      await tester.tap(find.text('More').last);
+      await tester.pumpAndSettle();
+      await _scrollTo(tester, MoreScreen, 'Watched folders');
+      await tester.tap(find.text('Watched folders'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add folder').hitTestable(), findsOneWidget);
+      expect(scannerCalls, 0);
+
+      await services.session.signOut();
+      await tester.pumpAndSettle();
+      expect(find.text('Signed out'), findsOneWidget);
+      expect(find.text('Add folder'), findsNothing);
+    },
+  );
+
   testNavigation('More uses the full iPad workspace and two-column cards', (
     tester,
   ) async {

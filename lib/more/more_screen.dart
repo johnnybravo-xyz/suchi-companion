@@ -18,6 +18,7 @@ class MoreScreen extends StatefulWidget {
     required this.settings,
     required this.offlineDocuments,
     required this.queue,
+    this.onOpenFolders,
     this.onOpenTrash,
     super.key,
   });
@@ -26,6 +27,7 @@ class MoreScreen extends StatefulWidget {
   final AppSettingsController settings;
   final OfflineDocumentStore offlineDocuments;
   final ScanQueueStore queue;
+  final VoidCallback? onOpenFolders;
   final VoidCallback? onOpenTrash;
 
   @override
@@ -551,6 +553,29 @@ class _MoreScreenState extends State<MoreScreen> {
                             elevated: false,
                             child: Column(
                               children: [
+                                ListTile(
+                                  leading: const Icon(
+                                    Icons.drive_folder_upload_outlined,
+                                  ),
+                                  title: const Text('Watched folders'),
+                                  subtitle: offline
+                                      ? const Text('Available when connected')
+                                      : null,
+                                  trailing: const Icon(Icons.chevron_right),
+                                  enabled:
+                                      widget.session.state ==
+                                      SessionState.signedIn,
+                                  onTap:
+                                      widget.session.state ==
+                                          SessionState.signedIn
+                                      ? widget.onOpenFolders
+                                      : null,
+                                ),
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: colors.line,
+                                ),
                                 ListTile(
                                   leading: const Icon(Icons.delete_outline),
                                   title: const Text('Trash'),

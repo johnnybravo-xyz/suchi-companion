@@ -58,7 +58,7 @@ Use this source-backed worksheet for the `0.4.0+4` candidate. Recheck the stores
 
 - Camera: document/photo capture and pairing QR codes.
 - Local network: direct connection to the server selected by the user.
-- Files, Photos and Share Extension: user-initiated import into the protected queue. Folder import remembers access to the chosen folder for manual rescans and reports its name and scan time to the paired server.
+- Files, Photos and Share Extension: user-initiated import into the protected queue. Folder import remembers access to the chosen folder for manual rescans and reports its name and scan time to the paired server. Users can opt in per folder to upload new files without reviewing each one, including during background checks.
 - Calendar export shares an `.ics` file without requesting calendar access.
 - App Group: transfer of user-selected payloads and bounded manifests between Runner and Share Extension.
 - No location, contacts, microphone, Bluetooth, Health, Home, advertising attribution or push-notification capability.

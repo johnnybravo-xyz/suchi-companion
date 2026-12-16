@@ -115,6 +115,11 @@ void main() {
     expect(find.text('Working offline'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Offline documents'), findsNothing);
+    final watchedFolders = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Watched folders'),
+    );
+    expect(watchedFolders.onTap, isNull);
+    expect((watchedFolders.subtitle! as Text).data, 'Available when connected');
     expect(
       tester.widget<ListTile>(find.widgetWithText(ListTile, 'Trash')).onTap,
       isNull,

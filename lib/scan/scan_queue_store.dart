@@ -159,6 +159,7 @@ final class ScanQueueStore {
     Directory? root,
     StorageProtection storageProtection = const NativeStorageProtection(),
     StorageCapacity storageCapacity = const NativeStorageCapacity(),
+    bool reconcile = true,
   }) async {
     if (database == null && root == null) {
       await ScanDatabase.rejectLegacyLocation(
@@ -184,7 +185,9 @@ final class ScanQueueStore {
       ownsDatabase: ownsDatabase,
     );
     try {
-      await store._runSerializedReconciliation();
+      // A periodic scan can start during foreground staging. Never sweep
+      // another engine's temporary files on a scheduled folder check.
+      if (reconcile) await store._runSerializedReconciliation();
       return store;
     } catch (_) {
       if (ownsDatabase) await resolvedDatabase.close();

@@ -349,6 +349,106 @@
       width: 23px;
       height: 23px;
     }
+    .compare .dock {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      overflow: visible;
+      flex-shrink: 0;
+    }
+    .compare .dock button {
+      gap: 3px;
+      font-size: 0.66rem;
+      font-weight: 600;
+    }
+    .compare .dock svg {
+      width: 34px;
+      height: 28px;
+      padding: 3px 6px;
+      border-radius: 10px;
+    }
+    .compare .dock [aria-current="true"]:not(.scan) svg {
+      background: #e9f3f8;
+    }
+    .compare .dock button.scan {
+      justify-self: center;
+      align-self: start;
+      width: 58px;
+      height: 58px;
+      margin-top: -22px;
+      border-radius: 19px;
+      box-shadow: 0 0 0 4px #fff, 0 6px 18px #006daa36;
+    }
+    .compare .scan svg {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+    }
+    #choices {
+      display: grid;
+      gap: 6px;
+      margin: 22px 0 14px;
+    }
+    #choices button {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      text-align: left;
+      font-weight: 650;
+    }
+    #choices svg {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    #choices button[aria-pressed="true"] {
+      color: #006daa;
+      background: white;
+      box-shadow: 0 1px 4px #17181a13;
+    }
+    #choices button[aria-pressed="true"]::after {
+      content: "";
+      margin-left: auto;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    #choices small {
+      display: block;
+      font-weight: 450;
+    }
+    .compare #rationale {
+      display: block;
+      min-height: 5.6em;
+    }
+    @media (max-width: 980px) {
+      .compare aside {
+        width: min(400px, 100%);
+      }
+      #choices {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin: 6px 0;
+        gap: 3px;
+      }
+      #choices button {
+        padding: 6px 0;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 0.78rem;
+      }
+      #choices small, #choices button[aria-pressed="true"]::after,
+      .compare #rationale, .compare aside > .row {
+        display: none;
+      }
+      .compare .app {
+        height: calc(100dvh - 116px);
+      }
+    }
+    @media (max-width: 520px) {
+      .compare aside { width: 100%; }
+      .compare .app { height: calc(100dvh - 69px - env(safe-area-inset-top)); }
+    }
     .overlay {
       position: absolute;
       inset: 0;
@@ -677,6 +777,36 @@
       "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6",
       "M5 12h.1m6.9 0h.1m6.9 0h.1",
     ];
+    const compareTabs = new URLSearchParams(location.search).has("tabs");
+    const variants = [
+      ["Original", "Search", icons[3], "Magnifying glass",
+        "Easy to recognize, but it gives no hint that saved views live here too."],
+      ["A", "Search", "M12 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h9l5 5v3M13 3v6h6M8 8h1M8 12h3M19 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-1 3 4 3", "Document search",
+        "Keeps Search familiar. The page makes the icon more specific to documents, but adds detail at dock size."],
+      ["B", "Views", "M4 3h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM15 3h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1V4q0-1 1-1ZM4 14h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1v-5q0-1 1-1ZM15 14h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1v-5q0-1 1-1Z", "Collections grid",
+        "The grid opens Views. Search is still at the top, above recurring documents and saved views."],
+      ["C", "Explore", "M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM16.5 7.5l-2.8 6.2-6.2 2.8 2.8-6.2Z", "Compass",
+        "One place to search, browse saved views and check recurring documents. The tradeoff: Explore is less explicit than Search."],
+    ];
+    const glyph = (path, weight = 1.8) =>
+      `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${weight}"><path d="${path}"/></svg>`;
+    let variant = variants[1];
+    if (compareTabs) {
+      variant = variants.find((item) => item[0] === location.hash.slice(1)) ?? variant;
+      document.title = "Search, Views or Explore? · Suchi Companion";
+      document.body.classList.add("compare");
+      document.querySelector("aside").innerHTML = `
+        <span class="label">Suchi Companion · Navigation</span>
+        <h1>Where would you look?</h1>
+        <p>Pick a tab design, then try the dock. Search for “warranty” or open a saved view.</p>
+        <div id="choices" role="group" aria-label="Tab design">
+          ${variants.map(([key, name, path, title], index) =>
+            `<button data-do="design:${index}" aria-label="${key}: ${title}">${glyph(path)}<span>${key === "Original" ? key : key + " · " + name}<small>${title}</small></span></button>`
+          ).join("")}
+        </div>
+        <p id="rationale" aria-live="polite"></p>
+        <div class="row spread"><button class="blue" data-do="go:3">Back to tab</button><button data-do="reset">Reset</button></div>`;
+    }
     let docs,
       step,
       tab,
@@ -712,7 +842,7 @@
       ];
       basis = "Issued";
       year = 2025;
-      go(0);
+      go(compareTabs ? 3 : 0);
     }
     function btn(a, t, c = "") {
       return `<button class="${c}" data-do="${a}">${t}</button>`;
@@ -792,7 +922,7 @@
       );
     }
     function search() {
-      return `<h2>Search</h2><div class="row"><input id="query" class="fill" type="search" aria-label="Search archive" value="${esc(query)}" placeholder="Search documents"><select id="lang" aria-label="Language" style="width:110px"><option value="">All</option>${Object.entries(
+      return `<h2>${variant[1]}</h2><div class="row"><input id="query" class="fill" type="search" aria-label="Search archive" value="${esc(query)}" placeholder="Search documents"><select id="lang" aria-label="Language" style="width:110px"><option value="">All</option>${Object.entries(
         names,
       )
         .map(
@@ -834,17 +964,24 @@
       );
     }
     function render() {
-      el("steps").innerHTML = tour
-        .map(
-          ([title], i) =>
-            `<button aria-current="${i === step}" data-do="go:${i}"><b>0${i + 1}</b><span>${title}</span></button>`,
-        )
-        .join("");
-      el("hint").textContent = tour[step][1];
-      el("dock").innerHTML = ["Inbox", "Documents", "Scan", "Search", "More"]
+      if (compareTabs) {
+        el("choices").querySelectorAll("button").forEach((button, i) =>
+          button.setAttribute("aria-pressed", String(variants[i] === variant))
+        );
+        el("rationale").textContent = variant[4];
+      } else {
+        el("steps").innerHTML = tour
+          .map(
+            ([title], i) =>
+              `<button aria-current="${i === step}" data-do="go:${i}"><b>0${i + 1}</b><span>${title}</span></button>`,
+          )
+          .join("");
+        el("hint").textContent = tour[step][1];
+      }
+      el("dock").innerHTML = ["Inbox", "Documents", "Scan", variant[1], "More"]
         .map(
           (n, i) =>
-            `<button class="${i === 2 ? "scan" : ""}" data-do="tab:${i}" aria-current="${i === tab}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${i === 4 ? 4 : 1.8}"><path d="${icons[i]}"/></svg>${n}</button>`,
+            `<button class="${i === 2 ? "scan" : ""}" data-do="tab:${i}" aria-label="${n}" aria-current="${i === tab}">${glyph(i === 3 ? variant[2] : icons[i], i === 4 ? 4 : 1.8)}${compareTabs && i === 2 ? "" : n}</button>`,
         )
         .join("");
       let body =
@@ -994,6 +1131,12 @@
       let [a, v, w] = b.dataset.do.split(":"),
         n = Number(v);
       switch (a) {
+        case "design":
+          variant = variants[n];
+          history.replaceState(null, "", "#" + variant[0]);
+          closeSheet();
+          render();
+          break;
         case "go":
           go(n);
           break;

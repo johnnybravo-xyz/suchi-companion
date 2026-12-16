@@ -1434,7 +1434,7 @@ class _SuchiRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
-    Widget item(String label, IconData icon, int index) => SizedBox(
+    Widget item(String label, Widget icon, int index) => SizedBox(
       width: kSuchiRailWidth,
       height: 64,
       child: _DockItem(
@@ -1455,8 +1455,13 @@ class _SuchiRail extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (!offlineOnly) item('Inbox', Icons.inbox_outlined, 0),
-              item('Documents', Icons.folder_outlined, offlineOnly ? 0 : 1),
+              if (!offlineOnly)
+                item('Inbox', const Icon(Icons.inbox_outlined), 0),
+              item(
+                'Documents',
+                const Icon(Icons.folder_outlined),
+                offlineOnly ? 0 : 1,
+              ),
               SizedBox(
                 width: kSuchiRailWidth,
                 height: 88,
@@ -1470,8 +1475,8 @@ class _SuchiRail extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!offlineOnly) item('Search', Icons.search, 3),
-              item('More', Icons.more_horiz, 4),
+              if (!offlineOnly) item('Search', const _DocumentSearchIcon(), 3),
+              item('More', const Icon(Icons.more_horiz), 4),
             ],
           ),
         ),
@@ -1523,7 +1528,7 @@ class _SuchiDock extends StatelessWidget {
                         Expanded(
                           child: _DockItem(
                             label: 'Inbox',
-                            icon: Icons.inbox_outlined,
+                            icon: const Icon(Icons.inbox_outlined),
                             selected: selected == 0,
                             onTap: () => onSelected(0),
                           ),
@@ -1531,7 +1536,7 @@ class _SuchiDock extends StatelessWidget {
                       Expanded(
                         child: _DockItem(
                           label: 'Documents',
-                          icon: Icons.folder_outlined,
+                          icon: const Icon(Icons.folder_outlined),
                           selected: selected == (offlineOnly ? 0 : 1),
                           onTap: () => onSelected(offlineOnly ? 0 : 1),
                         ),
@@ -1541,7 +1546,7 @@ class _SuchiDock extends StatelessWidget {
                         Expanded(
                           child: _DockItem(
                             label: 'Search',
-                            icon: Icons.search,
+                            icon: const _DocumentSearchIcon(),
                             selected: selected == 3,
                             onTap: () => onSelected(3),
                           ),
@@ -1549,7 +1554,7 @@ class _SuchiDock extends StatelessWidget {
                       Expanded(
                         child: _DockItem(
                           label: 'More',
-                          icon: Icons.more_horiz,
+                          icon: const Icon(Icons.more_horiz),
                           selected: selected == 4,
                           onTap: () => onSelected(4),
                         ),
@@ -1576,6 +1581,64 @@ class _SuchiDock extends StatelessWidget {
   }
 }
 
+class _DocumentSearchIcon extends StatelessWidget {
+  const _DocumentSearchIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    return Center(
+      child: CustomPaint(
+        size: Size.square(theme.size!),
+        painter: _DocumentSearchPainter(theme.color!),
+      ),
+    );
+  }
+}
+
+class _DocumentSearchPainter extends CustomPainter {
+  const _DocumentSearchPainter(this.color);
+
+  final Color color;
+  static final _glyph = Path()
+    ..moveTo(12, 21)
+    ..lineTo(5, 21)
+    ..quadraticBezierTo(4, 21, 4, 20)
+    ..lineTo(4, 4)
+    ..quadraticBezierTo(4, 3, 5, 3)
+    ..lineTo(14, 3)
+    ..lineTo(19, 8)
+    ..lineTo(19, 11)
+    ..moveTo(13, 3)
+    ..lineTo(13, 9)
+    ..lineTo(19, 9)
+    ..moveTo(8, 8)
+    ..lineTo(9, 8)
+    ..moveTo(8, 12)
+    ..lineTo(11, 12)
+    ..addOval(Rect.fromCircle(center: const Offset(15, 16), radius: 4))
+    ..moveTo(18, 19)
+    ..lineTo(22, 22);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    canvas.drawPath(
+      _glyph,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DocumentSearchPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 class _DockItem extends StatelessWidget {
   const _DockItem({
     required this.label,
@@ -1585,7 +1648,7 @@ class _DockItem extends StatelessWidget {
   });
 
   final String label;
-  final IconData icon;
+  final Widget icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1623,8 +1686,11 @@ class _DockItem extends StatelessWidget {
                   tween: ColorTween(end: color),
                   duration: duration,
                   curve: Curves.easeOutCubic,
-                  builder: (context, value, _) =>
-                      Icon(icon, size: 22, color: value),
+                  child: icon,
+                  builder: (context, value, child) => IconTheme(
+                    data: IconThemeData(size: 22, color: value),
+                    child: child!,
+                  ),
                 ),
               ),
               const SizedBox(height: 3),

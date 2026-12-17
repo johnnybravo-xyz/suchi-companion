@@ -48,6 +48,7 @@ final class SessionController extends ChangeNotifier {
   UserSelf? _user;
   Uri? _origin;
   String? _errorMessage;
+  bool _requiresTwoFactorCode = false;
   bool _revocationUnconfirmed = false;
   String? _requestId;
   Uri? _preparedOrigin;
@@ -74,6 +75,7 @@ final class SessionController extends ChangeNotifier {
   }
 
   String? get errorMessage => _errorMessage;
+  bool get requiresTwoFactorCode => _requiresTwoFactorCode;
   bool get revocationUnconfirmed => _revocationUnconfirmed;
   String? get requestId => _requestId;
   bool get canRetryStoredCredentials => _retryCredentials != null;
@@ -105,6 +107,7 @@ final class SessionController extends ChangeNotifier {
   }
 
   Future<bool> verifyServerAddress(String serverAddress) async {
+    final generation = ++_generation;
     final Uri origin;
     try {
       origin = ServerOrigin.parse(
@@ -116,7 +119,6 @@ final class SessionController extends ChangeNotifier {
       _setState(SessionState.signedOut, error: error.message);
       return false;
     }
-    final generation = ++_generation;
     _preparedOrigin = null;
     _setState(SessionState.verifying);
     final probe = _clientFactory(origin, null);
@@ -151,6 +153,14 @@ final class SessionController extends ChangeNotifier {
     _setState(SessionState.signedOut);
   }
 
+  void clearPairingFeedback() {
+    if (_state == SessionState.signedOut &&
+        _preparedOrigin != null &&
+        (_requiresTwoFactorCode || _errorMessage != null)) {
+      _setState(SessionState.signedOut);
+    }
+  }
+
   Future<void> pairWithToken({
     required String serverAddress,
     required String token,
@@ -173,6 +183,7 @@ final class SessionController extends ChangeNotifier {
     required String serverAddress,
     required String email,
     required String password,
+    String? twoFactorCode,
   }) async {
     final normalizedEmail = email.trim();
     if (normalizedEmail.isEmpty || password.isEmpty) {
@@ -182,10 +193,59 @@ final class SessionController extends ChangeNotifier {
       );
       return;
     }
+    final code = twoFactorCode?.trim();
+    if (_requiresTwoFactorCode && code == '') {
+      _setState(
+        SessionState.signedOut,
+        requiresTwoFactorCode: true,
+        error: 'Enter an authenticator code or a recovery code.',
+      );
+      return;
+    }
     await _pair(
       serverAddress: serverAddress,
-      obtainToken: (probe) =>
-          probe.exchangePassword(email: normalizedEmail, password: password),
+      obtainToken: (probe) => probe.exchangePassword(
+        email: normalizedEmail,
+        password: password,
+        twoFactorCode: code,
+      ),
+      onExchangeError: (error) => _passwordExchangeFailed(
+        error,
+        submittedCode: code != null && code.isNotEmpty,
+      ),
+    );
+  }
+
+  void _passwordExchangeFailed(
+    ApiException error, {
+    required bool submittedCode,
+  }) {
+    final seconds = error.retryAfter?.inSeconds ?? 0;
+    final (requiresCode, message) = switch ((error.statusCode, error.code)) {
+      (401, 'two_factor_required') => (true, null),
+      (401, 'invalid_credentials') => (
+        submittedCode,
+        submittedCode
+            ? 'Check your email and password and try a new authenticator or recovery code.'
+            : 'Check your email address and password.',
+      ),
+      (403, 'two_factor_locked') => (
+        false,
+        'Two-factor authentication is locked. Contact your Suchi administrator to reset it.',
+      ),
+      (429, 'too_many_attempts') => (
+        submittedCode,
+        seconds > 0
+            ? 'Too many attempts. Try again in $seconds ${seconds == 1 ? 'second' : 'seconds'}.'
+            : 'Too many attempts. Wait before trying again.',
+      ),
+      _ => (submittedCode, error.message),
+    };
+    _setState(
+      SessionState.signedOut,
+      requiresTwoFactorCode: requiresCode,
+      error: message,
+      requestId: error.requestId,
     );
   }
 
@@ -322,8 +382,10 @@ final class SessionController extends ChangeNotifier {
   Future<void> _pair({
     required String serverAddress,
     required Future<String> Function(SuchiClient probe) obtainToken,
+    void Function(ApiException)? onExchangeError,
     bool reuseVerifiedOrigin = true,
   }) async {
+    final generation = ++_generation;
     final Uri origin;
     try {
       origin = ServerOrigin.parse(
@@ -331,19 +393,32 @@ final class SessionController extends ChangeNotifier {
         allowDevelopmentHttp: allowDevelopmentHttp,
       );
     } on ServerOriginException catch (error) {
+      _preparedOrigin = null;
       _setState(SessionState.signedOut, error: error.message);
       return;
     }
 
-    final generation = ++_generation;
-    _setState(SessionState.verifying);
+    final handshakeComplete = reuseVerifiedOrigin && _preparedOrigin == origin;
+    if (!handshakeComplete) _preparedOrigin = null;
+    _setState(
+      SessionState.verifying,
+      requiresTwoFactorCode:
+          handshakeComplete &&
+          onExchangeError != null &&
+          _requiresTwoFactorCode,
+    );
     final probe = _clientFactory(origin, null);
     try {
-      final handshakeComplete =
-          reuseVerifiedOrigin && _preparedOrigin == origin;
       if (!handshakeComplete) await probe.handshake();
       if (generation != _generation) return;
-      final token = await obtainToken(probe);
+      final String token;
+      try {
+        token = await obtainToken(probe);
+      } on ApiException catch (error) {
+        if (onExchangeError == null) rethrow;
+        if (generation == _generation) onExchangeError(error);
+        return;
+      }
       if (generation != _generation) return;
       if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(token)) {
         throw const ApiException(
@@ -516,9 +591,11 @@ final class SessionController extends ChangeNotifier {
     SessionState state, {
     String? error,
     String? requestId,
+    bool requiresTwoFactorCode = false,
     bool revocationUnconfirmed = false,
   }) {
     _state = state;
+    _requiresTwoFactorCode = requiresTwoFactorCode;
     _revocationUnconfirmed = revocationUnconfirmed;
     _errorMessage = error;
     _requestId = requestId;

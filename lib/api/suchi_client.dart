@@ -87,13 +87,19 @@ final class SuchiClient {
   Future<String> exchangePassword({
     required String email,
     required String password,
+    String? twoFactorCode,
   }) async {
     final response = await _request(
       'POST',
       '/api/token/',
       authenticated: false,
       timeout: _authTimeout,
-      jsonBody: {'email': email, 'password': password},
+      jsonBody: {
+        'email': email,
+        'password': password,
+        if (twoFactorCode != null && twoFactorCode.trim().isNotEmpty)
+          'two_factor_code': twoFactorCode.trim(),
+      },
     );
     return _loginToken(response);
   }

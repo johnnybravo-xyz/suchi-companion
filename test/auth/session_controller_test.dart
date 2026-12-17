@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -196,6 +197,180 @@ void main() {
     });
     expect(requests.last.headers['Authorization'], 'Token $_token');
     expect(vault.saved?.token, _token);
+  });
+
+  group('two-factor password pairing', () {
+    const headers = {'content-type': 'application/json'};
+    const email = 'reader@example.com';
+    const password = ' password with spaces ';
+    late _MemoryVault vault;
+    late SessionController controller;
+    late List<http.Request> requests;
+    late Future<http.Response> Function(http.Request) respond;
+
+    http.Response challenge() =>
+        http.Response('{"code":"two_factor_required"}', 401, headers: headers);
+
+    Future<void> pair([String? code]) => controller.pairWithPassword(
+      serverAddress: _origin.toString(),
+      email: ' $email ',
+      password: password,
+      twoFactorCode: code,
+    );
+
+    setUp(() {
+      vault = _MemoryVault();
+      requests = [];
+      final transport = MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/api/handshake') {
+          return http.Response(
+            _fixture('handshake.json'),
+            200,
+            headers: headers,
+          );
+        }
+        return respond(request);
+      });
+      controller = SessionController(
+        vault: vault,
+        clientFactory: (origin, token) =>
+            SuchiClient(origin: origin, token: token, httpClient: transport),
+      );
+      addTearDown(controller.dispose);
+    });
+
+    test(
+      'retries with a fresh code and verifies the token before saving',
+      () async {
+        respond = (_) async => challenge();
+        await controller.verifyServerAddress(_origin.toString());
+        await pair();
+
+        expect(controller.state, SessionState.signedOut);
+        expect(controller.preparedOrigin, _origin);
+        expect(controller.requiresTwoFactorCode, isTrue);
+        expect(controller.errorMessage, isNull);
+        expect(controller.identity, isNull);
+        expect(controller.client, isNull);
+        expect(vault.saved, isNull);
+        expect(vault.clearCount, 0);
+
+        await pair('   ');
+        expect(controller.errorMessage, contains('recovery code'));
+        expect(controller.requiresTwoFactorCode, isTrue);
+        expect(requests, hasLength(2));
+
+        respond = (_) async => http.Response(
+          '{"code":"invalid_credentials"}',
+          401,
+          headers: headers,
+        );
+        await pair('012345');
+        expect(controller.requiresTwoFactorCode, isTrue);
+        expect(controller.errorMessage, contains('new authenticator'));
+        expect(vault.saved, isNull);
+
+        final verifying = Completer<void>();
+        final whoami = Completer<http.Response>();
+        respond = (request) async {
+          if (request.url.path == '/api/token/') {
+            return http.Response('{"token":"$_token"}', 200, headers: headers);
+          }
+          verifying.complete();
+          return whoami.future;
+        };
+        final pairing = pair(' 001234 ');
+        await verifying.future;
+        expect(vault.saved, isNull);
+        expect(controller.state, SessionState.verifying);
+        whoami.complete(
+          http.Response(_fixture('whoami.json'), 200, headers: headers),
+        );
+        await pairing;
+
+        expect(requests.map((request) => request.url.path), [
+          '/api/handshake',
+          '/api/token/',
+          '/api/token/',
+          '/api/token/',
+          '/api/whoami',
+        ]);
+        for (final (index, code) in [null, '012345', '001234'].indexed) {
+          final request = requests[index + 1];
+          expect(request.headers.containsKey('Authorization'), isFalse);
+          expect(jsonDecode(request.body), {
+            'email': email,
+            'password': password,
+            'two_factor_code': ?code,
+          });
+        }
+        expect(requests.last.headers['Authorization'], 'Token $_token');
+        expect(controller.state, SessionState.signedIn);
+        expect(controller.requiresTwoFactorCode, isFalse);
+        expect(controller.errorMessage, isNull);
+        expect(vault.saved?.token, _token);
+        expect(vault.saved?.userSnapshot?.email, email);
+      },
+    );
+
+    for (final (status, code, factor, message, retry) in [
+      (401, 'invalid_credentials', null, 'email address and password', false),
+      (429, 'too_many_attempts', '012345', '30 seconds', true),
+      (403, 'two_factor_locked', '012345', 'administrator', false),
+    ]) {
+      test(
+        '$code explains how to recover without expiring a session',
+        () async {
+          respond = (_) async => http.Response(
+            jsonEncode({'code': code}),
+            status,
+            headers: {
+              ...headers,
+              'x-request-id': 'attempt-1',
+              if (status == 429) 'retry-after': '30',
+            },
+          );
+          await pair(factor);
+          expect(controller.state, SessionState.signedOut);
+          expect(controller.requiresTwoFactorCode, retry);
+          expect(controller.errorMessage, contains(message));
+          expect(controller.requestId, 'attempt-1');
+          expect(vault.saved, isNull);
+          expect(vault.clearCount, 0);
+        },
+      );
+    }
+
+    test('a rejected whoami cannot request a password factor', () async {
+      respond = (request) async => request.url.path == '/api/token/'
+          ? http.Response('{"token":"$_token"}', 200, headers: headers)
+          : challenge();
+      await pair();
+      expect(requests.last.url.path, '/api/whoami');
+      expect(controller.requiresTwoFactorCode, isFalse);
+      expect(controller.state, SessionState.signedOut);
+      expect(vault.saved, isNull);
+    });
+
+    test('a late challenge cannot follow the user to another server', () async {
+      final exchanging = Completer<void>();
+      final pending = Completer<http.Response>();
+      respond = (_) async {
+        exchanging.complete();
+        return pending.future;
+      };
+      final pairing = pair();
+      await exchanging.future;
+      const otherServer = 'https://other.example.com';
+      await controller.verifyServerAddress(otherServer);
+      pending.complete(challenge());
+      await pairing;
+      expect(controller.preparedOrigin, Uri.parse(otherServer));
+      expect(controller.requiresTwoFactorCode, isFalse);
+      expect(controller.errorMessage, isNull);
+      expect(vault.saved, isNull);
+    });
   });
 
   test('a token without both mobile scopes is not persisted', () async {

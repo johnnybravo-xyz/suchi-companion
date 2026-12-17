@@ -23,6 +23,7 @@ class _PairScreenState extends State<PairScreen> {
   final _server = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _twoFactorCode = TextEditingController();
   final _token = TextEditingController();
   final _serverFocus = FocusNode();
   bool _useToken = false;
@@ -34,8 +35,13 @@ class _PairScreenState extends State<PairScreen> {
   @override
   void initState() {
     super.initState();
-    _server.text = widget.session.origin?.toString() ?? '';
-    widget.session.addListener(_sessionChanged);
+    _attachSession();
+  }
+
+  void _attachSession() {
+    final session = widget.session;
+    _server.text = (session.preparedOrigin ?? session.origin)?.toString() ?? '';
+    session.addListener(_sessionChanged);
   }
 
   @override
@@ -43,17 +49,26 @@ class _PairScreenState extends State<PairScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.session != widget.session) {
       oldWidget.session.removeListener(_sessionChanged);
-      widget.session.addListener(_sessionChanged);
+      _clearCredentials();
+      _useToken = false;
+      _attachSession();
     }
   }
 
   void _sessionChanged() {
     _pairingGeneration++;
-    if (widget.session.state == SessionState.signedIn) {
-      _password.clear();
-      _token.clear();
-      _email.clear();
+    if (widget.session.preparedOrigin == null) {
+      _clearCredentials();
+    } else {
+      _twoFactorCode.clear();
     }
+  }
+
+  void _clearCredentials() {
+    _email.clear();
+    _password.clear();
+    _twoFactorCode.clear();
+    _token.clear();
   }
 
   @override
@@ -63,6 +78,7 @@ class _PairScreenState extends State<PairScreen> {
     _server.dispose();
     _email.dispose();
     _password.dispose();
+    _twoFactorCode.dispose();
     _token.dispose();
     _serverFocus.dispose();
     super.dispose();
@@ -70,10 +86,11 @@ class _PairScreenState extends State<PairScreen> {
 
   Future<void> _verifyServer() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final verified = await widget.session.verifyServerAddress(_server.text);
-    if (!mounted) return;
+    final session = widget.session;
+    final verified = await session.verifyServerAddress(_server.text);
+    if (!mounted || widget.session != session) return;
     if (verified) {
-      _server.text = widget.session.preparedOrigin.toString();
+      _server.text = session.preparedOrigin.toString();
       setState(() {});
     } else {
       _serverFocus.requestFocus();
@@ -92,6 +109,9 @@ class _PairScreenState extends State<PairScreen> {
         serverAddress: _server.text,
         email: _email.text,
         password: _password.text,
+        twoFactorCode: widget.session.requiresTwoFactorCode
+            ? _twoFactorCode.text
+            : null,
       );
     }
   }
@@ -269,6 +289,7 @@ class _PairScreenState extends State<PairScreen> {
       final authenticating = session.state == SessionState.verifying;
       final busy = authenticating || _readingPairingLink;
       final prepared = session.preparedOrigin;
+      final requiresCode = session.requiresTwoFactorCode;
       return Scaffold(
         body: SafeArea(
           child: AdaptiveCenteredContent(
@@ -458,6 +479,7 @@ class _PairScreenState extends State<PairScreen> {
                                       _useToken = selection.single;
                                       _password.clear();
                                       _token.clear();
+                                      session.clearPairingFeedback();
                                     }),
                             ),
                             const SizedBox(height: 8),
@@ -490,6 +512,8 @@ class _PairScreenState extends State<PairScreen> {
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
                                 autocorrect: false,
+                                onChanged: (_) =>
+                                    session.clearPairingFeedback(),
                                 decoration: const InputDecoration(
                                   labelText: 'Email address',
                                   prefixIcon: Icon(Icons.person_outline),
@@ -503,13 +527,49 @@ class _PairScreenState extends State<PairScreen> {
                                 obscureText: true,
                                 autocorrect: false,
                                 enableSuggestions: false,
-                                textInputAction: TextInputAction.done,
+                                textInputAction: requiresCode
+                                    ? TextInputAction.next
+                                    : TextInputAction.done,
                                 decoration: const InputDecoration(
                                   labelText: 'Password',
                                   prefixIcon: Icon(Icons.lock_outline),
                                 ),
-                                onSubmitted: busy ? null : (_) => _pair(),
+                                onChanged: (_) =>
+                                    session.clearPairingFeedback(),
+                                onSubmitted: busy || requiresCode
+                                    ? null
+                                    : (_) => _pair(),
                               ),
+                              if (requiresCode) ...[
+                                const SizedBox(height: 12),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: const Text(
+                                    'Enter the code from your authenticator app or use a recovery code.',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  key: const ValueKey('pair-two-factor-code'),
+                                  controller: _twoFactorCode,
+                                  enabled: !busy,
+                                  autofocus: true,
+                                  obscureText: true,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  enableIMEPersonalizedLearning: false,
+                                  keyboardType: TextInputType.visiblePassword,
+                                  autofillHints: const [
+                                    AutofillHints.oneTimeCode,
+                                  ],
+                                  textInputAction: TextInputAction.done,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Two-factor code',
+                                    prefixIcon: Icon(Icons.shield_outlined),
+                                  ),
+                                  onSubmitted: busy ? null : (_) => _pair(),
+                                ),
+                              ],
                             ],
                             const SizedBox(height: 13),
                             FilledButton(
@@ -547,7 +607,7 @@ class _PairScreenState extends State<PairScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Suchi Companion verifies product identity and API compatibility before credentials leave this device. Passwords are never stored.',
+                            'Suchi Companion verifies product identity and API compatibility before credentials leave this device. Passwords and two-factor codes are never stored.',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),

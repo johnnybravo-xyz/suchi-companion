@@ -72,6 +72,8 @@ Run a compatible Suchi server over HTTPS. In the web app, open **Settings →
 Mobile app**, create a one-use pairing code, then choose **Scan QR code** or
 **Paste pairing link** in Companion. Review the server address and device name
 before confirming.
+If you pair by password and Suchi asks for a second factor, enter an
+authenticator code or a recovery code.
 
 Release builds accept HTTPS origins only. Debug builds may use localhost or
 private-LAN HTTP for development. Redirects never receive mobile credentials.

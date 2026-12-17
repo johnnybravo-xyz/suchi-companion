@@ -34,7 +34,9 @@ final class AppServices {
     required this.folderImport,
     required this.thumbnails,
     required this.documentFiles,
-  });
+  }) {
+    session.addListener(_syncShareAccount);
+  }
 
   final ScanQueueStore queue;
   final AppSettingsController settings;
@@ -52,6 +54,16 @@ final class AppServices {
   bool _closed = false;
   Future<void> _lifecycleTail = Future<void>.value();
 
+  void _syncShareAccount() {
+    // The extension needs the paired owner even when uploads are paused.
+    // Loading and verification are transient, not changes of account.
+    if (session.state == SessionState.loading ||
+        session.state == SessionState.verifying) {
+      return;
+    }
+    unawaited(shareBridge.setAccount(session.identity));
+  }
+
   static Future<AppServices> create() async {
     final queue = await ScanQueueStore.open();
     AppServices? services;
@@ -65,6 +77,7 @@ final class AppServices {
       offlineDocuments = await OfflineDocumentStore.open(files: documentFiles);
       final network = ConnectivityNetworkMonitor();
       final backgroundUploads = BackgroundUploadScheduler(queue: queue);
+      final shareBridge = ShareBridge();
       late final SessionController session;
       late final UploadCoordinator uploads;
       late final ScanCaptureController capture;
@@ -116,7 +129,6 @@ final class AppServices {
         currentIdentity: currentIdentity,
         deviceOcrEnabled: () => !settings.serverOcrOnly,
       );
-      final shareBridge = ShareBridge();
       shareImport = ShareImportController(
         intake: shareBridge,
         queue: queue,
@@ -188,6 +200,7 @@ final class AppServices {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    session.removeListener(_syncShareAccount);
     await _lifecycleTail;
     await uploads.pause();
     await offlineDocuments.close();

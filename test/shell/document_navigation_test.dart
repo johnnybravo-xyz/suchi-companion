@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'package:suchi_companion/folders/folder_import_controller.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/app/app_services.dart';
 import 'package:suchi_companion/app/display_environment.dart';
+import 'package:suchi_companion/auth/account_identity.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
 import 'package:suchi_companion/detail/document_detail_screen.dart';
@@ -49,6 +51,7 @@ void main() {
   late _Archive archive;
   late _MutableNetwork network;
   late _MemoryVault vault;
+  late _ShareExtension shareBridge;
   bool servicesReady = false;
   bool returnCapture = false;
   late int scannerCalls;
@@ -103,7 +106,7 @@ void main() {
       serverAddress: 'https://suchi.example.com',
       token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
-    final shareBridge = ShareBridge();
+    shareBridge = _ShareExtension();
     final files = Directory('${temporary.path}/exports');
     await files.create();
     final documentFiles = DocumentFiles(
@@ -414,6 +417,62 @@ void main() {
       },
     );
   }
+
+  test('offline restore binds a new share until verified reconnect', () async {
+    archive.networkUnavailable = true;
+    await services.session.initialize();
+    expect(services.session.state, SessionState.offline);
+    final owner = services.session.identity!;
+    final bytes = utf8.encode('%PDF-1.4\n');
+    final file = await File('${temporary.path}/bill.pdf').writeAsBytes(bytes);
+    final digest = sha256.convert(bytes).toString();
+    shareBridge.batch = SharedBatch(
+      id: '33333333-3333-4333-8333-333333333333',
+      createdAt: DateTime.utc(2026),
+      account: shareBridge.account,
+      complete: true,
+      rejectedCount: 0,
+      items: [
+        SharedItem(
+          index: 0,
+          path: file.path,
+          name: 'bill.pdf',
+          mime: 'application/pdf',
+          size: bytes.length,
+          sha256: digest,
+        ),
+      ],
+    );
+    await services.uploads.start();
+    await services.shareImport.processPending();
+    final queued = (await services.queue.allUploads()).single;
+    expect(queued.state, 'queued');
+    expect(queueUploadBelongsToIdentity(queued, owner), isTrue);
+    expect(archive.requests.where((r) => r.method == 'POST'), isEmpty);
+
+    archive.uploadDigest = digest;
+    archive.uploadSize = bytes.length;
+    archive.networkUnavailable = false;
+    network.online = true;
+    await services.session.retryStoredCredentials();
+    expect((await database.uploadById(queued.id))?.state, 'duplicate');
+    expect(archive.requests.where((r) => r.method == 'POST'), hasLength(1));
+    expect(shareBridge.account, shareAccountKey(owner));
+    expect(await services.session.signOut(), isTrue);
+    expect(shareBridge.account, isEmpty);
+  });
+
+  test(
+    'a revoked pairing clears share ownership even during restore',
+    () async {
+      await services.session.initialize();
+      expect(shareBridge.account, isNotEmpty);
+      archive.revoked = true;
+      await services.session.retryStoredCredentials();
+      expect(services.session.state, SessionState.expired);
+      expect(shareBridge.account, isEmpty);
+    },
+  );
 
   testNavigation(
     'offline capture stays protected and account-bound until verified reconnect',
@@ -1462,6 +1521,7 @@ final class _Archive {
   final trashed = <int>{};
   bool failDetail = false;
   bool networkUnavailable = false;
+  bool revoked = false;
   bool refuseEdit = false;
   String? uploadDigest;
   int? uploadSize;
@@ -1513,6 +1573,7 @@ final class _Archive {
       case '/api/handshake':
         return _fixture('handshake.json');
       case '/api/whoami':
+        if (revoked) return http.Response('{}', 401);
         return _fixture('whoami.json');
       case '/api/jd/categories/':
         return _fixture('jd-categories.json');
@@ -1609,6 +1670,24 @@ http.Response _json(Object body, {int status = 200}) => http.Response(
   status,
   headers: {'content-type': 'application/json'},
 );
+
+final class _ShareExtension extends ShareBridge {
+  String account = '';
+  SharedBatch? batch;
+
+  @override
+  Future<void> setAccount(AccountIdentity? identity) async {
+    account = identity == null ? '' : shareAccountKey(identity);
+  }
+
+  @override
+  Future<List<SharedBatch>> pending() async => [?batch];
+
+  @override
+  Future<void> discard(String batchId) async {
+    if (batch?.id == batchId) batch = null;
+  }
+}
 
 final class _MemoryVault implements CredentialVault {
   StoredCredentials? credentials;

@@ -40,6 +40,26 @@ void main() {
     if (await temporary.exists()) await temporary.delete(recursive: true);
   });
 
+  test('a share saved before pairing requires explicit assignment', () async {
+    final item = await _item(temporary, 0, 'bill.pdf', _pdf);
+    final intake = _FakeIntake([
+      _batch([item], account: ''),
+    ]);
+    addTearDown(intake.controller.close);
+    final controller = ShareImportController(
+      intake: intake,
+      queue: queue,
+      currentIdentity: () =>
+          AccountIdentity(origin: _origin, userId: 7, systemId: 1),
+    );
+    addTearDown(controller.close);
+    await controller.processPending();
+    final upload = (await database.allUploads()).single;
+    expect(upload.state, 'unassigned');
+    expect(upload.identityUserId, isNull);
+    expect(intake.discarded, [_batchId]);
+  });
+
   test('discards native batch only after every item is durable', () async {
     final first = await _item(temporary, 0, 'first.pdf', _pdf);
     final second = await _item(temporary, 1, 'second.pdf', _pdf);
@@ -802,8 +822,10 @@ SharedBatch _batch(
   int rejected = 0,
   bool complete = true,
   String id = _batchId,
+  String? account,
 }) => SharedBatch(
   id: id,
+  account: account,
   createdAt: DateTime.utc(2026),
   items: items,
   rejectedCount: rejected,

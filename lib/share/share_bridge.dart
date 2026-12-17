@@ -1,9 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+
+import '../auth/account_identity.dart';
 
 const shareChannelName = 'page.suchi.companion/share';
 const maxSharedItems = 20;
+
+String shareAccountKey(AccountIdentity identity) => sha256
+    .convert(utf8.encode(jsonEncode(identity.storageKeyParts)))
+    .toString();
 
 final RegExp _batchIdPattern = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
@@ -42,6 +51,7 @@ class SharedBatch {
     required this.items,
     required this.rejectedCount,
     required this.complete,
+    this.account,
   });
 
   final String id;
@@ -49,6 +59,7 @@ class SharedBatch {
   final List<SharedItem> items;
   final int rejectedCount;
   final bool complete;
+  final String? account;
 }
 
 class ShareFailure implements Exception {
@@ -87,6 +98,18 @@ class ShareBridge implements ShareIntake {
 
   @override
   Stream<void> get events => _events.stream;
+
+  Future<void> setAccount(AccountIdentity? identity) async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'setAccount',
+        identity == null ? null : shareAccountKey(identity),
+      );
+    } on PlatformException {
+      // App Group storage can be unavailable. Don't block sign-in or sign-out.
+    }
+  }
 
   @override
   Future<List<SharedBatch>> pending() async {
@@ -176,6 +199,7 @@ class ShareBridge implements ShareIntake {
     final rawItems = value['items'];
     final rejectedCount = value['rejected_count'];
     final complete = value['complete'];
+    final account = value['account'];
     if (id is! String ||
         !_batchIdPattern.hasMatch(id) ||
         createdAt is! int ||
@@ -184,7 +208,10 @@ class ShareBridge implements ShareIntake {
         rawItems.length > maxSharedItems ||
         rejectedCount is! int ||
         rejectedCount < 0 ||
-        complete is! bool) {
+        complete is! bool ||
+        (account != null &&
+            (account is! String ||
+                account.isNotEmpty && !_sha256Pattern.hasMatch(account)))) {
       throw const FormatException('Share intake returned invalid metadata.');
     }
 
@@ -236,6 +263,7 @@ class ShareBridge implements ShareIntake {
       items: items,
       rejectedCount: rejectedCount,
       complete: complete,
+      account: account as String?,
     );
   }
 

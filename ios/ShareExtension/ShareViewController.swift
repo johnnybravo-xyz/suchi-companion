@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import UIKit
 import UniformTypeIdentifiers
@@ -26,7 +27,7 @@ final class ShareViewController: UIViewController {
     statusLabel.numberOfLines = 0
     statusLabel.textColor = titleLabel.textColor
 
-    detailLabel.text = "You can return to the sharing app while Suchi Companion keeps the retained copy."
+    detailLabel.text = "Preparing your documents for Suchi."
     detailLabel.font = .preferredFont(forTextStyle: .body)
     detailLabel.adjustsFontForContentSizeCategory = true
     detailLabel.numberOfLines = 0
@@ -89,9 +90,15 @@ final class ShareViewController: UIViewController {
     stagingFinished = true
     view.viewWithTag(101)?.removeFromSuperview()
     if outcome.savedCount > 0 {
-      statusLabel.text = "Saved to Suchi Companion"
-      detailLabel.text =
-        "Open or return to Suchi Companion. \(outcome.savedCount) supported item\(outcome.savedCount == 1 ? "" : "s") retained."
+      statusLabel.text = outcome.scheduled ? "Upload queued" : "Saved on this device"
+      let count = outcome.savedCount == 1 ? "1 document" : "\(outcome.savedCount) documents"
+      if outcome.scheduled {
+        detailLabel.text = "\(count) saved. Suchi will upload when iOS allows background activity."
+      } else if outcome.storageFailed {
+        detailLabel.text = "Saving was interrupted. Open Suchi Companion to check your documents."
+      } else {
+        detailLabel.text = "\(count) saved. Open Suchi Companion to finish uploading."
+      }
       if outcome.rejectedCount > 0 {
         detailLabel.text? +=
           " \(outcome.rejectedCount) unsupported or unavailable item\(outcome.rejectedCount == 1 ? "" : "s") skipped."
@@ -119,6 +126,7 @@ private struct ShareStagingOutcome {
   let savedCount: Int
   let rejectedCount: Int
   let storageFailed: Bool
+  var scheduled = false
 }
 
 private final class ShareExtensionStager {
@@ -127,13 +135,13 @@ private final class ShareExtensionStager {
     let batchId = UUID().uuidString.lowercased()
     let directory: URL
     var manifest: SuchiShareManifest
+    let lock: Int32
 
     do {
       guard let root = try SuchiShareStorage.appGroupRoot(create: true) else {
         throw SuchiShareStorageError.storageUnavailable
       }
       directory = try SuchiShareStorage.directChild(named: batchId, of: root)
-      try SuchiShareStorage.createProtectedDirectory(directory)
       var rejected = Array(providers.indices.dropFirst(SuchiShareConstants.maximumItems))
       if providers.isEmpty {
         rejected = [0]
@@ -146,8 +154,18 @@ private final class ShareExtensionStager {
         rejectedCount: rejected.count,
         rejectedIndices: rejected,
         complete: false,
-        items: []
+        items: [],
+        account: SuchiShareStorage.account(in: root)
       )
+      try SuchiShareStorage.createProtectedDirectory(directory, protection: manifest.protection)
+      // Another share's background task may already be reading the App Group.
+      lock = Darwin.open(directory.path, O_RDONLY | O_EXLOCK | O_NONBLOCK)
+      guard lock >= 0 else { throw SuchiShareStorageError.storageUnavailable }
+    } catch {
+      return ShareStagingOutcome(savedCount: 0, rejectedCount: providers.count, storageFailed: true)
+    }
+    defer { Darwin.close(lock) }
+    do {
       try SuchiShareStorage.atomicWrite(manifest, in: directory)
     } catch {
       return ShareStagingOutcome(savedCount: 0, rejectedCount: providers.count, storageFailed: true)
@@ -158,7 +176,8 @@ private final class ShareExtensionStager {
         let item = try await SuchiShareProviderLoader.retain(
           provider: provider,
           index: index,
-          in: directory
+          in: directory,
+          protection: manifest.protection
         )
         manifest.items.append(item)
         manifest.items.sort { $0.index < $1.index }
@@ -189,11 +208,21 @@ private final class ShareExtensionStager {
     manifest.complete = true
     do {
       try SuchiShareStorage.atomicWrite(manifest, in: directory)
-      return ShareStagingOutcome(
+      var outcome = ShareStagingOutcome(
         savedCount: manifest.items.count,
         rejectedCount: manifest.rejectedCount,
         storageFailed: false
       )
+      flock(lock, LOCK_UN)
+      if !manifest.items.isEmpty, manifest.readyForBackground {
+        do {
+          try await SuchiShareStorage.requestImport()
+          outcome.scheduled = true
+        } catch {
+          // Keep the completed batch for the next foreground import.
+        }
+      }
+      return outcome
     } catch {
       return ShareStagingOutcome(
         savedCount: manifest.items.count,

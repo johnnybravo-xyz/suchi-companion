@@ -31,6 +31,15 @@ final class RunnerTests: XCTestCase {
     }
   }
 
+  func testShareImportHasLaunchHandlerBeforeSubmission() async throws {
+    do {
+      try await SuchiShareStorage.requestImport()
+      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: SuchiShareConstants.importTask)
+    } catch let error as BGTaskScheduler.Error {
+      XCTAssertEqual(error.code, .unavailable)
+    }
+  }
+
   func testContinuedUploadHasLaunchHandlerBeforeSubmission() throws {
     let id = "page.suchi.companion.background-upload.continued.queue"
     let request = BGContinuedProcessingTaskRequest(
@@ -199,6 +208,7 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(manifest.rejectedIndices, [1, 2])
     XCTAssertEqual(manifest.items.map(\.index), [0])
     XCTAssertEqual(manifest.items.first?.mime, "image/png")
+    XCTAssertTrue(try channel.importPendingBatches(headless: true).isEmpty)
     let pending = try XCTUnwrap(channel.importPendingBatches().first)
     XCTAssertEqual(pending["batch_id"] as? String, batchId)
     XCTAssertEqual(pending["rejected_count"] as? Int, 2)
@@ -288,6 +298,44 @@ final class RunnerTests: XCTestCase {
     }
   }
 
+  func testBackgroundImportKeepsOriginalAccountAndSkipsActiveShares() throws {
+    let group = temporaryRoot.appendingPathComponent("group", isDirectory: true)
+    let host = temporaryRoot.appendingPathComponent("host", isDirectory: true)
+    let channel = ShareChannel(appGroupRoot: group, hostRoot: host)
+    try SuchiShareStorage.createProtectedDirectory(group)
+    let account = String(repeating: "a", count: 64)
+    try SuchiShareStorage.setAccount(account, in: group)
+    let batchId = UUID().uuidString.lowercased()
+    let directory = group.appendingPathComponent(batchId, isDirectory: true)
+    try SuchiShareStorage.createProtectedDirectory(directory)
+    let source = temporaryRoot.appendingPathComponent("original.png")
+    try validPNG().write(to: source)
+    let payload = directory.appendingPathComponent("item-000.payload")
+    let file = try SuchiShareStorage.copyAndInspect(from: source, to: payload)
+    let manifest = SuchiShareManifest(
+      version: SuchiShareConstants.manifestVersion, batchId: batchId, createdAt: 1,
+      inputCount: 1, rejectedCount: 0, rejectedIndices: [], complete: true,
+      items: [SuchiShareItem(
+        index: 0, path: payload.lastPathComponent, mime: file.mime,
+        name: "original.png", size: file.size, sha256: file.sha256
+      )],
+      account: SuchiShareStorage.account(in: group)
+    )
+    try SuchiShareStorage.atomicWrite(manifest, in: directory)
+    try SuchiShareStorage.setAccount(nil, in: group)
+    XCTAssertEqual(SuchiShareStorage.account(in: group), "")
+    let lock = Darwin.open(directory.path, O_RDONLY | O_EXLOCK | O_NONBLOCK)
+    XCTAssertGreaterThanOrEqual(lock, 0)
+    defer { Darwin.close(lock) }
+    XCTAssertTrue(try channel.importPendingBatches(headless: true).isEmpty)
+    flock(lock, LOCK_UN)
+    let batch = try XCTUnwrap(channel.importPendingBatches(headless: true).first)
+    XCTAssertEqual(batch["account"] as? String, account)
+    let items = try XCTUnwrap(batch["items"] as? [[String: Any]])
+    let path = try XCTUnwrap(items.first?["path"] as? String)
+    XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), validPNG())
+  }
+
   func testAppGroupBatchImportsVerifiedBytesAndInterruptedReceipts() throws {
     let batchId = UUID().uuidString.lowercased()
     let groupRoot = temporaryRoot.appendingPathComponent("app-group", isDirectory: true)
@@ -320,10 +368,9 @@ final class RunnerTests: XCTestCase {
     )
     try SuchiShareStorage.atomicWrite(manifest, in: groupBatch)
 
-    let batches = try ShareChannel(
-      appGroupRoot: groupRoot,
-      hostRoot: hostRoot
-    ).importPendingBatches()
+    let channel = ShareChannel(appGroupRoot: groupRoot, hostRoot: hostRoot)
+    XCTAssertTrue(try channel.importPendingBatches(headless: true).isEmpty)
+    let batches = try channel.importPendingBatches()
     let imported = try XCTUnwrap(
       batches.first { $0["batch_id"] as? String == batchId }
     )

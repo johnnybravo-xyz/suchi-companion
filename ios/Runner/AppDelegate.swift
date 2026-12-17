@@ -5,7 +5,7 @@ import workmanager_apple
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let scanChannel = ScanChannel()
-  private let shareChannel = ShareChannel()
+  private static let shareChannel = ShareChannel()
   private static let storageChannel = StorageChannel()
   private let documentChannel = DocumentChannel()
   private let pairingChannel = PairingChannel()
@@ -28,9 +28,11 @@ import workmanager_apple
       if let registrar = registry.registrar(forPlugin: "SuchiBackgroundFiles") {
         let messenger = registrar.messenger()
         AppDelegate.storageChannel.register(binaryMessenger: messenger)
+        AppDelegate.shareChannel.register(binaryMessenger: messenger, headless: true)
         AppDelegate.folderChannel.register(binaryMessenger: messenger, headless: true)
       }
     }
+    WorkmanagerPlugin.registerBGProcessingTask(withIdentifier: SuchiShareConstants.importTask)
     WorkmanagerPlugin.registerBGProcessingTask(
       withIdentifier: "page.suchi.companion.background-upload.processing"
     )
@@ -51,7 +53,7 @@ import workmanager_apple
     scanChannel.register(
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
-    shareChannel.register(
+    Self.shareChannel.register(
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     Self.storageChannel.register(

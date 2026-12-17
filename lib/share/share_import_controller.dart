@@ -29,6 +29,7 @@ final class ShareImportController extends ChangeNotifier {
     required this._intake,
     required this._queue,
     required this._currentIdentity,
+    this._hasPermit,
   });
 
   static const _emptySummary = ShareImportSummary(
@@ -41,6 +42,7 @@ final class ShareImportController extends ChangeNotifier {
       'Shared documents could not be imported. Try again.';
 
   final ShareIntake _intake;
+  final Future<bool> Function()? _hasPermit;
   final ScanQueueStore _queue;
   final AccountIdentity? Function() _currentIdentity;
 
@@ -185,11 +187,10 @@ final class ShareImportController extends ChangeNotifier {
     String? errorMessage;
     final identity = _currentIdentity();
     try {
-      // OS shares use the account at lookup start. Picker batches use the
-      // durable owner claim, even after a process restart.
       _setPhase(ShareImportPhase.checking, generation);
       final batches = await _intake.pending();
-      if (!_claimsReconciled) {
+      // A background pass sees only completed, account-bound extension shares.
+      if (_hasPermit == null && !_claimsReconciled) {
         try {
           await _queue.reconcileShareBatchClaims(
             batches.map((batch) => batch.id).toSet(),
@@ -199,23 +200,34 @@ final class ShareImportController extends ChangeNotifier {
           errorMessage = _importError;
         }
       }
+      String? account;
       for (final batch in batches) {
+        final bound = batch.account?.isNotEmpty == true;
+        if (_hasPermit != null && (!bound || !await _hasPermit())) continue;
+        if (bound) {
+          if (identity == null) continue;
+          account ??= shareAccountKey(identity);
+          if (batch.account != account) continue;
+        }
         final AccountIdentity? owner;
         try {
-          owner = await _queue.shareBatchClaim(batch.id);
+          owner = bound ? identity : await _queue.shareBatchClaim(batch.id);
         } catch (_) {
           errorMessage = _importError;
           continue; // Never interpret a corrupt owner claim as an OS share.
         }
         if (owner != null && _currentIdentity() != owner) continue;
-        if (owner != null &&
+        if (!bound &&
+            owner != null &&
             (batch.items.length + batch.rejectedCount > maxSharedItems ||
                 batch.items.any((item) => item.index >= maxSharedItems))) {
           errorMessage = _importError;
           continue;
         }
         if (!batch.complete) continue;
-        final batchIdentity = owner ?? identity;
+        // An unpaired extension share needs explicit assignment, even if
+        // the user has since paired. Android and pickers use their usual rules.
+        final batchIdentity = owner ?? (batch.account == '' ? null : identity);
         rejected += batch.rejectedCount;
         var batchFailed = false;
         var ownerChanged = false;
@@ -299,7 +311,7 @@ final class ShareImportController extends ChangeNotifier {
               (owner == null || _currentIdentity() == owner)) {
             try {
               await _intake.discard(batch.id);
-              if (owner != null) {
+              if (owner != null && !bound) {
                 await _queue.removeShareBatchClaim(batch.id);
               }
             } catch (_) {

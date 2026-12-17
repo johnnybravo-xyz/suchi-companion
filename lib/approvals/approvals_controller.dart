@@ -158,44 +158,38 @@ final class ApprovalsController extends ChangeNotifier {
     }
   }
 
-  Future<void> resolveApproval(int id, String choice) async {
+  Future<bool> resolveApproval(int id, String choice) async {
     final client = _client;
     final identity = _identity;
-    ApprovalTask? approval;
-    for (final candidate in _approvals) {
-      if (candidate.id == id) {
-        approval = candidate;
-        break;
-      }
-    }
     if (_disposed ||
         client == null ||
         identity == null ||
         _busyApprovalIds.contains(id) ||
-        approval == null ||
-        !approval.choices.contains(choice)) {
-      return;
+        !_approvals.any((entry) => entry.id == id && entry.canChoose(choice))) {
+      return false;
     }
     final accountGeneration = _accountGeneration;
     _busyApprovalIds = {..._busyApprovalIds, id};
     notifyListeners();
     try {
       await client.resolveApproval(id, choice);
-      if (!_current(identity, client, accountGeneration)) return;
+      if (!_current(identity, client, accountGeneration)) return false;
       _approvals = List.unmodifiable(
         _approvals.where((entry) => entry.id != id),
       );
       _approvalError = null;
       notifyListeners();
       await reload();
+      return _current(identity, client, accountGeneration);
     } on ApiException catch (error) {
-      if (!_current(identity, client, accountGeneration)) return;
+      if (!_current(identity, client, accountGeneration)) return false;
       if (error.expiresSession) {
         await session.expire(error);
-        return;
+        return false;
       }
       if (_reviewChanged(error)) await reload();
       if (_current(identity, client, accountGeneration)) rethrow;
+      return false;
     } finally {
       if (_current(identity, client, accountGeneration)) {
         _busyApprovalIds = {..._busyApprovalIds}..remove(id);
@@ -204,34 +198,40 @@ final class ApprovalsController extends ChangeNotifier {
     }
   }
 
-  Future<void> resolveDate(int id, ReviewDecision decision) async {
+  Future<bool> resolveDate(int id, ReviewDecision decision) async {
     final client = _client;
     final identity = _identity;
     if (_disposed ||
         client == null ||
         identity == null ||
         _busyDateIds.contains(id) ||
-        !_dates.any((entry) => entry.id == id)) {
-      return;
+        !_dates.any(
+          (entry) =>
+              entry.id == id &&
+              (decision == ReviewDecision.dismiss || entry.sourceCurrent),
+        )) {
+      return false;
     }
     final accountGeneration = _accountGeneration;
     _busyDateIds = {..._busyDateIds, id};
     notifyListeners();
     try {
       await client.resolvePendingDate(id, decision);
-      if (!_current(identity, client, accountGeneration)) return;
+      if (!_current(identity, client, accountGeneration)) return false;
       _dates = List.unmodifiable(_dates.where((entry) => entry.id != id));
       _dateError = null;
       notifyListeners();
       await reload();
+      return _current(identity, client, accountGeneration);
     } on ApiException catch (error) {
-      if (!_current(identity, client, accountGeneration)) return;
+      if (!_current(identity, client, accountGeneration)) return false;
       if (error.expiresSession) {
         await session.expire(error);
-        return;
+        return false;
       }
       if (_reviewChanged(error)) await reload();
       if (_current(identity, client, accountGeneration)) rethrow;
+      return false;
     } finally {
       if (_current(identity, client, accountGeneration)) {
         _busyDateIds = {..._busyDateIds}..remove(id);

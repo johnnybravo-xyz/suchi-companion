@@ -223,6 +223,32 @@ void main() {
     },
   );
 
+  test('legacy reviewed dates export as exact days', () async {
+    final client = SuchiClient(
+      origin: origin,
+      token: 'a' * 64,
+      httpClient: MockClient((request) async {
+        expect(request.url.queryParameters['precision'], 'day');
+        return http.Response(
+          jsonEncode({
+            'count': 2,
+            'results': [
+              {...row, 'id': 80, 'reviewed_at': null},
+              {
+                ...row,
+                'value': {'date': '2028-02-29'},
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    final dates = await client.reviewedDates(document);
+    expect(unfold(file(event: dates.single)), unfold(file()));
+  });
+
   test(
     'never exports unreviewed, partial, impossible or out-of-scope days',
     () {
@@ -235,7 +261,7 @@ void main() {
           'value': {'date': '2028-02-01', 'precision': 'month'},
         },
         {
-          'value': {'date': '2028-02-29'},
+          'value': {'date': '2028-02-29', 'precision': null},
         },
         {
           'value': {'date': '9999-12-31', 'precision': 'day'},
@@ -257,6 +283,13 @@ void main() {
         {'document_sensitivity': 'restricted'},
         {'role': 'deadline'},
         {'id': 0},
+        {
+          'value': {'date': '2028-02-28'},
+        },
+        {
+          'value': {'date': '2027-02-29'},
+          'sort_value': '2027-02-29',
+        },
         for (final day in [
           '0000-01-01',
           '2027-02-29',

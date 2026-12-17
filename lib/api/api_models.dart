@@ -1035,7 +1035,9 @@ final class ApprovalTask {
       documentTitle: documentTitle,
       stateKey: _nonEmptyString(json, 'state_key'),
       assignee: _nonEmptyString(json, 'assignee'),
-      prompt: _nonEmptyString(json, 'prompt'),
+      prompt: approvalName == 'document-change'
+          ? _nonEmptyString(json, 'prompt')
+          : _string(json, 'prompt'),
       approvalName: approvalName,
       choices: List.unmodifiable(choices),
       status: status,
@@ -1059,6 +1061,12 @@ final class ApprovalTask {
   final int? deadlineAt;
   final int createdAt;
   final DocumentChangeApproval? documentChange;
+
+  bool canChoose(String choice) =>
+      choices.contains(choice) &&
+      (choice != 'apply' ||
+          approvalName != 'document-change' ||
+          documentChange?.canApply == true);
 }
 
 final class DocumentChangeApproval {
@@ -1136,8 +1144,10 @@ final class DocumentChangeApproval {
           return _nonEmptyString(sourceJson, 'title');
         })
         .toList(growable: false);
+    final reviewConflict = _boolean(rawVars, 'review_conflict');
     final fieldName = _optionalString(rawVars, 'field_name');
     if (field == DocumentChangeField.customField &&
+        (!reviewConflict || rawVars.containsKey('field_name')) &&
         (fieldName == null || fieldName.trim().isEmpty)) {
       throw const ApiFormatException(
         'custom field approval must include its field name',
@@ -1154,7 +1164,7 @@ final class DocumentChangeApproval {
       source: source,
       threshold: threshold,
       sourceCurrent: _boolean(rawVars, 'source_current'),
-      reviewConflict: _boolean(rawVars, 'review_conflict'),
+      reviewConflict: reviewConflict,
       evidenceSources: List.unmodifiable(evidenceSources),
     );
   }
@@ -1170,6 +1180,8 @@ final class DocumentChangeApproval {
   final bool sourceCurrent;
   final bool reviewConflict;
   final List<String> evidenceSources;
+
+  bool get canApply => sourceCurrent && !reviewConflict;
 }
 
 const _dateRoles = {
@@ -1204,7 +1216,9 @@ final class ReviewedDate {
     final reviewedAt = _optionalPositiveInteger(row, 'reviewed_at');
     if (reviewedAt == null) return null;
     final data = _object(row['value'], 'calendar date value');
-    if (data['precision'] != 'day') return null;
+    if (data.containsKey('precision') && data['precision'] != 'day') {
+      return null;
+    }
     final role = _string(row, 'role');
     final day = _string(data, 'date');
     if (!_dateRoles.contains(role) || _string(row, 'sort_value') != day) {
@@ -1247,6 +1261,7 @@ final class PendingDateReview {
     required this.precision,
     required this.score,
     required this.reason,
+    required this.sourceCurrent,
     required this.extractor,
     required this.rawText,
     required this.evidenceText,
@@ -1267,7 +1282,9 @@ final class PendingDateReview {
     }
     final dateJson = _object(json['value'], 'pending date value');
     final dateValue = _string(dateJson, 'date');
-    final precision = _string(dateJson, 'precision');
+    final precision = dateJson.containsKey('precision')
+        ? _string(dateJson, 'precision')
+        : 'day';
     if (precision != 'day' && precision != 'month' && precision != 'year') {
       throw const ApiFormatException(
         'pending date review precision is unsupported',
@@ -1292,18 +1309,19 @@ final class PendingDateReview {
       );
     }
     final reason = _string(json, 'reason');
-    if (reason != 'important_fact' && reason != 'low_confidence') {
+    final sourceCurrent = _boolean(json, 'source_current');
+    if (sourceCurrent
+        ? reason != 'important_fact' && reason != 'low_confidence'
+        : reason != 'source_changed') {
       throw const ApiFormatException(
-        'pending date review reason is unsupported',
+        'pending date review reason is inconsistent with its source',
       );
     }
-    if (_string(json, 'policy_version') != 'review-first-v1' ||
-        !_boolean(json, 'source_current')) {
+    if (_string(json, 'policy_version') != 'review-first-v1') {
       throw const ApiFormatException(
-        'pending date review source is not current',
+        'pending date review policy is unsupported',
       );
     }
-    _nonEmptyString(json, 'extractor');
     _positiveInteger(json, 'extraction_version');
     _nonNegativeInteger(json, 'created_at');
     _nonNegativeInteger(json, 'updated_at');
@@ -1320,6 +1338,7 @@ final class PendingDateReview {
       precision: precision,
       score: score,
       reason: reason,
+      sourceCurrent: sourceCurrent,
       extractor: _nonEmptyString(json, 'extractor'),
       rawText: _optionalString(json, 'raw_text') ?? '',
       evidenceText: _string(json, 'evidence_text'),
@@ -1336,6 +1355,7 @@ final class PendingDateReview {
   final String precision;
   final double score;
   final String reason;
+  final bool sourceCurrent;
   final String extractor;
   final String rawText;
   final String evidenceText;

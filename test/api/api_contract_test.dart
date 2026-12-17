@@ -230,6 +230,50 @@ void main() {
   });
 
   group('approval review contracts', () {
+    for (final incomplete in [false, true]) {
+      test(
+        'pending dates follow all pages (incomplete: $incomplete)',
+        () async {
+          final client = SuchiClient(
+            origin: _origin,
+            token: _token,
+            httpClient: MockClient((request) async {
+              final page = int.parse(request.url.queryParameters['page']!);
+              final body =
+                  _fixture('intelligence-pending-dates.json')!
+                      as Map<String, dynamic>;
+              body['count'] = 2;
+              final rows = body['results'] as List;
+              if (page == 2 && incomplete) {
+                rows.clear();
+              } else {
+                (rows.single as Map)['id'] = page;
+              }
+              return http.Response(
+                jsonEncode(body),
+                200,
+                headers: {'content-type': 'application/json'},
+              );
+            }),
+          );
+          if (incomplete) {
+            await expectLater(
+              client.listPendingDates(),
+              throwsA(
+                isA<ApiException>().having(
+                  (e) => e.kind,
+                  'kind',
+                  ApiFailureKind.malformedResponse,
+                ),
+              ),
+            );
+          } else {
+            expect((await client.listPendingDates()).map((d) => d.id), [1, 2]);
+          }
+        },
+      );
+    }
+
     test('uses bounded generic approval and date feeds', () async {
       final requests = <Uri>[];
       final client = SuchiClient(

@@ -101,8 +101,11 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     final generation = _generation;
     final change = review.documentChange;
     try {
-      await widget.controller.resolveApproval(review.id, choice);
-      if (!_current(generation)) return;
+      final resolved = await widget.controller.resolveApproval(
+        review.id,
+        choice,
+      );
+      if (!resolved || !_current(generation)) return;
       final fieldLabel = change == null ? null : _fieldLabel(change);
       _showNotice(switch (choice) {
         'apply' when change?.field == DocumentChangeField.tag =>
@@ -128,8 +131,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   ) async {
     final generation = _generation;
     try {
-      await widget.controller.resolveDate(review.id, decision);
-      if (!_current(generation)) return;
+      final resolved = await widget.controller.resolveDate(review.id, decision);
+      if (!resolved || !_current(generation)) return;
       _showNotice(
         decision == ReviewDecision.accept
             ? 'Date added to Calendar.'
@@ -235,13 +238,20 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           ),
           const SizedBox(height: 6),
           if (change == null)
-            Text(review.prompt)
+            Text(
+              review.prompt.trim().isEmpty
+                  ? '${review.approvalName} · ${review.stateKey.replaceAll('_', ' ')}'
+                  : review.prompt,
+            )
           else ...[
             _changeValues(_currentValue(change), _proposedValue(change)),
             const SizedBox(height: 10),
             _score(change.score),
           ],
           const SizedBox(height: 10),
+          if (review.approvalName == 'document-change' &&
+              change?.canApply != true)
+            const Text('This change can no longer be applied.'),
           _details(
             key: ValueKey(
               change == null
@@ -253,9 +263,6 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                 _detailSummary('Why this was suggested', _sourceLabel(source)),
               if (review.deadlineAt case final deadline?)
                 _detailLine('Deadline', _deadline(deadline)),
-              if (change != null &&
-                  (!change.sourceCurrent || change.reviewConflict))
-                _detailLine('Status', 'Document changed'),
               if (change != null && change.evidenceSources.isNotEmpty)
                 _detailGroup('Similar documents', change.evidenceSources),
               if (change == null) _detailLine('Workflow', review.approvalName),
@@ -285,6 +292,10 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           _changeValues('Not in Calendar', _dateLabel(review)),
           const SizedBox(height: 10),
           _score(review.score),
+          if (!review.sourceCurrent) ...[
+            const SizedBox(height: 10),
+            const Text('The document changed. You can only dismiss this date.'),
+          ],
           _details(
             key: ValueKey('date-details-${review.id}'),
             children: [
@@ -300,7 +311,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
             dismissKey: ValueKey('dismiss-date-${review.id}'),
             acceptKey: ValueKey('accept-date-${review.id}'),
             onDismiss: () => _resolveDate(review, ReviewDecision.dismiss),
-            onAccept: () => _resolveDate(review, ReviewDecision.accept),
+            onAccept: review.sourceCurrent
+                ? () => _resolveDate(review, ReviewDecision.accept)
+                : null,
           ),
         ],
       ),
@@ -452,9 +465,14 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         dismissKey: ValueKey('dismiss-document-change-${review.id}'),
         acceptKey: ValueKey('accept-document-change-${review.id}'),
         onDismiss: () => _resolveApproval(review, 'reject'),
-        onAccept: () => _resolveApproval(review, 'apply'),
+        onAccept: review.canChoose('apply')
+            ? () => _resolveApproval(review, 'apply')
+            : null,
       );
     }
+    VoidCallback? action(String choice) => busy || !review.canChoose(choice)
+        ? null
+        : () => _resolveApproval(review, choice);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -466,9 +484,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
               ),
-              onPressed: busy
-                  ? null
-                  : () => _resolveApproval(review, review.choices[index]),
+              onPressed: action(review.choices[index]),
               child: busy
                   ? const SizedBox.square(
                       dimension: 18,
@@ -482,9 +498,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
               ),
-              onPressed: busy
-                  ? null
-                  : () => _resolveApproval(review, review.choices[index]),
+              onPressed: action(review.choices[index]),
               child: Text(_choiceLabel(review.choices[index])),
             ),
         ],
@@ -497,7 +511,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     required Key dismissKey,
     required Key acceptKey,
     required VoidCallback onDismiss,
-    required VoidCallback onAccept,
+    required VoidCallback? onAccept,
   }) => Row(
     children: [
       Expanded(
@@ -563,7 +577,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         DocumentChangeField.correspondent => 'Correspondent',
         DocumentChangeField.tag => 'Tag',
         DocumentChangeField.language => 'Language',
-        DocumentChangeField.customField => change.fieldName!,
+        DocumentChangeField.customField => change.fieldName ?? 'Custom field',
       };
 
   static String _currentValue(DocumentChangeApproval change) {

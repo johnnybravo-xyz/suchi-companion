@@ -756,21 +756,29 @@ final class SuchiClient {
   }
 
   Future<List<PendingDateReview>> listPendingDates() async {
-    final response = await _request(
-      'GET',
-      '/api/intelligence/',
-      query: const {
-        'type': 'date',
-        'status': 'pending',
-        'page': '1',
-        'page_size': '500',
-      },
-      timeout: _readTimeout,
-    );
-    return _parseSuccess(
-      response,
-      (value) => PageEnvelope.fromJson(value, PendingDateReview.fromJson),
-    ).results;
+    final dates = <PendingDateReview>[];
+    for (var page = 1; ; page++) {
+      final response = await _request(
+        'GET',
+        '/api/intelligence/',
+        query: {
+          'type': 'date',
+          'status': 'pending',
+          'page': '$page',
+          'page_size': '500',
+        },
+        timeout: _readTimeout,
+      );
+      final result = _parseSuccess(
+        response,
+        (value) => PageEnvelope.fromJson(value, PendingDateReview.fromJson),
+      );
+      dates.addAll(result.results);
+      if (dates.length >= result.count) return dates;
+      if (result.results.isEmpty || page >= 50) {
+        throw _malformed(response, 'Suchi returned incomplete date reviews.');
+      }
+    }
   }
 
   Future<ReviewMutationResult> resolvePendingDate(
@@ -819,7 +827,11 @@ final class SuchiClient {
       throw ApiException(
         kind: code == 'forbidden'
             ? ApiFailureKind.forbidden
-            : code == 'conflict' || code == 'stale_source'
+            : const {
+                'conflict',
+                'stale_source',
+                'invalid_evidence',
+              }.contains(code)
             ? ApiFailureKind.conflict
             : ApiFailureKind.rejected,
         message: 'Suchi did not confirm the date review.',

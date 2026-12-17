@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/approvals/approvals_controller.dart';
 import 'package:suchi_companion/approvals/approvals_screen.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
@@ -33,6 +34,14 @@ void main() {
   tearDown(() async {
     await harness.close();
   });
+
+  Future<ApprovalsController> openReviews(WidgetTester tester) async {
+    await _pumpShell(tester, harness);
+    await tester.tap(find.byKey(const ValueKey('approvals-inbox-card')));
+    await tester.pumpAndSettle();
+    final screen = tester.widget<ApprovalsScreen>(find.byType(ApprovalsScreen));
+    return screen.controller;
+  }
 
   testWidgets(
     'profile opens account details without losing Inbox or Documents',
@@ -437,6 +446,159 @@ void main() {
     await _unmountShell(tester);
   });
 
+  testWidgets('stale legacy days are dismissal-only beside current dates', (
+    tester,
+  ) async {
+    backend.approvals.clear();
+    backend.dates.insert(0, {
+      ...backend.dates.single,
+      'id': 402,
+      'value': {'date': '2027-02-19'},
+      'sort_value': '2027-02-19',
+      'source_current': false,
+      'reason': 'source_changed',
+      'raw_text': 'February 19, 2027',
+      'evidence_text': 'Renew on February 19, 2027.',
+    });
+    final controller = await openReviews(tester);
+    expect(find.text('February 19, 2027'), findsOneWidget);
+    expect(find.textContaining('only dismiss this date'), findsOneWidget);
+    final stale = find.byKey(const ValueKey('accept-date-402'));
+    final current = find.byKey(const ValueKey('accept-date-401'));
+    expect(tester.widget<FilledButton>(stale).onPressed, isNull);
+    expect(tester.widget<FilledButton>(current).onPressed, isNotNull);
+    expect(await controller.resolveDate(402, ReviewDecision.accept), isFalse);
+
+    await tester.tap(find.byKey(const ValueKey('dismiss-date-402')));
+    await tester.pumpAndSettle();
+    expect(
+      jsonDecode(
+        backend.singleRequest('POST', '/api/intelligence/resolve').body,
+      ),
+      {
+        'candidate_ids': [402],
+        'decision': 'rejected',
+      },
+    );
+    expect(stale, findsNothing);
+    expect(current, findsOneWidget);
+    expect(find.text('Date suggestion dismissed.'), findsOneWidget);
+    await _unmountShell(tester);
+  });
+
+  for (final code in ['invalid_evidence', 'stale_source']) {
+    testWidgets('$code refreshes a date as dismissal-only', (tester) async {
+      backend.approvals.clear();
+      await openReviews(tester);
+      final accept = find.byKey(const ValueKey('accept-date-401'));
+      backend.dates.single.addAll({
+        'source_current': false,
+        'reason': 'source_changed',
+      });
+      backend.nextDateMutation = Completer<http.Response>()
+        ..complete(
+          jsonResponse({
+            'total': 1,
+            'applied': 0,
+            'results': [
+              {'id': 401, 'ok': false, 'code': code},
+            ],
+          }),
+        );
+      await tester.tap(accept);
+      await tester.pumpAndSettle();
+      expect(
+        jsonDecode(
+          backend.singleRequest('POST', '/api/intelligence/resolve').body,
+        ),
+        {
+          'candidate_ids': [401],
+          'decision': 'accepted',
+        },
+      );
+      expect(find.text('Date added to Calendar.'), findsNothing);
+      expect(tester.widget<FilledButton>(accept).onPressed, isNull);
+      final dismiss = find.byKey(const ValueKey('dismiss-date-401'));
+      expect(tester.widget<OutlinedButton>(dismiss).onPressed, isNotNull);
+      await _unmountShell(tester);
+    });
+  }
+
+  testWidgets(
+    'deleted custom fields allow rejection without blocking other workflows',
+    (tester) async {
+      backend.approvals.retainWhere(
+        (task) => const {301, 302, 304}.contains(task['id']),
+      );
+      final vars = backend.approvals.first['vars'] as Map<String, dynamic>;
+      vars.addAll({
+        'field': 'custom_field',
+        'current_value': '',
+        'proposed_value': 'Unavailable',
+        'review_conflict': true,
+      });
+      backend.approvals.last.addAll({
+        'prompt': '',
+        'choices': ['apply', 'reject'],
+      });
+      final controller = await openReviews(tester);
+      expect(find.text('CUSTOM FIELD'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.textContaining('can no longer be applied'), findsOneWidget);
+      final blocked = find.byKey(const ValueKey('accept-document-change-301'));
+      final active = find.byKey(const ValueKey('accept-document-change-302'));
+      expect(tester.widget<FilledButton>(blocked).onPressed, isNull);
+      expect(tester.widget<FilledButton>(active).onPressed, isNotNull);
+      expect(await controller.resolveApproval(301, 'apply'), isFalse);
+      final dismiss = find.byKey(const ValueKey('dismiss-document-change-301'));
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+      final rejection = backend.singleRequest(
+        'POST',
+        '/api/approvals/tasks/301/resolve',
+      );
+      expect(jsonDecode(rejection.body), {'choice': 'reject'});
+      expect(blocked, findsNothing);
+      expect(find.text('invoice-approval · manager review'), findsOneWidget);
+      final apply = find.byKey(const ValueKey('approval-304-apply'));
+      await tester.ensureVisible(apply);
+      await tester.pumpAndSettle();
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      final approval = backend.singleRequest(
+        'POST',
+        '/api/approvals/tasks/304/resolve',
+      );
+      expect(jsonDecode(approval.body), {'choice': 'apply'});
+      expect(active, findsOneWidget);
+      await _unmountShell(tester);
+    },
+  );
+
+  test('malformed rows still fail their section until corrected', () async {
+    final vars = backend.approvals.first['vars'] as Map<String, dynamic>;
+    vars['field'] = 'custom_field';
+    backend.dates.add({
+      ...backend.dates.single,
+      'id': 402,
+      'reason': 'source_changed',
+    });
+    final controller = ApprovalsController(session: harness.services.session);
+    addTearDown(controller.dispose);
+    await controller.reload();
+    expect(controller.approvalError, contains('Approvals could not be loaded'));
+    expect(controller.dateError, contains('Dates could not be loaded'));
+    expect(controller.hasPending, isFalse);
+
+    vars['field_name'] = 'Reference';
+    backend.dates.last['source_current'] = false;
+    await controller.reload();
+    expect(controller.approvalError, isNull);
+    expect(controller.dateError, isNull);
+    expect(controller.approvals.first.documentChange!.canApply, isTrue);
+    expect(controller.dates.map((entry) => entry.sourceCurrent), [true, false]);
+  });
+
   testWidgets('one failed section stays retryable and stale reviews reload', (
     tester,
   ) async {
@@ -574,11 +736,23 @@ Future<void> _pumpShell(
 }
 
 final class _ReviewBackend {
+  _ReviewBackend() {
+    final agreement = approvals.singleWhere((task) => task['id'] == 306);
+    (agreement['vars'] as Map<String, dynamic>).addAll({
+      'field': 'correspondent',
+      'current_value': 'Acme Power',
+      'proposed_value': 'Acme Utilities',
+    });
+  }
+
   final requests = <http.Request>[];
   int userId = 7;
   int taskReads = 0;
-  final pendingApprovalIds = <int>{301, 302, 303, 304, 305, 306};
-  bool datePending = true;
+  final tasks = _fixture('tasks-approvals.json');
+  late final approvals = (tasks['approval_tasks'] as List)
+      .cast<Map<String, dynamic>>();
+  final dates = (_fixture('intelligence-pending-dates.json')['results'] as List)
+      .cast<Map<String, dynamic>>();
   bool failDates = false;
   bool staleDocumentChangeOnce = false;
   Completer<http.Response>? nextDocumentChangeMutation;
@@ -595,7 +769,15 @@ final class _ReviewBackend {
         nextTasksRead = null;
         return pending.future;
       }
-      return _tasksResponse(userId, pendingApprovalIds: pendingApprovalIds);
+      for (final task in approvals) {
+        if (task['id'] == 301) {
+          task['doc_title'] = 'Account $userId electricity bill';
+        }
+      }
+      tasks['counts']['approvals_open'] = approvals
+          .where((task) => task['status'] == 'open')
+          .length;
+      return jsonResponse(tasks);
     }
     if (request.method == 'GET' && request.url.path == '/api/intelligence/') {
       if (failDates) {
@@ -605,7 +787,7 @@ final class _ReviewBackend {
           headers: {'content-type': 'application/json'},
         );
       }
-      return _datesResponse(datePending: datePending);
+      return jsonResponse({'count': dates.length, 'results': dates});
     }
     if (request.method == 'POST' &&
         request.url.path.startsWith('/api/approvals/tasks/') &&
@@ -627,16 +809,24 @@ final class _ReviewBackend {
       final response = pending == null
           ? http.Response('', 204)
           : await pending.future;
-      if (response.statusCode == 204) pendingApprovalIds.remove(id);
+      if (response.statusCode == 204) {
+        approvals.removeWhere((task) => task['id'] == id);
+      }
       return response;
     }
     if (request.method == 'POST' &&
         request.url.path == '/api/intelligence/resolve') {
+      final ids = jsonDecode(request.body)['candidate_ids'] as List;
+      final id = ids.single as int;
       final pending = nextDateMutation;
       final response = pending == null
-          ? _dateMutationResponse(401)
+          ? _dateMutationResponse(id)
           : await pending.future;
-      if (response.statusCode == 200) datePending = false;
+      nextDateMutation = null;
+      if (response.statusCode == 200 &&
+          jsonDecode(response.body)['applied'] == 1) {
+        dates.removeWhere((date) => date['id'] == id);
+      }
       return response;
     }
     return archiveResponse(request);
@@ -648,51 +838,9 @@ final class _ReviewBackend {
       );
 }
 
-http.Response _tasksResponse(
-  int userId, {
-  required Set<int> pendingApprovalIds,
-}) {
-  final payload = jsonDecode(
-    File('test/fixtures/api/v1/tasks-approvals.json').readAsStringSync(),
-  ) as Map<String, Object?>;
-  final approvals = payload['approval_tasks']! as List<Object?>;
-  for (final value in approvals) {
-    final approval = value! as Map<String, Object?>;
-    if (approval['id'] == 301) {
-      approval['doc_title'] = 'Account $userId electricity bill';
-    } else if (approval['id'] == 306) {
-      final vars = approval['vars']! as Map<String, Object?>;
-      vars['field'] = 'correspondent';
-      vars['current_value'] = 'Acme Power';
-      vars['proposed_value'] = 'Acme Utilities';
-    }
-  }
-  approvals.removeWhere((value) {
-    final id = (value! as Map<String, Object?>)['id'];
-    return !pendingApprovalIds.contains(id);
-  });
-  return http.Response(
-    jsonEncode(payload),
-    200,
-    headers: {'content-type': 'application/json'},
-  );
-}
-
-http.Response _datesResponse({required bool datePending}) {
-  final payload = jsonDecode(
-    File('test/fixtures/api/v1/intelligence-pending-dates.json')
-        .readAsStringSync(),
-  ) as Map<String, Object?>;
-  if (!datePending) {
-    payload['count'] = 0;
-    payload['results'] = <Object?>[];
-  }
-  return http.Response(
-    jsonEncode(payload),
-    200,
-    headers: {'content-type': 'application/json'},
-  );
-}
+Map<String, dynamic> _fixture(String name) =>
+    jsonDecode(File('test/fixtures/api/v1/$name').readAsStringSync())
+        as Map<String, dynamic>;
 
 http.Response _whoamiResponse(int userId) => jsonResponse({
   'kind': 'token',

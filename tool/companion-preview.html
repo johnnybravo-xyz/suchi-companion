@@ -842,7 +842,10 @@
       ];
       basis = "Issued";
       year = 2025;
-      go(compareTabs ? 3 : 0);
+      if (new URLSearchParams(location.search).has("share")) {
+        go(4);
+        shareSheet();
+      } else go(compareTabs ? 3 : 0);
     }
     function btn(a, t, c = "") {
       return `<button class="${c}" data-do="${a}">${t}</button>`;
@@ -936,11 +939,22 @@
         return btn("once", "Check months", "action") + list();
       return `<div class="row spread"><span class="label">Recurring Documents</span>${btn("compare", "Compare all", "blue")}</div><div class="card">${trackers.map((name, i) => btn("tracker:" + i, `<span class="fill">${name}<small style="display:block">Jan – Dec 2025</small></span> ›`)).join("")}</div><span class="label">Saved Views</span><div class="card">${btn("saved", "Warranty documents")}</div>`;
     }
+    function shareSheet() {
+      sheet("Share document", `
+        <div class="tools"><button data-do="audience:network" aria-pressed="true">Network</button>
+        <button data-do="audience:public" aria-pressed="false">Public</button></div>
+        <p id="audience">Anyone with this link who can reach your Suchi server can view and download the document without signing in.</p>
+        <details><summary>Link options</summary>
+        <label>Expires <select id="expires"><option>Never expires</option><option>1 day</option><option>7 days</option><option>30 days</option></select></label>
+        <label><input type="checkbox"> Password protected</label></details>
+        ${btn("demoShare", "Create and share link", "action")}
+        ${btn("demoShare", "Share original file")}`);
+    }
     function detail() {
       let [name, c, l, text] = docs[id],
         ids = filtered(),
         i = ids.indexOf(id);
-      return `<div class="row spread">${btn("back", "‹ Back", "blue")}<div>${btn("prev", "←")}${i + 1} / ${ids.length}${btn("next", "→")}</div></div><h2>${esc(name)}</h2><p>${cats[c]} · ${names[l]}</p>${reader ? `<div class="row"><input id="term" class="fill" aria-label="Find in text" value="${esc(term)}"><span id="count"></span>${btn("up", "↑")}${btn("down", "↓")}</div><article id="passage"></article>${btn("preview", "Document details", "action")}` : `<article>${esc(text)}</article><div class="tools">${btn("find", "Find in text")}${btn("file:" + id, "File under…")}</div>${btn("labels", "Edit language · " + names[l], "action")}${btn("rescan", "Rescan…", "action")}`}`;
+      return `<div class="row spread">${btn("back", "‹ Back", "blue")}<div>${btn("prev", "←")}${i + 1} / ${ids.length}${btn("next", "→")}</div></div><h2>${esc(name)}</h2><p>${cats[c]} · ${names[l]}</p>${reader ? `<div class="row"><input id="term" class="fill" aria-label="Find in text" value="${esc(term)}"><span id="count"></span>${btn("up", "↑")}${btn("down", "↓")}</div><article id="passage"></article>${btn("preview", "Document details", "action")}` : `<article>${esc(text)}</article><div class="tools">${btn("find", "Find in text")}${btn("file:" + id, "File under…")}</div>${btn("labels", "Edit language · " + names[l], "action")}${btn("rescan", "Rescan…", "action")}${btn("share", "Share document", "action")}`}`;
     }
     function matches() {
       let t = docs[id][3];
@@ -1131,6 +1145,23 @@
       let [a, v, w] = b.dataset.do.split(":"),
         n = Number(v);
       switch (a) {
+        case "share":
+          shareSheet();
+          break;
+        case "audience": {
+          const external = v === "public", expiry = el("expires");
+          for (const item of b.parentNode.children) item.setAttribute("aria-pressed", item === b);
+          expiry.options[0].disabled = expiry.options[0].hidden = external;
+          if (external && !expiry.selectedIndex) expiry.selectedIndex = 2;
+          el("audience").textContent = external
+            ? "Anyone on the internet with this link can view and download the document without signing in."
+            : "Anyone with this link who can reach your Suchi server can view and download the document without signing in.";
+          break;
+        }
+        case "demoShare":
+          closeSheet();
+          notify("Preview only. Nothing was shared.");
+          break;
         case "design":
           variant = variants[n];
           history.replaceState(null, "", "#" + variant[0]);

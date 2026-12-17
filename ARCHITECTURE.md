@@ -219,10 +219,11 @@ manifests. A full left swipe opens removal confirmation. A partial left swipe
 keeps a tappable Remove action visible. Offline rows never contact the server
 to open or remove a local copy.
 
-Document detail loads metadata first. Opening, original-file sharing, public-link
+Document detail loads metadata first. Opening, original-file sharing, link
 creation, extracted-text reading, and email previewing are separate bounded
-requests. Public-link sharing is available only to admins or accounts with the
-`share_links` capability; its native handoff contains text and the public URL,
+requests. Admins and accounts with `share_links` can create Network links.
+Only a live `whoami` response advertising `public_share_available` enables
+expiring Public links. Native handoff contains text and the recipient URL,
 never credentials. Editing title, language, filing, sensitivity, or tags reloads
 authoritative detail and verifies each bulk-edit result. Tag creation is not a
 mobile operation. Sensitivity changes conceal revealed content before the next

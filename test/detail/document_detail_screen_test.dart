@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
@@ -1137,6 +1138,8 @@ void main() {
             jsonEncode({
               'id': 7,
               'token': shareToken,
+              'visibility': 'network',
+              'expires_at': 1900000000,
               'public_url': '/s/$shareToken',
             }),
             201,
@@ -1153,9 +1156,11 @@ void main() {
     expect(find.text('Create and share link'), findsOneWidget);
     expect(find.text('Share original file'), findsOneWidget);
     expect(find.text('Never expires · No password'), findsOneWidget);
+    expect(find.byType(SegmentedButton<ShareVisibility>), findsNothing);
     expect(find.text('Password (optional)'), findsNothing);
     expect(tester.takeException(), isNull);
 
+    await tester.ensureVisible(find.text('Link options'));
     await tester.tap(find.text('Link options'));
     await tester.pumpAndSettle();
     final expiry = find.byType(DropdownButtonFormField<int>);
@@ -1209,6 +1214,7 @@ void main() {
     expect(jsonDecode(create.body), {
       'doc_ids': [91],
       'label': 'March electricity bill',
+      'visibility': 'network',
       'expires_in_sec': 604800,
       'password': 'family',
     });
@@ -1219,6 +1225,93 @@ void main() {
           'https://suchi.example.com/s/$shareToken',
     });
   });
+
+  for (final unavailable in [false, true]) {
+    testWidgets(
+      'Public links require expiry and never downgrade (unavailable: $unavailable)',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 700));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        const channel = MethodChannel('test.suchi/public-link');
+        final calls = <MethodCall>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final user = jsonDecode(_fixture('whoami.json')) as Map<String, dynamic>
+          ..['role'] = 'admin'
+          ..['public_share_available'] = true;
+        final writes = <Map<String, dynamic>>[];
+        final token = 'c' * 64;
+        await _openDetail(
+          tester,
+          user: user,
+          textScale: 2,
+          fileChannel: channel,
+          respond: (request) async {
+            if (request.url.path != '/api/share_links/') return null;
+            writes.add(jsonDecode(request.body) as Map<String, dynamic>);
+            return http.Response(
+              jsonEncode(
+                unavailable
+                    ? {'code': 'public_sharing_unavailable'}
+                    : {
+                        'id': 7,
+                        'visibility': 'public',
+                        'expires_at': 1900000000,
+                        'token': token,
+                        'public_url': 'https://links.example/s/$token',
+                      },
+              ),
+              unavailable ? 409 : 201,
+              headers: {'content-type': 'application/json'},
+            );
+          },
+        );
+        await tester.pumpAndSettle();
+        Future<void> tap(String label) async {
+          final target = find.text(label).hitTestable();
+          if (target.evaluate().isEmpty) {
+            await tester.ensureVisible(find.text(label).last);
+          }
+          await tester.tap(target.last);
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.byTooltip('Share document'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('reach your Suchi server'), findsOneWidget);
+        await tap('Link options');
+        await tap('Public');
+        expect(find.text('7 days · No password'), findsOneWidget);
+        final expiry = find.byType(DropdownButtonFormField<int>);
+        await tester.ensureVisible(expiry);
+        await tester.tap(expiry);
+        await tester.pumpAndSettle();
+        expect(find.text('Never expires'), findsNothing);
+        await tap('1 day');
+        await tap('Network');
+        await tap('Public');
+        expect(find.text('1 day · No password'), findsOneWidget);
+        await tap('Create and share link');
+        expect(writes.single['visibility'], 'public');
+        expect(writes.single['expires_in_sec'], 86400);
+        if (unavailable) {
+          expect(calls, isEmpty);
+          expect(find.textContaining('Public sharing is off'), findsOneWidget);
+        } else {
+          expect(calls.single.method, 'share_link');
+          expect(
+            (calls.single.arguments as Map)['text'],
+            endsWith('https://links.example/s/$token'),
+          );
+        }
+      },
+    );
+  }
 
   testWidgets('late share creation cannot cross an account transition', (
     tester,
@@ -1265,6 +1358,8 @@ void main() {
         jsonEncode({
           'id': 7,
           'token': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+          'visibility': 'network',
+          'expires_at': 0,
           'public_url': '/s/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
         }),
         201,

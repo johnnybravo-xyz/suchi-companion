@@ -740,6 +740,8 @@ void main() {
             jsonEncode({
               'id': 7,
               'token': shareToken,
+              'visibility': 'network',
+              'expires_at': 1900000000,
               'public_url': '/s/$shareToken',
             }),
             201,
@@ -751,6 +753,7 @@ void main() {
       final link = await client.createShareLink(
         documentId: 91,
         label: List.filled(70, '😀').join(),
+        visibility: ShareVisibility.network,
         expiresInSeconds: 604800,
         password: 'open sesame',
       );
@@ -760,6 +763,7 @@ void main() {
       expect(jsonDecode(observed.body), {
         'doc_ids': [91],
         'label': List.filled(50, '😀').join(),
+        'visibility': 'network',
         'expires_in_sec': 604800,
         'password': 'open sesame',
       });
@@ -770,6 +774,81 @@ void main() {
         'https://suchi.example.com/s/$shareToken',
       );
     });
+
+    test(
+      'never creates an unbounded Public link or sends oversized passwords',
+      () async {
+        final client = SuchiClient(
+          origin: _origin,
+          token: _token,
+          httpClient: MockClient(
+            (_) async => fail('Invalid share sent to the server'),
+          ),
+        );
+        for (final expiry in [0, -1, 86400]) {
+          await expectLater(
+            client.createShareLink(
+              documentId: 91,
+              label: 'Bill',
+              visibility: ShareVisibility.public,
+              expiresInSeconds: expiry,
+              password: expiry > 0 ? 'é' * 513 : '',
+            ),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.kind,
+                'kind',
+                ApiFailureKind.rejected,
+              ),
+            ),
+          );
+        }
+      },
+    );
+
+    test(
+      'does not hand off a different audience or a missing expiry',
+      () async {
+        for (final options in [
+          {'visibility': 'network', 'expires_at': 1900000000},
+          {'visibility': 'public', 'expires_at': 0},
+          {'visibility': 'public'},
+        ]) {
+          final client = SuchiClient(
+            origin: _origin,
+            token: _token,
+            httpClient: MockClient(
+              (_) async => http.Response(
+                jsonEncode({
+                  'id': 7,
+                  'token': shareToken,
+                  'public_url': 'https://links.example/s/$shareToken',
+                  ...options,
+                }),
+                201,
+                headers: {'content-type': 'application/json'},
+              ),
+            ),
+          );
+          await expectLater(
+            client.createShareLink(
+              documentId: 91,
+              label: 'Bill',
+              visibility: ShareVisibility.public,
+              expiresInSeconds: 86400,
+              password: '',
+            ),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.kind,
+                'kind',
+                ApiFailureKind.malformedResponse,
+              ),
+            ),
+          );
+        }
+      },
+    );
 
     test('accepts a matching absolute public URL and rejects mismatches', () {
       final absolute = CreatedShareLink.fromJson({

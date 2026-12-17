@@ -54,8 +54,7 @@ is free, with no ads and no in-app purchases.
   updates.
 - Preview documents, protected email HTML and extracted text with sensitivity
   gates.
-- Create public Suchi links with optional expiry and password protection, or
-  share the original document file.
+- Share a document link with an optional password, or share the original file.
 - Use System, Light or Dark appearance and Standard, Compact or Detailed lists.
 - Adapt navigation, document reading, settings and sheets to compact phones,
   iPad windows and iPhone Duo display divisions without losing browsing state.
@@ -115,6 +114,14 @@ multiple OCR languages, choose languages for this run or leave all unchecked
 to use the archive settings. Otherwise the rescan queues immediately.
 Tap your initials to check your account and connection. **Filing tree** shows
 the tree’s name, such as **Household**, when your server supplies it.
+
+## Share a document
+
+Open the document and tap **Share**. **Network** links work for anyone
+with the link who can reach your Suchi server. If your server supports
+**Public** links, you can instead create an internet-accessible link.
+Public links expire after seven days by default. Use **Link options** to
+change the expiry or add a password. Send the password separately.
 
 ## Add a document date to your calendar
 

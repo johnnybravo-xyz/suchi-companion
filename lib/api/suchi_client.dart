@@ -245,12 +245,13 @@ final class SuchiClient {
   Future<CreatedShareLink> createShareLink({
     required int documentId,
     required String label,
+    required ShareVisibility visibility,
     required int expiresInSeconds,
     required String password,
   }) async {
     final boundedLabel = _truncateUtf8(label, 200);
     if (documentId <= 0 ||
-        boundedLabel.isEmpty ||
+        (visibility == ShareVisibility.public && expiresInSeconds == 0) ||
         !const {0, 86400, 604800, 2592000}.contains(expiresInSeconds) ||
         utf8.encode(password).length > 1024) {
       throw const ApiException(
@@ -264,16 +265,25 @@ final class SuchiClient {
       jsonBody: {
         'doc_ids': [documentId],
         'label': boundedLabel,
+        'visibility': visibility.name,
         'expires_in_sec': expiresInSeconds,
         'password': password,
       },
       timeout: _readTimeout,
       expectedStatuses: const {201},
     );
-    return _parseSuccess(
-      response,
-      (value) => CreatedShareLink.fromJson(value, origin: origin),
-    );
+    return _parseSuccess(response, (value) {
+      final json = _asObject(value, 'created share link');
+      final expiry = json['expires_at'];
+      if (json['visibility'] != visibility.name ||
+          expiry is! int ||
+          (expiresInSeconds == 0 ? expiry != 0 : expiry <= 0)) {
+        throw const ApiFormatException(
+          'Suchi returned different link options.',
+        );
+      }
+      return CreatedShareLink.fromJson(json, origin: origin);
+    });
   }
 
   Future<PageEnvelope<SavedView>> listSavedViews({

@@ -254,16 +254,17 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         _offlineMutating) {
       return;
     }
+    final publicAvailable = widget.session.user?.publicShareAvailable == true;
     final choice = await showModalBottomSheet<_ShareChoice>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: SuchiColors.of(context).paper,
       sheetAnimationStyle: SuchiMotion.sheetStyle(context),
-      builder: (_) => const AdaptiveSheetContent(
+      builder: (_) => AdaptiveSheetContent(
         padding: EdgeInsets.zero,
         includeKeyboardInset: false,
-        child: _ShareDocumentSheet(),
+        child: _ShareDocumentSheet(publicAvailable: publicAvailable),
       ),
     );
     if (choice == null ||
@@ -273,7 +274,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         !identical(widget.session.client, client)) {
       return;
     }
-    if (!choice.createLink) {
+    final visibility = choice.visibility;
+    if (visibility == null) {
       await _openFile(share: true);
       return;
     }
@@ -282,6 +284,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       final link = await client.createShareLink(
         documentId: document.id,
         label: document.title,
+        visibility: visibility,
         expiresInSeconds: choice.expiresInSeconds,
         password: choice.password,
       );
@@ -318,12 +321,17 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         return;
       }
       if (error.expiresSession) widget.session.expire(error);
-      _showFileError(
-        friendlyApiMessage(
+      _showFileError(switch (error.code) {
+        'public_sharing_unavailable' =>
+          'Public sharing is off. Choose Network or share the original file.',
+        'bad_expiry' => 'Choose an expiry for this link and try again.',
+        'not_found' =>
+          'Only the owner or an administrator can share an available document.',
+        _ => friendlyApiMessage(
           error,
           fallback: 'The share link could not be created.',
         ),
-      );
+      });
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _fileLoading = false);
@@ -2048,22 +2056,25 @@ class _DetailSkeleton extends StatelessWidget {
 
 final class _ShareChoice {
   const _ShareChoice.link({
+    required ShareVisibility this.visibility,
     required this.expiresInSeconds,
     required this.password,
-  }) : createLink = true;
+  });
 
   const _ShareChoice.file()
-    : createLink = false,
+    : visibility = null,
       expiresInSeconds = 0,
       password = '';
 
-  final bool createLink;
+  final ShareVisibility? visibility;
   final int expiresInSeconds;
   final String password;
 }
 
 final class _ShareDocumentSheet extends StatefulWidget {
-  const _ShareDocumentSheet();
+  const _ShareDocumentSheet({required this.publicAvailable});
+
+  final bool publicAvailable;
 
   @override
   State<_ShareDocumentSheet> createState() => _ShareDocumentSheetState();
@@ -2071,6 +2082,7 @@ final class _ShareDocumentSheet extends StatefulWidget {
 
 final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
   final _password = TextEditingController();
+  ShareVisibility _visibility = ShareVisibility.network;
   int _expiresInSeconds = 0;
   bool _passwordVisible = false;
 
@@ -2097,8 +2109,34 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Anyone with the link can view and download this document without a Suchi account.',
+        if (widget.publicAvailable) ...[
+          SegmentedButton<ShareVisibility>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: ShareVisibility.network,
+                label: Text('Network'),
+              ),
+              ButtonSegment(
+                value: ShareVisibility.public,
+                label: Text('Public'),
+              ),
+            ],
+            selected: {_visibility},
+            onSelectionChanged: (selection) => setState(() {
+              _visibility = selection.single;
+              if (_visibility == ShareVisibility.public &&
+                  _expiresInSeconds == 0) {
+                _expiresInSeconds = 604800;
+              }
+            }),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Text(
+          _visibility == ShareVisibility.public
+              ? 'Anyone on the internet with this link can view and download the document without signing in.'
+              : 'Anyone with this link who can reach your Suchi server can view and download the document without signing in.',
         ),
         const SizedBox(height: 12),
         ExpansionTile(
@@ -2119,15 +2157,26 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
               child: SizedBox(
                 width: 240,
                 child: DropdownButtonFormField<int>(
+                  key: ValueKey(_visibility),
                   initialValue: _expiresInSeconds,
                   isExpanded: true,
                   borderRadius: BorderRadius.circular(14),
                   decoration: const InputDecoration(),
-                  items: const [
-                    DropdownMenuItem(value: 0, child: Text('Never expires')),
-                    DropdownMenuItem(value: 86400, child: Text('1 day')),
-                    DropdownMenuItem(value: 604800, child: Text('7 days')),
-                    DropdownMenuItem(value: 2592000, child: Text('30 days')),
+                  items: [
+                    if (_visibility == ShareVisibility.network)
+                      const DropdownMenuItem(
+                        value: 0,
+                        child: Text('Never expires'),
+                      ),
+                    const DropdownMenuItem(value: 86400, child: Text('1 day')),
+                    const DropdownMenuItem(
+                      value: 604800,
+                      child: Text('7 days'),
+                    ),
+                    const DropdownMenuItem(
+                      value: 2592000,
+                      child: Text('30 days'),
+                    ),
                   ],
                   onChanged: (value) {
                     if (value != null) {
@@ -2164,6 +2213,7 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
           onPressed: () => Navigator.pop(
             context,
             _ShareChoice.link(
+              visibility: _visibility,
               expiresInSeconds: _expiresInSeconds,
               password: _password.text,
             ),

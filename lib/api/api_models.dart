@@ -77,6 +77,7 @@ final class UserSelf {
     required this.systemCode,
     required this.capabilities,
     required this.scopes,
+    this.publicShareAvailable = false,
     this.filingTreeName,
   });
 
@@ -97,6 +98,8 @@ final class UserSelf {
       email: _string(json, 'email'),
       displayName: _optionalString(json, 'display_name'),
       instanceHost: _string(json, 'instance_host'),
+      publicShareAvailable:
+          _optionalBoolean(json, 'public_share_available') ?? false,
       role: _string(json, 'role'),
       authenticatedBy: _string(json, 'authn_by'),
       avatarUrl: _optionalString(json, 'avatar_url'),
@@ -131,6 +134,7 @@ final class UserSelf {
   final String email;
   final String? displayName;
   final String instanceHost;
+  final bool publicShareAvailable;
   final String role;
   final String authenticatedBy;
   final String? avatarUrl;
@@ -150,6 +154,8 @@ final class UserSelf {
   bool get canReviewDates =>
       role == 'admin' || capabilities.contains('archive_intelligence');
 }
+
+enum ShareVisibility { network, public }
 
 final class CreatedShareLink {
   const CreatedShareLink({

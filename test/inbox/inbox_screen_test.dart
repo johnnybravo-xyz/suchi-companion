@@ -184,7 +184,7 @@ void main() {
             if (request.method == 'POST') return _json('{}');
             return http.Response('', 405);
           case '/api/documents/17/restore':
-            return _json('{}');
+            return _json('{"id":17,"affected":1}');
           default:
             return http.Response('', 404);
         }

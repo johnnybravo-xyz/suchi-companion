@@ -4,6 +4,15 @@
 
 - Fix a blank screen after sign-in on iPhones where iOS reports the status
   bar as a full-width reserved area.
+- Fix link creation. Links use **Network** by default. When the server
+  supports **Public**, you can choose an expiring internet link instead.
+- Password pairing now accepts authenticator and recovery codes.
+- Show all pages of pending date reviews. Outdated suggestions can be
+  dismissed but not applied. Show the workflow name when its prompt is empty.
+- Open documents dated before 1970 and flag unsupported Saved View filters
+  instead of silently showing extra documents.
+- Respect Suchi’s folder count and name limits, and confirm restores before
+  showing success.
 - The **Search** tab now shows a document with a magnifying glass.
 - **Search → Recurring Documents** requires Suchi v0.7.0 or later. Open a
   checklist for one tracker, **Compare all** trackers, or check a search

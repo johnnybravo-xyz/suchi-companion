@@ -319,7 +319,6 @@ final class SavedViewFilter {
     required this.query,
     required this.tagIds,
     required this.correspondentIds,
-    required this.documentTypeId,
     required this.jdCategoryId,
     required this.sensitivity,
     required this.ordering,
@@ -345,7 +344,6 @@ final class SavedViewFilter {
       'q',
       'tags__id__in',
       'correspondents__id__in',
-      'document_type__id',
       'jd_category_id',
       'sensitivity',
       'ordering',
@@ -366,7 +364,6 @@ final class SavedViewFilter {
       'correspondents__id__in',
       allowCsv: true,
     );
-    final documentTypeId = _filterId(decoded, 'document_type__id');
     final jdCategoryId = _filterId(decoded, 'jd_category_id');
     final sensitivity = _filterString(decoded, 'sensitivity');
     if (sensitivity != null &&
@@ -407,7 +404,6 @@ final class SavedViewFilter {
       query: query,
       tagIds: tagIds,
       correspondentIds: correspondentIds,
-      documentTypeId: documentTypeId,
       jdCategoryId: jdCategoryId,
       sensitivity: sensitivity,
       ordering: ordering,
@@ -422,7 +418,6 @@ final class SavedViewFilter {
   final String? query;
   final List<int> tagIds;
   final List<int> correspondentIds;
-  final int? documentTypeId;
   final int? jdCategoryId;
   final String? sensitivity;
   final String? ordering;
@@ -435,7 +430,6 @@ final class SavedViewFilter {
     if (tagIds.isNotEmpty) 'tags__id__in': tagIds.join(','),
     if (correspondentIds.isNotEmpty)
       'correspondents__id__in': correspondentIds.join(','),
-    if (documentTypeId != null) 'document_type__id': '$documentTypeId',
     if (jdCategoryId != null) 'jd_category_id': '$jdCategoryId',
     if (sensitivity != null && sensitivity!.isNotEmpty)
       'sensitivity': sensitivity!,
@@ -452,7 +446,6 @@ final class SavedViewFilter {
       if (documentIds.isNotEmpty)
         '${documentIds.length} selected ${documentIds.length == 1 ? 'document' : 'documents'}',
       if (jdCategoryId != null) 'JD category $jdCategoryId',
-      if (documentTypeId != null) 'Document type $documentTypeId',
       if (tagIds.isNotEmpty)
         '${tagIds.length} ${tagIds.length == 1 ? 'tag' : 'tags'}',
       if (correspondentIds.isNotEmpty)
@@ -584,7 +577,7 @@ final class DocumentSummary {
       thumbnailSha: _optionalString(json, 'thumb_sha'),
       splitOriginId: _optionalPositiveInteger(json, 'split_origin_id'),
       splitIndex: _optionalNonNegativeInteger(json, 'split_index'),
-      createdAt: _nonNegativeInteger(json, 'created_at'),
+      createdAt: _integer(json, 'created_at'),
       updatedAt: _nonNegativeInteger(json, 'updated_at'),
       trashedAt: _optionalNonNegativeInteger(json, 'trashed_at'),
       tags: _stringList(json, 'tags'),
@@ -762,10 +755,12 @@ final class DocumentDetail {
       jdCategoryName: _optionalString(json, 'jd_category_name'),
       jdAreaName: _optionalString(json, 'jd_area_name'),
       sensitivity: _optionalString(json, 'sensitivity') ?? '',
-      createdAt: _nonNegativeInteger(json, 'created_at'),
-      addedAt: _nonNegativeInteger(json, 'added_at'),
+      createdAt: _integer(json, 'created_at'),
+      addedAt: _integer(json, 'added_at'),
       updatedAt: _nonNegativeInteger(json, 'updated_at'),
-      sourceMtime: _optionalNonNegativeInteger(json, 'source_mtime'),
+      sourceMtime: json['source_mtime'] == null
+          ? null
+          : _integer(json, 'source_mtime'),
       trashedAt: _optionalNonNegativeInteger(json, 'trashed_at'),
       sources: _list(
         json,
@@ -835,7 +830,7 @@ final class SearchHit {
       title: _string(json, 'title'),
       snippet: snippet,
       rank: _number(json, 'rank'),
-      createdAt: _nonNegativeInteger(json, 'created_at'),
+      createdAt: _integer(json, 'created_at'),
       mimeType: _optionalString(json, 'mime_type') ?? '',
       sensitivity: sensitivity,
     );

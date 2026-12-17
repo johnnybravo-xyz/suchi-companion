@@ -1372,7 +1372,7 @@ void main() {
     final requestsBefore = archive.listRequests.length;
     await services.session.signOut();
     await tester.pumpAndSettle();
-    pending.complete(_json({}));
+    pending.complete(_json({'id': 1, 'affected': 1}));
     await tester.pumpAndSettle();
 
     expect(find.text('Signed out'), findsOneWidget);
@@ -1577,8 +1577,7 @@ final class _Archive {
     final id = int.parse(match.group(1)!);
     if (match.group(2) != null) {
       if (pendingRestore != null) return pendingRestore!.future;
-      trashed.remove(id);
-      return _json({});
+      return _json({'id': id, 'affected': trashed.remove(id) ? 1 : 0});
     }
     if (request.method == 'DELETE') {
       trashed.add(id);

@@ -46,7 +46,7 @@ void main() {
     );
     final entry = await store.save(
       identity: _identity,
-      document: _document(size: bytes.length),
+      document: _document(size: bytes.length, createdAt: -86400),
       client: _client((request) async {
         requests.add(request);
         return _download(bytes);
@@ -89,6 +89,7 @@ void main() {
     final recovered = restored.find(_identity, 91);
     expect(recovered, isNotNull);
     expect(recovered!.document.title, 'Quarterly report');
+    expect(recovered.document.createdAt, -86400);
     expect(await recovered.payload.readAsBytes(), bytes);
   });
 
@@ -656,6 +657,7 @@ http.Response _download(List<int> bytes) => http.Response.bytes(
 
 DocumentDetail _document({
   int id = 91,
+  int createdAt = 100,
   required int size,
   String blob = '',
   String mimeType = 'application/pdf',
@@ -670,7 +672,7 @@ DocumentDetail _document({
   'jd_category_name': 'Utilities',
   'jd_area_name': 'Home',
   'sensitivity': '',
-  'created_at': 100,
+  'created_at': createdAt,
   'added_at': 110,
   'updated_at': 120,
   'source_mtime': 90,

@@ -904,7 +904,18 @@ final class SuchiClient {
   }
 
   Future<void> restoreDocument(int id) async {
-    await _request('POST', '/api/documents/$id/restore', timeout: _readTimeout);
+    final response = await _request(
+      'POST',
+      '/api/documents/$id/restore',
+      expectedStatuses: const {200},
+      timeout: _readTimeout,
+    );
+    final json = _decodeSuccessJson(response);
+    if (json case {'id': int restoredId, 'affected': int count}
+        when restoredId == id && (count == 0 || count == 1)) {
+      return;
+    }
+    throw _malformed(response, 'Suchi did not confirm the document restore.');
   }
 
   Future<String> emailPreview(int id, {bool reveal = false}) async {

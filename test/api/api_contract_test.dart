@@ -101,6 +101,38 @@ void main() {
       );
     });
 
+    test('only explicit server support enables Public links', () {
+      final user = _fixture('whoami.json')! as Map<String, dynamic>;
+      expect(UserSelf.fromJson(user).publicShareAvailable, isFalse);
+      user.remove('public_share_available');
+      expect(UserSelf.fromJson(user).publicShareAvailable, isFalse);
+      user['public_share_available'] = true;
+      expect(UserSelf.fromJson(user).publicShareAvailable, isTrue);
+      user['public_share_available'] = 'false';
+      expect(() => UserSelf.fromJson(user), throwsA(isA<ApiFormatException>()));
+    });
+
+    test('historical document timestamps are signed integer seconds', () {
+      final detail = _fixture('document-detail.json')! as Map<String, dynamic>
+        ..addAll({
+          'created_at': -86400,
+          'added_at': -86400,
+          'source_mtime': -123456,
+        });
+      final document = DocumentDetail.fromJson(detail);
+      expect(document.createdAt, -86400);
+      expect(document.addedAt, -86400);
+      expect(document.sourceMtime, -123456);
+      for (final key in ['created_at', 'added_at', 'source_mtime']) {
+        for (final invalid in ['-123', 2.5]) {
+          expect(
+            () => DocumentDetail.fromJson({...detail, key: invalid}),
+            throwsA(isA<ApiFormatException>()),
+          );
+        }
+      }
+    });
+
     test('rejects content in a metadata-only detail response', () {
       final value = _fixture('document-detail.json')! as Map<String, dynamic>;
       value['content'] = 'private OCR text';
@@ -725,7 +757,39 @@ void main() {
     );
   });
 
-  group('public share links', () {
+  test(
+    'restore accepts only a matching confirmation or an idempotent no-op',
+    () async {
+      Future<void> restore(Object body, {int status = 200}) => SuchiClient(
+        origin: _origin,
+        token: _token,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode(body),
+            status,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ).restoreDocument(91);
+      for (final count in [0, 1]) {
+        await restore({'id': 91, 'affected': count});
+      }
+      for (final invalid in [
+        {},
+        {'id': 90, 'affected': 1},
+        {'id': 91, 'affected': 2},
+        {'id': 91, 'affected': 1.0},
+      ]) {
+        await expectLater(restore(invalid), throwsA(isA<ApiException>()));
+      }
+      await expectLater(
+        restore({'id': 91, 'affected': 1}, status: 201),
+        throwsA(isA<ApiException>()),
+      );
+    },
+  );
+
+  group('share links', () {
     const shareToken =
         'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
@@ -920,6 +984,7 @@ void main() {
       }
       for (final json in [
         '{"version":"unknown"}',
+        '{"document_type__id":"11"}',
         '{"coverage":{"from":"2026-02","to":"2026-01","basis":"issued"}}',
         '{"coverage":{"from":"2026-13","to":"2026-14","basis":"issued"}}',
         '{"coverage":{"from":"2026-01","to":"2026-02","basis":"upload"}}',
@@ -937,7 +1002,6 @@ void main() {
           'q': 'quarterly tax',
           'tags__id__in': ['2', 4],
           'correspondents__id__in': '7,9',
-          'document_type__id': '11',
           'jd_category_id': 22,
           'sensitivity': 'confidential',
           'ordering': '-updated_at',
@@ -951,7 +1015,6 @@ void main() {
         'q': 'quarterly tax',
         'tags__id__in': '2,4',
         'correspondents__id__in': '7,9',
-        'document_type__id': '11',
         'jd_category_id': '22',
         'sensitivity': 'confidential',
         'ordering': '-updated_at',

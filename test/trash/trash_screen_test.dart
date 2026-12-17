@@ -29,7 +29,7 @@ void main() {
         if (request.method == 'POST') {
           expect(request.url.path, '/api/documents/1/restore');
           restores++;
-          return _json({'affected': 1});
+          return _json({'id': 1, 'affected': 1});
         }
         expect(request.url.path, '/api/documents/');
         expect(request.url.queryParameters['trashed'], '1');
@@ -100,7 +100,9 @@ void main() {
           final session = await _session((request) async {
             if (request.method == 'POST') {
               attempts++;
-              return attempts == 1 ? _failure(status) : _json({'affected': 1});
+              return attempts == 1
+                  ? _failure(status)
+                  : _json({'id': 1, 'affected': 1});
             }
             return _page(attempts < 2 ? [1] : []);
           });
@@ -182,7 +184,7 @@ void main() {
           expect(restores, 1);
           await session.pairWithToken(serverAddress: _origin, token: _token);
           pending.complete(
-            status == 200 ? _json({'affected': 1}) : _failure(status),
+            status == 200 ? _json({'id': 1, 'affected': 1}) : _failure(status),
           );
           await tester.pumpAndSettle();
           expect(session.state, SessionState.signedIn);

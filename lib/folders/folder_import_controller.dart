@@ -150,6 +150,11 @@ final class FolderImportController extends ChangeNotifier {
   });
 
   static const settingPrefix = 'import_folder:';
+  static const maxFolders = 50;
+  static final _nameControls = RegExp(
+    r'[\x00-\x1f\x7f-\x9f\ud800-\udfff]+',
+    unicode: true,
+  );
 
   /// Folder files staged but not yet uploaded; bounds app storage use.
   static const stagingWindow = 20;
@@ -172,6 +177,7 @@ final class FolderImportController extends ChangeNotifier {
   int _progressDone = 0;
   int _progressTotal = 0;
   String? _errorMessage;
+  bool _reportRejected = false;
   bool _accessLost = false;
   bool _disposed = false;
 
@@ -182,6 +188,19 @@ final class FolderImportController extends ChangeNotifier {
   int get progressDone => _progressDone;
   int get progressTotal => _progressTotal;
   String? get errorMessage => _errorMessage;
+  bool get atFolderLimit => _folders.length >= maxFolders;
+
+  String? get reportError {
+    if (_folders.length > maxFolders) {
+      return 'The folder list on the web can’t update until you reduce '
+          'the list on this device to $maxFolders folders or fewer.';
+    }
+    if (_reportRejected) {
+      return 'Suchi rejected the folder list. Your folders are still on '
+          'this device, but the list on the web may be out of date.';
+    }
+    return null;
+  }
 
   /// The last failure was lost folder access; the UI offers to pick again.
   bool get accessLost => _accessLost;
@@ -333,6 +352,7 @@ final class FolderImportController extends ChangeNotifier {
   /// Hides folder state when the signed-in account changes.
   void concealForIdentityTransition() {
     _folders = const [];
+    _reportRejected = false;
     _preview = null;
     _activeFolderId = null;
     _phase = FolderImportPhase.idle;
@@ -357,33 +377,40 @@ final class FolderImportController extends ChangeNotifier {
 
   Future<void> addFolder() async {
     final identity = _currentIdentity();
-    if (identity == null || busy) return;
+    if (identity == null || busy || _disposed) return;
     _clearError();
+    _setPhase(FolderImportPhase.checking);
     try {
+      // The screen can open before its first load finishes. Count only this
+      // account's saved folders, before asking for a new platform grant.
+      await load();
+      if (_disposed || _currentIdentity() != identity || atFolderLimit) return;
       await _handshake();
+      if (_disposed || _currentIdentity() != identity) return;
+      final picked = await _source.pick();
+      if (picked == null || _disposed || _currentIdentity() != identity) return;
+      final folder = ImportFolder(
+        id: _uuid.v4(),
+        displayName: picked.displayName,
+        platformRef: picked.platformRef,
+        identity: identity,
+        createdAtMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+      );
+      await _save(folder);
+      if (!_current(folder)) return;
+      await load();
+      if (_current(folder)) await _reportFolders();
     } on _FolderImportError catch (error) {
-      _fail(error.message);
-      return;
-    }
-    if (_disposed || _currentIdentity() != identity) return;
-    final PickedFolder? picked;
-    try {
-      picked = await _source.pick();
+      if (_currentIdentity() == identity) _errorMessage = error.message;
     } on FolderFailure catch (error) {
-      _fail(error.message);
-      return;
+      if (_currentIdentity() == identity) _errorMessage = error.message;
+    } finally {
+      if (!_disposed && _currentIdentity() == identity) {
+        _setPhase(
+          _preview == null ? FolderImportPhase.idle : FolderImportPhase.preview,
+        );
+      }
     }
-    if (picked == null || _disposed || _currentIdentity() != identity) return;
-    final folder = ImportFolder(
-      id: _uuid.v4(),
-      displayName: picked.displayName,
-      platformRef: picked.platformRef,
-      identity: identity,
-      createdAtMs: DateTime.now().toUtc().millisecondsSinceEpoch,
-    );
-    await _save(folder);
-    await load();
-    await _reportFolders();
   }
 
   Future<void> rescan(ImportFolder folder) async {
@@ -406,10 +433,15 @@ final class FolderImportController extends ChangeNotifier {
     } catch (_) {
       // Access may already be gone; the stored record is removed regardless.
     }
-    if (_preview?.folder.id == folder.id) dismissPreview();
+    if (!_current(folder)) return;
+    if (_activeFolderId == folder.id) {
+      _clearError();
+      dismissPreview();
+    }
     await load();
+    if (!_current(folder)) return;
     if (folder.autoImport && !_watching) await stopWatching();
-    await _reportFolders();
+    if (_current(folder)) await _reportFolders();
   }
 
   void dismissPreview() {
@@ -732,23 +764,55 @@ final class FolderImportController extends ChangeNotifier {
     return client;
   }
 
-  /// Sends folder names and scan times so the web app can list them. Failures
-  /// are not shown: the next folder change or scan reports again.
+  /// Keep the original picker label locally. The web API limits the name to
+  /// 255 UTF-8 bytes, which can end partway through a Unicode character.
+  static String _reportName(String displayName) {
+    final name = displayName.replaceAll(_nameControls, ' ').trim();
+    if (name.isEmpty) return 'Folder';
+    if (name.length * 3 <= 255) return name;
+    final bytes = utf8.encode(name);
+    if (bytes.length <= 255) return name;
+    var end = 255;
+    while ((bytes[end] & 0xc0) == 0x80) {
+      end--;
+    }
+    return utf8.decoder.convert(bytes, 0, end).trimRight();
+  }
+
+  /// PUT replaces the whole list. Never send a partial snapshot, even for
+  /// accounts that already had more folders before the limit was enforced.
   Future<void> _reportFolders() async {
     final client = _currentClient();
     final identity = _currentIdentity();
-    if (client == null || identity == null) return;
+    if (client == null || identity == null || _disposed) return;
+    final folders = await _storedFolders(identity);
+    if (_disposed ||
+        _currentIdentity() != identity ||
+        folders.length > maxFolders) {
+      return;
+    }
     try {
       await client.reportFolders([
-        for (final folder in await _storedFolders(identity))
+        for (final folder in folders)
           ReportedFolder(
             id: folder.id,
-            name: folder.displayName,
-            lastScanAtMs: folder.lastScanAtMs,
+            name: _reportName(folder.displayName),
+            lastScanAtMs: (folder.lastScanAtMs ?? 0) >= 1000
+                ? folder.lastScanAtMs
+                : null,
           ),
       ]);
+      if (_reportRejected && !_disposed && _currentIdentity() == identity) {
+        _reportRejected = false;
+        _notify();
+      }
     } on ApiException catch (error) {
+      if (_disposed || _currentIdentity() != identity) return;
       if (error.expiresSession) await _onUnauthorized(error);
+      if (error.statusCode == 400) {
+        _reportRejected = true;
+        _notify();
+      }
       debugPrint('folder_import.report_failed code=${error.code}');
     }
   }

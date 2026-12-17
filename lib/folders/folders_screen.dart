@@ -42,6 +42,10 @@ class FoldersScreen extends StatelessWidget {
                   InlineError(message: message),
                   const SizedBox(height: 12),
                 ],
+                if (controller.reportError case final message?) ...[
+                  InlineError(message: message),
+                  const SizedBox(height: 12),
+                ],
                 if (preview != null) ...[
                   _PreviewCard(controller: controller, preview: preview),
                   const SizedBox(height: 12),
@@ -58,14 +62,20 @@ class FoldersScreen extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                FilledButton.icon(
-                  onPressed: controller.busy ? null : controller.addFolder,
-                  icon: const Icon(Icons.create_new_folder_outlined),
-                  label: const Text('Add folder'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
+                if (controller.atFolderLimit)
+                  const Text(
+                    'You can have up to ${FolderImportController.maxFolders} '
+                    'folders on this device. Remove a folder to add another.',
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: controller.busy ? null : controller.addFolder,
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                    label: const Text('Add folder'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
                   ),
-                ),
               ],
             );
           },
@@ -143,27 +153,30 @@ class _FolderCard extends StatelessWidget {
           ],
           if (folder.autoImport) ...[
             const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: OutlinedButton.icon(
-                onPressed: controller.busy
-                    ? null
-                    : controller.accessLost && active
-                    ? controller.addFolder
-                    : () => controller.rescan(folder),
-                icon: const Icon(Icons.refresh),
-                label: Text(
-                  controller.accessLost && active
-                      ? 'Choose folder again'
-                      : lastScan == null
-                      ? 'Review existing files'
-                      : 'Rescan folder',
-                ),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
+            if (controller.accessLost && active && controller.atFolderLimit)
+              const Text('Remove this folder before choosing it again.')
+            else
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: OutlinedButton.icon(
+                  onPressed: controller.busy
+                      ? null
+                      : controller.accessLost && active
+                      ? controller.addFolder
+                      : () => controller.rescan(folder),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(
+                    controller.accessLost && active
+                        ? 'Choose folder again'
+                        : lastScan == null
+                        ? 'Review existing files'
+                        : 'Rescan folder',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
                 ),
               ),
-            ),
           ],
         ],
       ),

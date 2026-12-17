@@ -35,6 +35,8 @@ final class _FakeFolder implements FolderSource {
   final forgotten = <String>[];
   final hashed = <String>[];
   final changing = <String>{};
+  int picks = 0;
+  String displayName = 'Docs';
   int copies = 0;
   int listings = 0;
   FolderFailure? listFailure;
@@ -43,8 +45,10 @@ final class _FakeFolder implements FolderSource {
   Future<void> Function()? onCopy;
 
   @override
-  Future<PickedFolder?> pick() async =>
-      const PickedFolder(platformRef: 'tree://docs', displayName: 'Docs');
+  Future<PickedFolder?> pick() async {
+    picks++;
+    return PickedFolder(platformRef: 'tree://docs', displayName: displayName);
+  }
 
   @override
   Future<FolderListing> list(String platformRef, Set<String> extensions) async {
@@ -112,7 +116,8 @@ void main() {
   late ScanQueueStore queue;
   late _FakeFolder folder;
   late Set<String> serverKnown;
-  late List<Object?> reports;
+  late List<List<Map<String, dynamic>>> reports;
+  late bool rejectReport;
   late List<String> contracts;
   late FolderImportController controller;
   AccountIdentity? identity;
@@ -142,6 +147,7 @@ void main() {
     folder = _FakeFolder(temporary);
     serverKnown = {};
     reports = [];
+    rejectReport = false;
     contracts = ['suchi-companion-v1', 'suchi-companion-folder-import-v1'];
     identity = _identity;
     permitted = true;
@@ -173,7 +179,15 @@ void main() {
               headers: {'content-type': 'application/json'},
             );
           case '/api/device-folders':
-            reports.add(jsonDecode(request.body));
+            final body = jsonDecode(utf8.decode(request.bodyBytes)) as Map;
+            reports.add((body['folders'] as List).cast<Map<String, dynamic>>());
+            if (rejectReport) {
+              return http.Response(
+                '{"code":"bad_folders"}',
+                400,
+                headers: {'content-type': 'application/json'},
+              );
+            }
             return http.Response('', 204);
         }
         return http.Response('not found', 404);
@@ -189,6 +203,27 @@ void main() {
     if (await temporary.exists()) await temporary.delete(recursive: true);
   });
 
+  Future<void> seedFolders(
+    int count, {
+    List<String> names = const [],
+    List<int?> scanTimes = const [],
+  }) => database.transaction(() async {
+    for (var i = 0; i < count; i++) {
+      final saved = ImportFolder(
+        id: '00000000-0000-4000-8000-${i.toString().padLeft(12, '0')}',
+        displayName: i < names.length ? names[i] : 'Folder $i',
+        platformRef: 'tree://private/$i',
+        identity: _identity,
+        createdAtMs: i,
+        lastScanAtMs: i < scanTimes.length ? scanTimes[i] : null,
+      );
+      await database.setSetting(
+        '${FolderImportController.settingPrefix}${saved.id}',
+        jsonEncode(saved.toJson()),
+      );
+    }
+  });
+
   Future<void> watch() async {
     await controller.addFolder();
     await controller.setAutoImport(controller.folders.single, true);
@@ -198,6 +233,140 @@ void main() {
     await watch();
     await controller.rescan(controller.folders.single);
   }
+
+  test('reports safe labels without changing new or stored folders', () async {
+    final exact = '${'界' * 83}é\u{1D11E}';
+    final prefix = '界' * 84;
+    final names = [
+      'Taxes  2026',
+      '\u00a0 Receipts\u007f\u009fJuly\u3000',
+      '\u0000 \n\t',
+      exact,
+      '$prefix\u{1D11E}tail',
+      '$prefix  界',
+      'a' * 256,
+    ];
+    await seedFolders(
+      names.length,
+      names: names,
+      scanTimes: [1770000000123, 999],
+    );
+    folder.displayName = ' \tBooks\n2026 ';
+    await controller.addFolder();
+
+    final report = reports.single;
+    expect(report.map((row) => row['name']), [
+      'Taxes  2026',
+      'Receipts July',
+      'Folder',
+      exact,
+      prefix,
+      prefix,
+      'a' * 255,
+      'Books 2026',
+    ]);
+    expect(report.first, {
+      'id': controller.folders.first.id,
+      'name': 'Taxes  2026',
+      'last_scan_at': 1770000000,
+    });
+    expect(report[1]['last_scan_at'], isNull);
+    expect(report.last, {
+      'id': controller.folders.last.id,
+      'name': 'Books 2026',
+      'last_scan_at': null,
+    });
+    await controller.load();
+    expect(controller.folders.map((f) => f.displayName), [
+      ...names,
+      folder.displayName,
+    ]);
+    expect(folder.forgotten, isEmpty);
+  });
+
+  test(
+    'the 50th folder fits but a second tap cannot open another picker',
+    () async {
+      await seedFolders(49);
+      await Future.wait([controller.addFolder(), controller.addFolder()]);
+      expect(folder.picks, 1);
+      expect(reports.single, hasLength(50));
+      expect(controller.reportError, isNull);
+
+      controller.dispose();
+      controller = newController();
+      await controller.addFolder();
+      expect(folder.picks, 1);
+      expect(controller.atFolderLimit, isTrue);
+      expect(controller.folders, hasLength(50));
+      expect(reports, hasLength(1));
+
+      await controller.removeFolder(controller.folders.first);
+      expect(controller.atFolderLimit, isFalse);
+      expect(reports.last, hasLength(49));
+      await controller.addFolder();
+      expect(folder.picks, 2);
+      expect(reports.last, hasLength(50));
+    },
+  );
+
+  test(
+    'an over-limit list stays local until the full list fits again',
+    () async {
+      await seedFolders(52);
+      await controller.addFolder();
+      expect(folder.picks, 0);
+      expect(controller.reportError, contains('50'));
+      expect(controller.folders, hasLength(52));
+
+      final original = controller.folders;
+      await controller.removeFolder(original.first);
+      expect(controller.folders, hasLength(51));
+      expect(controller.reportError, contains('50'));
+      expect(reports, isEmpty);
+
+      await controller.removeFolder(original.last);
+      expect(controller.reportError, isNull);
+      expect(folder.forgotten, ['tree://private/0', 'tree://private/51']);
+      await controller.load();
+      final remaining = original.skip(1).take(50).map((f) => f.id);
+      expect(controller.folders.map((f) => f.id), remaining);
+      expect(reports.single.map((row) => row['id']), remaining);
+    },
+  );
+
+  test('the folder cap and replacement report are account-specific', () async {
+    await seedFolders(51);
+    await controller.load();
+    expect(controller.reportError, isNotNull);
+    controller.concealForIdentityTransition();
+    identity = AccountIdentity(origin: _origin, userId: 2, systemId: 1);
+    await controller.addFolder();
+    expect(controller.reportError, isNull);
+    expect(reports.single.single['id'], controller.folders.single.id);
+
+    identity = _identity;
+    await controller.load();
+    expect(controller.folders, hasLength(51));
+  });
+
+  test(
+    'a rejected report warns without cancelling review or removal',
+    () async {
+      rejectReport = true;
+      await review();
+      expect(controller.preview, isNotNull);
+      expect(controller.reportError, contains('rejected'));
+      expect(controller.folders.single.autoImport, isTrue);
+
+      rejectReport = false;
+      await controller.removeFolder(controller.folders.single);
+      expect(reports.last, isEmpty);
+      expect(controller.reportError, isNull);
+      expect(controller.preview, isNull);
+      expect(controller.folders, isEmpty);
+    },
+  );
 
   test(
     'adding and restoring a disabled folder never reads its contents',
@@ -239,7 +408,7 @@ void main() {
       expect(preview.alreadyInArchive, 2);
       expect(preview.skipped.total, 3);
       expect(controller.folders.single.displayName, 'Docs');
-      expect((reports.last! as Map)['folders'], hasLength(1));
+      expect(reports.last, hasLength(1));
 
       await controller.importPreview();
 

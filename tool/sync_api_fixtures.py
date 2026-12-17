@@ -7,10 +7,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -107,6 +109,22 @@ def synchronize(destination: Path, expected: dict[str, bytes]) -> None:
     print(f"Synchronized {len(expected) - 1} mobile API fixtures.")
 
 
+def check_client(server_root: Path) -> None:
+    # Go overlays let us reuse the pinned server's test helpers without
+    # writing files into that checkout or starting a persistent service.
+    target = server_root / "core/api/companion_contract_test.go"
+    source = ROOT / "tool/contract/server_test.go"
+    with tempfile.TemporaryDirectory() as directory:
+        overlay = Path(directory) / "overlay.json"
+        overlay.write_text(json.dumps({"Replace": {str(target): str(source)}}))
+        subprocess.run(
+            ["go", "test", f"-overlay={overlay}", "-count=1", "-run", "^TestCompanionWire$", "./core/api"],
+            cwd=server_root,
+            env={**os.environ, "COMPANION_ROOT": str(ROOT)},
+            check=True,
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
@@ -127,6 +145,7 @@ def main() -> None:
     destination = DESTINATION / f"v{api_version}"
     if arguments.check:
         check(destination, fixtures)
+        check_client(server_root)
     else:
         synchronize(destination, fixtures)
 

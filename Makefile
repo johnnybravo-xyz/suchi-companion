@@ -8,7 +8,7 @@ help:
 	  'deps       Install the locked Flutter dependencies.' \
 	  'format     Format Dart source and tests.' \
 	  'check      Check formatting, analyze, and run Flutter tests.' \
-	  'api-check  Compare API fixtures with SERVER_ROOT.' \
+	  'api-check  Check fixtures and client requests against SERVER_ROOT.' \
 	  'android    Build an Android debug APK.' \
 	  'android-release-unsigned Build unsigned Android release assets on Linux.' \
 	  'ios        Build an unsigned iOS Simulator app with an isolated environment.' \

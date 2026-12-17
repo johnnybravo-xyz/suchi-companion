@@ -322,8 +322,8 @@ does not embed repository, privacy, security, support, or email destinations.
 ## Verification
 
 - `make check` runs formatting, static analysis, and Flutter tests.
-- `make api-check SERVER_ROOT=/path/to/suchi` verifies mirrored fixtures against
-  the exact server revision in `tool/toolchain.json`.
+- `make api-check SERVER_ROOT=/path/to/suchi` verifies mirrored fixtures and
+  exercises client requests against the server revision in `tool/toolchain.json`.
 - `make android` and `make ios` validate native integration builds.
 - Tests live beside their feature under `test/`; native adapter tests cover path,
   link, depth, size, and manifest validation.

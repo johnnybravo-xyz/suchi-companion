@@ -39,6 +39,10 @@ jobs:
           flutter-version: 3.47.9
           channel: stable
           cache: true
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: suchi-server/go.work
+          cache-dependency-path: 'suchi-server/**/go.sum'
       - name: Verify source and API contract
         run: |
           make deps

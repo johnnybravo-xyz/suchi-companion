@@ -133,7 +133,10 @@ A simulator build is a smoke test. Scanner, share-extension, signing, and releas
 Run `make deps` for the locked dependencies, then `make check`. Use
 `make api-check SERVER_ROOT=/path/to/suchi-checkout` against the exact server
 revision recorded in `tool/toolchain.json`. The check compares the selected
-checkout's wire fixtures with the companion's mirrored copies. `make check`
+checkout's wire fixtures with the companion's mirrored copies and runs the
+Flutter client against Suchi's HTTP handlers on loopback. Install Go as
+specified in Suchi's `go.work`. The test uses a temporary database and blob
+store; it needs no running server or account. `make check`
 checks formatting, analyzer diagnostics and Flutter tests. `make android` and
 `make ios` build debug Android and unsigned iOS Simulator artifacts; neither
 publishes the app. `make` lists these targets.

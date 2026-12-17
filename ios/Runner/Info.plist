@@ -7,6 +7,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>page.suchi.companion.folder-watch</string>
+		<string>page.suchi.companion.share-import</string>
 		<string>page.suchi.companion.background-upload.processing</string>
 		<string>page.suchi.companion.background-upload.continued.*</string>
 		<string>page.suchi.companion.background-upload.continued.queue</string>

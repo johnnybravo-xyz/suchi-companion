@@ -11,6 +11,8 @@ import '../auth/credential_vault.dart';
 import '../folders/folder_bridge.dart';
 import '../folders/folder_import_controller.dart';
 import '../more/app_settings_controller.dart';
+import '../share/share_bridge.dart';
+import '../share/share_import_controller.dart';
 import 'network_monitor.dart';
 import 'scan_database.dart';
 import 'scan_queue_store.dart';
@@ -23,6 +25,7 @@ const backgroundUploadContinuedTask =
     'page.suchi.companion.background-upload.continued.queue';
 
 const _folderWatchTask = 'page.suchi.companion.folder-watch';
+const _shareImportTask = 'page.suchi.companion.share-import';
 
 Future<void> scheduleFolderWatch(bool enabled) {
   if (!enabled) return Workmanager().cancelByUniqueName(_folderWatchTask);
@@ -345,28 +348,42 @@ bool isBackgroundUploadTask(String task) =>
 void backgroundUploadCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     final watch = task == _folderWatchTask;
-    if (!watch && !isBackgroundUploadTask(task)) {
+    final importing = task == _shareImportTask;
+    if (!watch && !importing && !isBackgroundUploadTask(task)) {
       return true;
     }
     final platform = currentBackgroundUploadPlatform;
     const gateway = WorkmanagerBackgroundUploadTaskGateway();
+    final shares = importing ? ShareBridge() : null;
     try {
       return await BackgroundUploadRunner(
         gateway: gateway,
         platform: platform,
-        openQueue: () => ScanQueueStore.open(reconcile: !watch),
+        openQueue: () => ScanQueueStore.open(reconcile: !watch && !importing),
       ).run(
         waitForForegroundTransfer: task == backgroundUploadContinuedTask,
         watchedFolders: watch ? FolderBridge() : null,
+        shares: shares,
       );
     } catch (_) {
       if (watch) return false;
       try {
-        await _scheduleRetry(gateway, platform);
+        if (importing) {
+          await Workmanager().registerProcessingTask(
+            _shareImportTask,
+            _shareImportTask,
+            initialDelay: const Duration(minutes: 5),
+            constraints: Constraints(networkType: NetworkType.connected),
+          );
+        } else {
+          await _scheduleRetry(gateway, platform);
+        }
       } catch (_) {
         // The OS retry result remains authoritative when rescheduling fails.
       }
       return false;
+    } finally {
+      await shares?.close();
     }
   });
 }
@@ -409,6 +426,7 @@ final class BackgroundUploadRunner {
   Future<bool> run({
     bool waitForForegroundTransfer = false,
     FolderSource? watchedFolders,
+    ShareIntake? shares,
   }) async {
     ScanQueueStore? queue;
     SuchiClient? probe;
@@ -436,6 +454,7 @@ final class BackgroundUploadRunner {
             queueUploadBelongsToIdentity(upload, storedIdentity),
       );
       if (watchedFolders == null &&
+          shares == null &&
           before.isEmpty &&
           (!waitForForegroundTransfer || !uploading)) {
         if (uploading) {
@@ -460,6 +479,22 @@ final class BackgroundUploadRunner {
       var unauthorized = false;
       final database = queue.database;
       if (!await hasUploadPermit(database, storedIdentity)) return true;
+      var retryImport = false;
+      if (shares != null) {
+        final importer = ShareImportController(
+          intake: shares,
+          queue: queue,
+          currentIdentity: () => storedIdentity,
+          hasPermit: () => hasUploadPermit(database, storedIdentity),
+        );
+        try {
+          await importer.processPending();
+          retryImport = importer.errorMessage != null;
+        } finally {
+          await importer.close();
+        }
+        if (!await hasUploadPermit(database, storedIdentity)) return true;
+      }
       if (watchedFolders != null && handshake.supportsFolderImport) {
         final folders = FolderImportController(
           source: watchedFolders,
@@ -525,6 +560,9 @@ final class BackgroundUploadRunner {
       );
       if (!unauthorized && remaining.isNotEmpty) {
         await _scheduleForPending(_gateway, _platform, remaining, now: _now());
+      }
+      if (retryImport && !unauthorized) {
+        throw StateError('Shared documents still need to be imported.');
       }
       return true;
     } finally {

@@ -2,6 +2,9 @@
 
 ## 0.5.0 (unreleased)
 
+- Sharing to Suchi on iOS now requests a background upload without waiting
+  for you to reopen Companion. The share sheet tells you if you need to open
+  the app instead.
 - Fix a blank screen after sign-in on iPhones where iOS reports the status
   bar as a full-width reserved area.
 - Fix link creation. Links use **Network** by default. When the server

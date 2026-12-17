@@ -65,6 +65,7 @@ final class AppServices {
       offlineDocuments = await OfflineDocumentStore.open(files: documentFiles);
       final network = ConnectivityNetworkMonitor();
       final backgroundUploads = BackgroundUploadScheduler(queue: queue);
+      final shareBridge = ShareBridge();
       late final SessionController session;
       late final UploadCoordinator uploads;
       late final ScanCaptureController capture;
@@ -78,6 +79,7 @@ final class AppServices {
         onPauseUploads: () async {
           offlineDocuments!.cancelPending();
           await uploads.pause();
+          await shareBridge.setAccount(null);
           await backgroundUploads.pause();
           await folderImport.stopWatching();
           await documentFiles!.clear();
@@ -96,6 +98,7 @@ final class AppServices {
           final identity = session.identity;
           if (identity == null) return;
           await backgroundUploads.resume(identity);
+          await shareBridge.setAccount(identity);
           await uploads.resume();
           unawaited(folderImport.checkWatchedFolders(restore: true));
         },
@@ -116,7 +119,6 @@ final class AppServices {
         currentIdentity: currentIdentity,
         deviceOcrEnabled: () => !settings.serverOcrOnly,
       );
-      final shareBridge = ShareBridge();
       shareImport = ShareImportController(
         intake: shareBridge,
         queue: queue,

@@ -1,3 +1,4 @@
+import BackgroundTasks
 import CryptoKit
 import Darwin
 import Foundation
@@ -6,6 +7,7 @@ import UniformTypeIdentifiers
 enum SuchiShareConstants {
   static let appGroup = "group.page.suchi.companion"
   static let channelName = "page.suchi.companion/share"
+  static let importTask = "page.suchi.companion.share-import"
   static let storeName = "suchi-share-imports"
   static let manifestVersion = 1
   static let maximumItems = 20
@@ -49,6 +51,15 @@ struct SuchiShareManifest: Codable, Equatable {
   var rejectedIndices: [Int]
   var complete: Bool
   var items: [SuchiShareItem]
+  // A digest of the verified origin, user and filing system. No credentials.
+  // Empty means shared while unpaired; absent on picker and legacy batches.
+  var account: String? = nil
+
+  var readyForBackground: Bool { complete && account?.isEmpty == false }
+
+  var protection: FileProtectionType {
+    account?.isEmpty == false ? .completeUntilFirstUserAuthentication : .complete
+  }
 
   enum CodingKeys: String, CodingKey {
     case version
@@ -59,6 +70,7 @@ struct SuchiShareManifest: Codable, Equatable {
     case rejectedIndices = "rejected_indices"
     case complete
     case items
+    case account
   }
 }
 
@@ -96,6 +108,7 @@ enum SuchiShareProviderLoader {
     provider: NSItemProvider,
     index: Int,
     in directory: URL,
+    protection: FileProtectionType = .complete,
     timeout: TimeInterval = defaultTimeout,
     maximumBytes: Int64 = SuchiShareConstants.maximumItemBytes
   ) async throws -> SuchiShareItem {
@@ -125,6 +138,7 @@ enum SuchiShareProviderLoader {
           let inspected = try SuchiShareStorage.copyAndInspect(
             from: url,
             to: destination,
+            protection: protection,
             maximumBytes: maximumBytes
           )
           guard
@@ -219,6 +233,35 @@ enum SuchiShareStorage {
     "sha256",
   ])
 
+  static func setAccount(_ account: String?, in root: URL) throws {
+    let file = root.appendingPathComponent("account")
+    guard let account else {
+      if FileManager.default.fileExists(atPath: file.path) {
+        try FileManager.default.removeItem(at: file)
+      }
+      return
+    }
+    guard isLowercaseSHA256(account) else { throw SuchiShareStorageError.invalidBatch }
+    try Data(account.utf8).write(to: file, options: [.atomic, .completeFileProtection])
+  }
+
+  static func account(in root: URL) -> String {
+    guard let value = try? String(contentsOf: root.appendingPathComponent("account"), encoding: .utf8),
+      isLowercaseSHA256(value)
+    else { return "" }
+    return value
+  }
+
+  static func requestImport() async throws {
+    let request = BGProcessingTaskRequest(identifier: SuchiShareConstants.importTask)
+    request.requiresNetworkConnectivity = true
+    if #available(iOS 27.0, *) {
+      try await BGTaskScheduler.shared.submitTaskRequest(request)
+    } else {
+      try BGTaskScheduler.shared.submit(request)
+    }
+  }
+
   static func appGroupRoot(create: Bool) throws -> URL? {
     guard
       let container = FileManager.default.containerURL(
@@ -232,7 +275,7 @@ enum SuchiShareStorage {
       isDirectory: true
     )
     if create {
-      try createProtectedDirectory(root)
+      try createProtectedDirectory(root, protection: .completeUntilFirstUserAuthentication)
       return root
     }
     var isDirectory: ObjCBool = false
@@ -250,7 +293,9 @@ enum SuchiShareStorage {
     return root
   }
 
-  static func createProtectedDirectory(_ url: URL) throws {
+  static func createProtectedDirectory(
+    _ url: URL, protection: FileProtectionType = .complete
+  ) throws {
     let fileManager = FileManager.default
     var isDirectory: ObjCBool = false
     if fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) {
@@ -261,11 +306,11 @@ enum SuchiShareStorage {
       try fileManager.createDirectory(
         at: url,
         withIntermediateDirectories: true,
-        attributes: [.protectionKey: FileProtectionType.complete]
+        attributes: [.protectionKey: protection]
       )
     }
     try fileManager.setAttributes(
-      [.protectionKey: FileProtectionType.complete],
+      [.protectionKey: protection],
       ofItemAtPath: url.path
     )
     try excludeFromBackup(url)
@@ -298,7 +343,7 @@ enum SuchiShareStorage {
       fileManager.createFile(
         atPath: part.path,
         contents: nil,
-        attributes: [.protectionKey: FileProtectionType.complete]
+        attributes: [.protectionKey: manifest.protection]
       )
     else {
       throw SuchiShareStorageError.storageUnavailable
@@ -346,7 +391,8 @@ enum SuchiShareStorage {
       throw SuchiShareStorageError.invalidManifest
     }
     guard
-      Set(object.keys) == manifestKeys,
+      Set(object.keys) == manifestKeys ||
+        (Set(object.keys) == manifestKeys.union(["account"]) && object["account"] is String),
       let rawItems = object["items"] as? [[String: Any]],
       rawItems.allSatisfy({ Set($0.keys) == itemKeys })
     else {
@@ -371,6 +417,7 @@ enum SuchiShareStorage {
       isCanonicalVersionFourUUID(manifest.batchId),
       expectedBatchId == nil || manifest.batchId == expectedBatchId,
       manifest.createdAt > 0,
+      manifest.account.map({ $0.isEmpty || isLowercaseSHA256($0) }) ?? true,
       manifest.inputCount > 0,
       manifest.inputCount <= 10_000,
       manifest.rejectedCount == manifest.rejectedIndices.count,
@@ -471,11 +518,13 @@ enum SuchiShareStorage {
     from source: URL,
     to destination: URL,
     expected: SuchiShareItem? = nil,
+    protection: FileProtectionType = .complete,
     maximumBytes: Int64 = SuchiShareConstants.maximumItemBytes
   ) throws -> SuchiInspectedFile {
     return try consume(
       source: source,
       destination: destination,
+      protection: protection,
       expected: expected,
       maximumBytes: maximumBytes
     )
@@ -533,6 +582,7 @@ enum SuchiShareStorage {
   private static func consume(
     source: URL,
     destination: URL?,
+    protection: FileProtectionType = .complete,
     expected: SuchiShareItem?,
     maximumBytes: Int64
   ) throws -> SuchiInspectedFile {
@@ -564,7 +614,7 @@ enum SuchiShareStorage {
         fileManager.createFile(
           atPath: part.path,
           contents: nil,
-          attributes: [.protectionKey: FileProtectionType.complete]
+          attributes: [.protectionKey: protection]
         )
       else {
         throw SuchiShareStorageError.storageUnavailable

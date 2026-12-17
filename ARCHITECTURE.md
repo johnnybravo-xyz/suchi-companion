@@ -137,6 +137,15 @@ durable before native bytes are discarded. Unsupported items are reported.
 Claims without native data expire after 24 hours; a retained native batch keeps
 its assigned owner.
 
+On iOS the app shares only a digest of the verified origin, user and filing
+system with the extension. The extension snapshots it before copying files,
+then requests a separate background processing task after saving the batch.
+This request survives an empty upload queue. Bound shares use the queue's
+after-first-unlock protection. The worker checks the upload permit and server
+identity before importing matching shares through the regular receipt path.
+Unpaired shares need explicit assignment in the foreground. If iOS declines
+the request, the next foreground pass still imports the saved files.
+
 Folder import reads one user-picked folder at a time. Android keeps a persisted
 read grant for an `ACTION_OPEN_DOCUMENT_TREE` tree; iOS keeps a security-scoped
 bookmark for a Files folder. Neither requests broad storage access. Native

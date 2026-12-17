@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -17,6 +18,7 @@ import 'package:suchi_companion/scan/background_upload.dart';
 import 'package:suchi_companion/scan/scan_database.dart';
 import 'package:suchi_companion/scan/scan_queue_store.dart';
 import 'package:suchi_companion/scan/storage_protection.dart';
+import 'package:suchi_companion/share/share_bridge.dart';
 
 const _pdf = <int>[0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a];
 const _token =
@@ -25,6 +27,7 @@ final _origin = Uri.parse('https://suchi.example.com');
 final _identity = AccountIdentity(origin: _origin, userId: 7, systemId: 1);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temporary;
   late ScanDatabase database;
   late ScanQueueStore queue;
@@ -192,6 +195,114 @@ void main() {
       expect(gateway.androidDelays.last, const Duration(seconds: 2));
     },
   );
+
+  for (final scenario in [
+    'paired',
+    'foreign',
+    'unpaired',
+    'picker',
+    'changed server user',
+    'signed out during import',
+    'unavailable',
+  ]) {
+    test('empty queue: iOS share worker, $scenario', () async {
+      final gateway = _FakeGateway();
+      final scheduler = BackgroundUploadScheduler(
+        queue: queue,
+        gateway: gateway,
+        platform: BackgroundUploadPlatform.ios,
+      );
+      await scheduler.resume(_identity);
+      addTearDown(scheduler.close);
+      const channel = MethodChannel('ios-share-import');
+      final bridge = ShareBridge(channel: channel);
+      addTearDown(bridge.close);
+      const id = '33333333-3333-4333-8333-333333333333';
+      final file = await File(path.join(temporary.path, 'bill.pdf'))
+          .writeAsBytes(_pdf);
+      final calls = <String>[];
+      final requests = <http.Request>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'discard') {
+          expect(await database.shareReceipt(id, 0), isNotNull);
+          return null;
+        }
+        if (scenario == 'unavailable') throw PlatformException(code: 'locked');
+        if (scenario == 'signed out during import') await scheduler.pause();
+        return [
+          {
+            'batch_id': id,
+            'created_at': 1000,
+            'complete': true,
+            'rejected_count': 0,
+            if (scenario != 'picker')
+              'account': switch (scenario) {
+                'unpaired' => '',
+                'foreign' => shareAccountKey(
+                  AccountIdentity(origin: _origin, userId: 7, systemId: 2),
+                ),
+                _ => shareAccountKey(_identity),
+              },
+            'items': [
+              {
+                'index': 0,
+                'path': file.path,
+                'mime': 'application/pdf',
+                'name': 'Bill.pdf',
+                'size': _pdf.length,
+                'sha256': sha256.convert(_pdf).toString(),
+              },
+            ],
+          },
+        ];
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final transport = _uploadTransport(
+        null,
+        requests,
+        sameAccount: scenario != 'changed server user',
+      );
+      final run = BackgroundUploadRunner(
+        gateway: gateway,
+        platform: BackgroundUploadPlatform.ios,
+        vault: _MemoryVault(
+          StoredCredentials(
+            origin: _origin,
+            token: _token,
+            userSnapshot: _user,
+          ),
+        ),
+        openQueue: () async => queue,
+        clientFactory: (origin, token) =>
+            SuchiClient(origin: origin, token: token, httpClient: transport),
+      ).run(shares: bridge);
+      if (scenario == 'unavailable') {
+        await expectLater(run, throwsStateError);
+      } else {
+        expect(await run, isTrue);
+      }
+      expect(requests.map((r) => r.url.path), [
+        '/api/handshake',
+        '/api/whoami',
+        if (scenario == 'paired') '/api/documents/',
+      ]);
+      expect(calls, [
+        if (scenario != 'changed server user') 'pending',
+        if (scenario == 'paired') 'discard',
+      ]);
+      if (scenario == 'paired') {
+        final upload = (await database.allUploads()).single;
+        expect(upload.state, 'processingServer');
+        expect(upload.identityUserId, _identity.userId);
+        expect(upload.filename, 'Bill.pdf');
+      } else {
+        expect(await database.allUploads(), isEmpty);
+      }
+    });
+  }
 
   for (final sameAccount in [true, false]) {
     test(

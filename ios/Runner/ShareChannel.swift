@@ -38,7 +38,7 @@ final class ShareChannel: NSObject {
     }
   }
 
-  func register(binaryMessenger: FlutterBinaryMessenger) {
+  func register(binaryMessenger: FlutterBinaryMessenger, headless: Bool = false) {
     let channel = FlutterMethodChannel(
       name: SuchiShareConstants.channelName,
       binaryMessenger: binaryMessenger
@@ -54,8 +54,13 @@ final class ShareChannel: NSObject {
         )
         return
       }
-      self.handle(call, result: result)
+      if headless && call.method != "pending" && call.method != "discard" {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.handle(call, headless: headless, result: result)
     }
+    guard !headless else { return }
     self.channel = channel
     activationObserver = NotificationCenter.default.addObserver(
       forName: UIApplication.didBecomeActiveNotification,
@@ -66,12 +71,22 @@ final class ShareChannel: NSObject {
     }
   }
 
-  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  private func handle(_ call: FlutterMethodCall, headless: Bool, result: @escaping FlutterResult) {
     switch call.method {
+    case "setAccount":
+      do {
+        guard let root = try SuchiShareStorage.appGroupRoot(create: true) else {
+          throw SuchiShareStorageError.storageUnavailable
+        }
+        try SuchiShareStorage.setAccount(call.arguments as? String, in: root)
+        result(nil)
+      } catch {
+        result(FlutterError(code: "share_storage_unavailable", message: "Share setup failed.", details: nil))
+      }
     case "pick":
       pick(call: call, result: result)
     case "pending":
-      pending(result: result)
+      pending(headless: headless, result: result)
     case "discard":
       discard(call: call, result: result)
     default:
@@ -79,12 +94,12 @@ final class ShareChannel: NSObject {
     }
   }
 
-  private func pending(result: @escaping FlutterResult) {
+  private func pending(headless: Bool, result: @escaping FlutterResult) {
     let activeBatchId = pendingPick?.batchId
     workQueue.async { [weak self] in
       guard let self else { return }
       do {
-        let batches = try self.importPendingBatches(excluding: activeBatchId)
+        let batches = try self.importPendingBatches(excluding: activeBatchId, headless: headless)
         DispatchQueue.main.async { result(batches) }
       } catch {
         DispatchQueue.main.async {
@@ -276,9 +291,11 @@ final class ShareChannel: NSObject {
     try SuchiShareStorage.atomicWrite(manifest, in: directory)
   }
 
-  func importPendingBatches(excluding activeBatchId: String? = nil) throws -> [[String: Any]] {
-    try importAppGroupBatches()
-    return try readHostBatches(excluding: activeBatchId)
+  func importPendingBatches(
+    excluding activeBatchId: String? = nil, headless: Bool = false
+  ) throws -> [[String: Any]] {
+    try importAppGroupBatches(headless: headless)
+    return try readHostBatches(excluding: activeBatchId, headless: headless)
   }
 
   private func discard(call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -328,7 +345,7 @@ final class ShareChannel: NSObject {
     }
   }
 
-  private func importAppGroupBatches() throws {
+  private func importAppGroupBatches(headless: Bool) throws {
     let hostRoot = try hostRoot()
     try cleanupInterruptedImports(in: hostRoot)
     let groupRoot: URL
@@ -345,18 +362,23 @@ final class ShareChannel: NSObject {
       .sorted { $0.lastPathComponent < $1.lastPathComponent }
 
     for source in directories {
+      let lock = Darwin.open(source.path, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW)
+      if lock < 0 && errno == EWOULDBLOCK { continue }
+      guard lock >= 0 else { throw SuchiShareStorageError.storageUnavailable }
+      defer { Darwin.close(lock) }
       let manifest: SuchiShareManifest
       do {
         manifest = try SuchiShareStorage.readManifest(in: source)
-      } catch SuchiShareStorageError.invalidManifest {
-        try importRejectedBatch(batchId: source.lastPathComponent, into: hostRoot)
-        try removeImportedSource(source, from: groupRoot)
+      } catch CocoaError.fileReadNoPermission where headless {
+        // Unassigned batches remain fully protected until the phone is unlocked.
         continue
-      } catch SuchiShareStorageError.invalidItem {
+      } catch SuchiShareStorageError.invalidManifest, SuchiShareStorageError.invalidItem {
+        if headless { continue }
         try importRejectedBatch(batchId: source.lastPathComponent, into: hostRoot)
         try removeImportedSource(source, from: groupRoot)
         continue
       }
+      if headless && !manifest.readyForBackground { continue }
       try importBatch(manifest, from: source, groupRoot: groupRoot, hostRoot: hostRoot)
     }
   }
@@ -379,7 +401,8 @@ final class ShareChannel: NSObject {
 
     let temporaryName = "\(sourceManifest.batchId).import-\(UUID().uuidString.lowercased())"
     let temporary = try SuchiShareStorage.directChild(named: temporaryName, of: hostRoot)
-    try SuchiShareStorage.createProtectedDirectory(temporary)
+    let protection = sourceManifest.protection
+    try SuchiShareStorage.createProtectedDirectory(temporary, protection: protection)
     do {
       var retained: [SuchiShareItem] = []
       var rejected = Set(sourceManifest.rejectedIndices)
@@ -390,7 +413,8 @@ final class ShareChannel: NSObject {
           _ = try SuchiShareStorage.copyAndInspect(
             from: sourceFile,
             to: destinationFile,
-            expected: item
+            expected: item,
+            protection: protection
           )
           retained.append(item)
         } catch SuchiShareStorageError.invalidItem,
@@ -417,7 +441,8 @@ final class ShareChannel: NSObject {
         // Treat a handed-off incomplete manifest as interrupted: preserve
         // every verified item, reject missing inputs, and let Dart drain it.
         complete: true,
-        items: retained
+        items: retained,
+        account: sourceManifest.account ?? ""
       )
       try SuchiShareStorage.atomicWrite(
         importedManifest,
@@ -470,7 +495,7 @@ final class ShareChannel: NSObject {
     }
   }
 
-  private func readHostBatches(excluding activeBatchId: String?) throws -> [[String: Any]] {
+  private func readHostBatches(excluding activeBatchId: String?, headless: Bool) throws -> [[String: Any]] {
     let root = try hostRoot()
     let directories = try directDirectories(in: root)
       .filter {
@@ -486,6 +511,7 @@ final class ShareChannel: NSObject {
           throw SuchiShareStorageError.invalidManifest
         }
         var manifest = try SuchiShareStorage.readManifest(in: directory)
+        if headless && !manifest.readyForBackground { continue }
         if !manifest.complete {
           let received = Set(manifest.items.map(\.index))
             .union(manifest.rejectedIndices)
@@ -497,11 +523,14 @@ final class ShareChannel: NSObject {
           try SuchiShareStorage.atomicWrite(manifest, in: directory)
         }
         batches.append(try readHostBatch(at: directory))
+      } catch CocoaError.fileReadNoPermission where headless {
+        continue
       } catch SuchiShareStorageError.invalidManifest,
         SuchiShareStorageError.invalidItem,
         SuchiShareStorageError.unsupportedContent,
         SuchiShareStorageError.itemTooLarge
       {
+        if headless { continue }
         let batchId = directory.lastPathComponent
         try fileManager.removeItem(at: directory)
         try SuchiShareStorage.syncDirectory(root)
@@ -535,18 +564,20 @@ final class ShareChannel: NSObject {
         "sha256": item.sha256,
       ])
     }
-    return [
+    var batch: [String: Any] = [
       "batch_id": manifest.batchId,
       "created_at": manifest.createdAt,
       "rejected_count": manifest.rejectedCount,
       "complete": manifest.complete,
       "items": items,
     ]
+    batch["account"] = manifest.account
+    return batch
   }
 
   private func hostRoot() throws -> URL {
     if let hostRootOverride {
-      try SuchiShareStorage.createProtectedDirectory(hostRootOverride)
+      try SuchiShareStorage.createProtectedDirectory(hostRootOverride, protection: .completeUntilFirstUserAuthentication)
       return hostRootOverride
     }
     guard
@@ -561,7 +592,7 @@ final class ShareChannel: NSObject {
       SuchiShareConstants.storeName,
       isDirectory: true
     )
-    try SuchiShareStorage.createProtectedDirectory(root)
+    try SuchiShareStorage.createProtectedDirectory(root, protection: .completeUntilFirstUserAuthentication)
     return root
   }
 

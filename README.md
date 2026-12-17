@@ -40,6 +40,9 @@ is free, with no ads and no in-app purchases.
 
 - Scan cleaned-up documents or retain the full camera frame as a photo PDF.
 - Import PDF, JPEG, PNG and HEIC/HEIF files from system pickers and share sheets.
+  On iOS, open Companion once after updating. **Upload queued** means iOS
+  accepted the background request, not that the server received the file.
+  Open Companion to upload sooner or if the share sheet says **Saved on this device**.
 - In **More → Watched folders**, adding a folder saves it without scanning it.
   Turn on **Auto-import new files** to queue new arrivals without review.
   Use **Review existing files** to import files already there.

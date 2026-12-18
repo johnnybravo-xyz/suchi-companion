@@ -1043,20 +1043,22 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }) {
     final categories = _offlineSelected ? null : widget.categories;
     final filing = categories?.filing(document.id) ?? false;
+    final void Function({required bool keyboard})? file =
+        categories == null || filing
+        ? null
+        : ({required bool keyboard}) => chooseDocumentFiling(
+            context,
+            row: rowContext,
+            store: categories,
+            session: widget.session,
+            document: document,
+            keyboard: keyboard,
+          );
     final row = FilingRow(
       first: index == 0,
       last: index == _documents.length - 1,
       onOpen: () => _openSummary(document),
-      onFile: categories == null || filing
-          ? null
-          : ({required bool keyboard}) => chooseDocumentFiling(
-              context,
-              row: rowContext,
-              store: categories,
-              session: widget.session,
-              document: document,
-              keyboard: keyboard,
-            ),
+      onFile: file,
       child: IndexRow(
         document: document,
         mode: widget.listMode,
@@ -1064,6 +1066,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         cache: widget.cache,
         enabled: !filing,
         onTap: () => _openSummary(document),
+        onFile: file == null ? null : () => file(keyboard: false),
         onUnauthorized: widget.session.expire,
       ),
     );

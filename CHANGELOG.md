@@ -2,6 +2,8 @@
 
 ## 0.5.0 (unreleased)
 
+- On iPhone and iPad, touch and hold a document for a protected preview.
+  Open it or choose **File under…** without losing the existing filing shortcut.
 - Undo now floats above the dock after filing or moving a document to Trash.
   It disappears after five seconds, or 15 seconds with a screen reader.
 - Sharing to Suchi on iOS now requests a background upload without waiting

@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:ui' show SemanticsAction, Tristate;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/documents/document_list_mode.dart';
+import 'package:suchi_companion/documents/jd_index.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 import 'package:suchi_companion/widgets/suchi_widgets.dart';
@@ -119,6 +122,131 @@ void main() {
     );
     expect(find.byIcon(Icons.description_outlined), findsOneWidget);
     expect(fixture.requests, isEmpty);
+  });
+
+  testWidgets('Android keeps the direct filing long press', (tester) async {
+    var files = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SuchiTheme.light.copyWith(platform: TargetPlatform.android),
+        home: Scaffold(
+          body: FilingRow(
+            first: true,
+            last: true,
+            onOpen: () {},
+            onFile: ({required bool keyboard}) {
+              expect(keyboard, isFalse);
+              files++;
+            },
+            child: const Text('Receipt'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.longPress(find.text('Receipt'));
+    await tester.pumpAndSettle();
+    expect(files, 1);
+    expect(find.byType(CupertinoContextMenu), findsNothing);
+  });
+
+  testWidgets('iOS long press previews and keeps Open and File under', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    addTearDown(fixture.close);
+    var opens = 0;
+    var files = 0;
+    await _showRow(
+      tester,
+      fixture,
+      document: _document(),
+      mode: DocumentListMode.standard,
+      platform: TargetPlatform.iOS,
+      onTap: () => opens++,
+      onFile: () => files++,
+    );
+
+    Future<void> openMenu() async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(IndexRow)),
+      );
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    final rowHeight = tester.getSize(find.byType(IndexRow));
+    await openMenu();
+    expect(tester.getSize(find.byType(IndexRow)), rowHeight);
+    expect(
+      find.byKey(const ValueKey('document-quick-preview-7')),
+      findsWidgets,
+    );
+    expect(
+      find.widgetWithText(CupertinoContextMenuAction, 'Open'),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(CupertinoContextMenuAction, 'File under…'),
+      findsOneWidget,
+    );
+    expect(
+      fixture.requests
+          .where((uri) => uri.path == '/api/documents/7/thumb')
+          .map((uri) => uri.queryParameters['width']),
+      ['160', '480'],
+    );
+
+    await tester.tap(
+      find.widgetWithText(CupertinoContextMenuAction, 'File under…'),
+    );
+    await tester.pumpAndSettle();
+    expect((opens, files), (0, 1));
+
+    await openMenu();
+    await tester.tap(find.widgetWithText(CupertinoContextMenuAction, 'Open'));
+    await tester.pumpAndSettle();
+    expect((opens, files), (1, 1));
+  });
+
+  testWidgets('restricted iOS preview stays concealed and fetches nothing', (
+    tester,
+  ) async {
+    final fixture = _Fixture();
+    addTearDown(fixture.close);
+    var files = 0;
+    await _showRow(
+      tester,
+      fixture,
+      document: _document(sensitivity: 'restricted'),
+      mode: DocumentListMode.standard,
+      platform: TargetPlatform.iOS,
+      onFile: () => files++,
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(IndexRow)),
+    );
+    await tester.pumpAndSettle();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('document-quick-preview-7')),
+      findsWidgets,
+    );
+    expect(find.byIcon(Icons.lock_outline), findsWidgets);
+    expect(find.textContaining('preview hidden'), findsWidgets);
+    expect(find.text('Share'), findsNothing);
+    expect(find.text('Save offline'), findsNothing);
+    expect(fixture.requests, isEmpty);
+
+    await tester.tap(
+      find.widgetWithText(CupertinoContextMenuAction, 'File under…'),
+    );
+    await tester.pumpAndSettle();
+    expect(files, 1);
   });
 
   for (final sensitivity in ['confidential', 'restricted']) {
@@ -269,13 +397,15 @@ Future<void> _showRow(
   required DocumentListMode mode,
   bool enabled = true,
   double textScale = 1,
+  TargetPlatform platform = TargetPlatform.android,
   VoidCallback? onTap,
+  VoidCallback? onFile,
 }) async {
   await tester.binding.setSurfaceSize(const Size(390, 844));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
-      theme: SuchiTheme.light,
+      theme: SuchiTheme.light.copyWith(platform: platform),
       home: Scaffold(
         body: MediaQuery(
           data: MediaQueryData(
@@ -293,6 +423,7 @@ Future<void> _showRow(
                 mode: mode,
                 enabled: enabled,
                 onTap: onTap ?? () {},
+                onFile: onFile,
               ),
             ),
           ),
@@ -332,6 +463,16 @@ final class _Fixture {
   _Fixture() {
     transport = MockClient((request) async {
       requests.add(request.url);
+      if (request.url.path.endsWith('/thumb')) {
+        return http.Response.bytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ'
+            'VR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          ),
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+      }
       return http.Response('', 404);
     });
     client = SuchiClient(

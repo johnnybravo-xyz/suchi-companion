@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -363,6 +364,7 @@ class DocumentThumb extends StatefulWidget {
     super.key,
     this.width = 48,
     this.height = 56,
+    this.requestWidth = 160,
     this.available = true,
     this.reveal = false,
     this.onUnauthorized,
@@ -374,6 +376,7 @@ class DocumentThumb extends StatefulWidget {
   final bool sensitive;
   final double width;
   final double height;
+  final int requestWidth;
   final bool available;
   final bool reveal;
   final void Function(ApiException error)? onUnauthorized;
@@ -396,6 +399,7 @@ class _DocumentThumbState extends State<DocumentThumb> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.documentId != widget.documentId ||
         oldWidget.reveal != widget.reveal ||
+        oldWidget.requestWidth != widget.requestWidth ||
         oldWidget.available != widget.available ||
         oldWidget.sensitive != widget.sensitive ||
         oldWidget.client != widget.client) {
@@ -412,7 +416,12 @@ class _DocumentThumbState extends State<DocumentThumb> {
       return;
     }
     _result = widget.cache
-        .load(client, widget.documentId, width: 160, reveal: widget.reveal)
+        .load(
+          client,
+          widget.documentId,
+          width: widget.requestWidth,
+          reveal: widget.reveal,
+        )
         .onError((error, _) {
           final failure =
               error ?? StateError('Thumbnail request failed without an error.');
@@ -486,6 +495,7 @@ class IndexRow extends StatelessWidget {
     required this.mode,
     super.key,
     this.enabled = true,
+    this.onFile,
     this.onUnauthorized,
   });
 
@@ -495,6 +505,7 @@ class IndexRow extends StatelessWidget {
   final VoidCallback onTap;
   final DocumentListMode mode;
   final bool enabled;
+  final VoidCallback? onFile;
   final void Function(ApiException error)? onUnauthorized;
 
   @override
@@ -519,7 +530,7 @@ class IndexRow extends StatelessWidget {
       'restricted' => 'Restricted',
       _ => 'Not set',
     };
-    return Semantics(
+    final row = Semantics(
       button: true,
       enabled: enabled,
       excludeSemantics: true,
@@ -655,7 +666,115 @@ class IndexRow extends StatelessWidget {
         ),
       ),
     );
+    if (!enabled ||
+        client == null ||
+        Theme.of(context).platform != TargetPlatform.iOS) {
+      return row;
+    }
+    return CupertinoContextMenu.builder(
+      enableHapticFeedback: true,
+      actions: [
+        _previewAction(
+          label: 'Open',
+          icon: CupertinoIcons.doc_text,
+          isDefault: true,
+          action: onTap,
+        ),
+        if (onFile case final file?)
+          _previewAction(
+            label: 'File under…',
+            icon: CupertinoIcons.folder,
+            action: file,
+          ),
+      ],
+      builder: (context, _) => ModalRoute.of(context) is PopupRoute
+          ? _quickPreview(context)
+          : Material(type: MaterialType.transparency, child: row),
+    );
   }
+
+  Widget _previewAction({
+    required String label,
+    required IconData icon,
+    required VoidCallback action,
+    bool isDefault = false,
+  }) => Builder(
+    builder: (menuContext) => CupertinoContextMenuAction(
+      isDefaultAction: isDefault,
+      trailingIcon: icon,
+      onPressed: () async {
+        final route = ModalRoute.of(menuContext);
+        Navigator.of(menuContext).pop();
+        if (route != null) await route.completed;
+        action();
+      },
+      child: Text(label),
+    ),
+  );
+
+  Widget _quickPreview(BuildContext context) => FittedBox(
+    fit: BoxFit.contain,
+    child: SizedBox(
+      key: ValueKey('document-quick-preview-${document.id}'),
+      width: 320,
+      height: 430,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final colors = SuchiColors.of(context);
+          final details = document.isSensitive
+              ? '${sensitivityLabel(document.sensitivity)} · preview hidden'
+              : documentMeta(document);
+          return Material(
+            color: colors.surface,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(
+              CupertinoContextMenu.kOpenBorderRadius,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: DocumentThumb(
+                    key: ValueKey('document-quick-thumb-${document.id}'),
+                    client: client,
+                    cache: cache,
+                    documentId: document.id,
+                    sensitive: document.isSensitive,
+                    available: document.thumbnailSha?.isNotEmpty == true,
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    requestWidth: 480,
+                    onUnauthorized: onUnauthorized,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        document.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        details,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  );
 
   Widget _title(BuildContext context) => Text(
     document.title,

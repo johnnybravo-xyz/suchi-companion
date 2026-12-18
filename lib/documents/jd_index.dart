@@ -56,10 +56,12 @@ class FilingRow extends StatelessWidget {
                 const CustomSemanticsAction(label: 'File under'): () =>
                     file(keyboard: false),
               },
-              child: GestureDetector(
-                onLongPress: () => file(keyboard: false),
-                child: child,
-              ),
+              child: Theme.of(context).platform == TargetPlatform.iOS
+                  ? child
+                  : GestureDetector(
+                      onLongPress: () => file(keyboard: false),
+                      child: child,
+                    ),
             ),
     );
   }

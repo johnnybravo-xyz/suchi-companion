@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -1359,6 +1360,44 @@ void main() {
       expect(find.text('Receipt 066'), findsOneWidget);
     },
   );
+
+  testNavigation('iOS document preview opens and preserves filing', (
+    tester,
+  ) async {
+    await showShell(tester, platform: TargetPlatform.iOS);
+
+    Future<void> openPreview(String title) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text(title)),
+      );
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await openPreview('Receipt 066');
+    await tester.tap(
+      find.widgetWithText(CupertinoContextMenuAction, 'File under…'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoContextMenuAction), findsNothing);
+    expect(find.text('Utilities'), findsOneWidget);
+    await tester.tap(find.text('Utilities'));
+    await tester.pumpAndSettle();
+    expect(find.text('Receipt 066'), findsNothing);
+
+    await openPreview('Receipt 067');
+    await tester.tap(find.widgetWithText(CupertinoContextMenuAction, 'Open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoContextMenuAction), findsNothing);
+    expect(find.byType(DocumentDetailScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<DocumentDetailScreen>(find.byType(DocumentDetailScreen))
+          .documentId,
+      67,
+    );
+  });
 
   testNavigation('filing Undo sits immediately above the phone dock', (
     tester,

@@ -526,6 +526,9 @@ class _InboxScreenState extends State<InboxScreen> {
                             cache: widget.cache,
                             enabled: enabled,
                             onTap: () => _open(document),
+                            onFile: enabled
+                                ? () => file(keyboard: false)
+                                : null,
                             onUnauthorized: widget.session.expire,
                           ),
                         ),

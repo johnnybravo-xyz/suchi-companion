@@ -50,6 +50,8 @@ is free, with no ads and no in-app purchases.
   when you open it or return to it.
 - Keep account-bound uploads in a protected, retryable background queue.
 - Browse Inbox, Documents, Saved Views, Search and Trash; edit filing metadata.
+  On iPhone and iPad, touch and hold a document to preview it or file it.
+  Sensitive previews remain concealed until you explicitly open them.
   Tap **Undo** within five seconds of filing or moving a document to Trash.
   After that, you can still restore deleted documents from **More → Trash**.
 - Review every pending workflow approval plus title, filing-category, tag,

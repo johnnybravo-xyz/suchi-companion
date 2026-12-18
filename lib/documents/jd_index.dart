@@ -129,19 +129,12 @@ Future<void> chooseDocumentFiling(
     }
   }
 
-  if (!await apply() || !current()) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        persist: false,
-        duration: const Duration(seconds: 6),
-        content: Text('Filed under ${category.label}.'),
-        action: document.jdCategoryId == null
-            ? null
-            : SnackBarAction(label: 'Undo', onPressed: () => apply(undo: true)),
-      ),
-    );
+  if (!await apply() || !context.mounted || !current()) return;
+  showDocumentNotice(
+    context,
+    'Filed under ${category.label}.',
+    onUndo: document.jdCategoryId == null ? null : () => apply(undo: true),
+  );
 }
 
 Future<JDCategory?> showJdCategorySheet(

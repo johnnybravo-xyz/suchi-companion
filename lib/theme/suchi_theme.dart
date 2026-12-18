@@ -386,6 +386,9 @@ abstract final class SuchiTheme {
         ),
         actionTextColor: scheme.inversePrimary,
         behavior: SnackBarBehavior.floating,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: colors.surface,

@@ -10,6 +10,26 @@ import '../documents/thumbnail_cache.dart';
 import '../more/account_sheet.dart';
 import '../theme/suchi_theme.dart';
 
+void showDocumentNotice(
+  BuildContext context,
+  String message, {
+  VoidCallback? onUndo,
+}) {
+  final accessible = MediaQuery.accessibleNavigationOf(context);
+  ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        persist: false,
+        duration: Duration(seconds: accessible ? 15 : 5),
+        content: Text(message),
+        action: onUndo == null
+            ? null
+            : SnackBarAction(label: 'Undo', onPressed: onUndo),
+      ),
+    );
+}
+
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 36});
 

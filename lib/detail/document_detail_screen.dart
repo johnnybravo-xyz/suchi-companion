@@ -958,27 +958,21 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       await _load();
       if (!mounted || !_sameAccount) return;
       final filed = _document;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(notice),
-            action: undo != null && filed != null && filed.jdCategoryId == id
-                ? SnackBarAction(
-                    label: 'Undo',
-                    onPressed: () {
-                      if (mounted &&
-                          _sameAccount &&
-                          _document == filed &&
-                          !_mutating &&
-                          _offlineFallback == null) {
-                        _setCategory(filed, undo, 'Filing undone.');
-                      }
-                    },
-                  )
-                : null,
-          ),
-        );
+      showDocumentNotice(
+        context,
+        notice,
+        onUndo: undo != null && filed != null && filed.jdCategoryId == id
+            ? () {
+                if (mounted &&
+                    _sameAccount &&
+                    _document == filed &&
+                    !_mutating &&
+                    _offlineFallback == null) {
+                  _setCategory(filed, undo, 'Filing undone.');
+                }
+              }
+            : null,
+      );
     } on ApiException catch (error) {
       if (!mounted || generation != _generation || !_sameAccount) return;
       if (error.expiresSession) widget.session.expire(error);
@@ -1042,36 +1036,32 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       await client.trashDocument(documentId);
       if (!mounted || generation != _generation || !_sameAccount) return;
       onChanged?.call();
-      Navigator.pop(context);
-      messenger.showSnackBar(
-        SnackBar(
-          content: const Text('Document moved to Trash.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () async {
-              if (!identical(session.client, client)) return;
-              try {
-                await client.restoreDocument(documentId);
-                if (!identical(session.client, client)) return;
-                onChanged?.call();
-              } on ApiException catch (error) {
-                if (!identical(session.client, client)) return;
-                if (error.expiresSession) session.expire(error);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      friendlyApiMessage(
-                        error,
-                        fallback: 'The document could not be restored.',
-                      ),
-                    ),
+      showDocumentNotice(
+        context,
+        'Moved to Trash',
+        onUndo: () async {
+          if (!identical(session.client, client)) return;
+          try {
+            await client.restoreDocument(documentId);
+            if (!identical(session.client, client)) return;
+            onChanged?.call();
+          } on ApiException catch (error) {
+            if (!identical(session.client, client)) return;
+            if (error.expiresSession) session.expire(error);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  friendlyApiMessage(
+                    error,
+                    fallback: 'The document could not be restored.',
                   ),
-                );
-              }
-            },
-          ),
-        ),
+                ),
+              ),
+            );
+          }
+        },
       );
+      Navigator.pop(context);
     } on ApiException catch (error) {
       if (!mounted || generation != _generation || !_sameAccount) return;
       if (error.expiresSession) widget.session.expire(error);

@@ -2,6 +2,8 @@
 
 ## 0.5.0 (unreleased)
 
+- Undo now floats above the dock after filing or moving a document to Trash.
+  It disappears after five seconds, or 15 seconds with a screen reader.
 - Sharing to Suchi on iOS now requests a background upload without waiting
   for you to reopen Companion. The share sheet tells you if you need to open
   the app instead.

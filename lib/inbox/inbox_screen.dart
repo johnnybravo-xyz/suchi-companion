@@ -302,14 +302,10 @@ class _InboxScreenState extends State<InboxScreen> {
       if (_documents.any((item) => item.id == document.id)) {
         _remove(document.id);
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Document moved to Trash.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => _restore(client, document, index),
-          ),
-        ),
+      showDocumentNotice(
+        context,
+        'Moved to Trash',
+        onUndo: () => _restore(client, document, index),
       );
     } on ApiException catch (error) {
       if (!_current(client)) return;

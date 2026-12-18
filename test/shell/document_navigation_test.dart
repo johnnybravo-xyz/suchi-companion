@@ -1392,6 +1392,62 @@ void main() {
     expect(find.text('Receipt 067'), findsOneWidget);
   });
 
+  testNavigation('Trash Undo expires without restoring the document', (
+    tester,
+  ) async {
+    await showShell(tester, platform: TargetPlatform.iOS);
+    await tester.tap(find.text('Receipt 066'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Move to Trash'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Move to Trash'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Undo').hitTestable(), findsOneWidget);
+    expect(
+      tester.getBottomLeft(find.byType(SnackBarAction)).dy,
+      lessThan(tester.getTopLeft(find.byType(ScanDockButton)).dy),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(archive.trashed, {66});
+  });
+
+  testNavigation('a second swipe replaces Undo and resets its timeout', (
+    tester,
+  ) async {
+    await showShell(tester, platform: TargetPlatform.iOS);
+    for (final title in ['Receipt 066', 'Receipt 067']) {
+      await tester.drag(find.text(title), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+    }
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(archive.trashed, {66});
+    expect(find.text('Receipt 067'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testNavigation('accessible Undo allows more time at large text sizes', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await showShell(tester, platform: TargetPlatform.iOS, textScale: 2);
+    await tester.drag(find.text('Receipt 066'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(archive.trashed, isEmpty);
+    expect(find.text('Receipt 066'), findsOneWidget);
+  });
+
   testNavigation('Trash and Undo refresh the archive', (tester) async {
     await showShell(tester);
     await tester.tap(find.text('Documents').last);

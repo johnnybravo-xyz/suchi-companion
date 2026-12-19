@@ -67,6 +67,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   bool _copySaving = false;
   int _copyToken = 0;
   int _removalSessionGeneration = 0;
+  int _trashToken = 0;
+  int? _trashDocumentId;
+  late bool _networkOnline;
   final _scroll = ScrollController();
   List<DocumentSummary> _documents = const [];
   Map<int, OfflineDocument> _offlineById = const {};
@@ -91,6 +94,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     super.initState();
     _scroll.addListener(_onScroll);
     widget.categories?.filed.addListener(_filingChanged);
+    _networkOnline =
+        widget.session.state == SessionState.signedIn && widget.client != null;
     _offlineSelected =
         widget.session.state == SessionState.offline || widget.client == null;
     _activeView = _offlineSelected ? null : widget.savedView;
@@ -124,6 +129,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (oldWidget.network != widget.network) _listenToNetwork();
     if (oldWidget.client != widget.client) {
       ++_generation;
+      ++_trashToken;
+      _trashDocumentId = null;
       _documents = const [];
       _count = 0;
       _categoryId = null;
@@ -131,6 +138,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _sharedSelected = false;
       _scopeError = null;
       _ordering = '-created_at';
+      _networkOnline =
+          widget.session.state == SessionState.signedIn &&
+          widget.client != null;
       _offlineSelected =
           widget.session.state == SessionState.offline || widget.client == null;
       widget.categories?.load();
@@ -149,6 +159,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   @override
   void dispose() {
     _generation++;
+    _trashToken++;
     widget.session.removeListener(_sessionChanged);
     widget.categories?.filed.removeListener(_filingChanged);
     _cancelCopy();
@@ -166,6 +177,18 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       identical(widget.client, client) &&
       !_offlineSelected;
 
+  bool _trashIsCurrent(
+    AccountIdentity identity,
+    SuchiClient client,
+    int ticket,
+  ) =>
+      mounted &&
+      ticket == _trashToken &&
+      widget.session.state == SessionState.signedIn &&
+      widget.session.identity == identity &&
+      identical(widget.session.client, client) &&
+      identical(widget.client, client);
+
   void _cancelCopy() {
     _copyToken++;
     if (_copySaving) _copyStore?.cancelPending();
@@ -182,15 +205,24 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   void _sessionChanged() {
     _removalSessionGeneration++;
+    var changed = false;
     final identity = _copyIdentity;
     final client = _copyClient;
-    if (identity == null ||
-        client == null ||
-        _copyIsCurrent(identity, client)) {
-      return;
+    if (identity != null &&
+        client != null &&
+        !_copyIsCurrent(identity, client)) {
+      _cancelCopy();
+      changed = true;
     }
-    _cancelCopy();
-    if (mounted) setState(() {});
+    if (_trashDocumentId != null &&
+        (widget.session.state != SessionState.signedIn ||
+            widget.session.identity == null ||
+            widget.session.client != widget.client)) {
+      _trashToken++;
+      _trashDocumentId = null;
+      changed = true;
+    }
+    if (mounted && changed) setState(() {});
   }
 
   void _showCopyError(String message) {
@@ -360,6 +392,108 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
+  Future<void> _trash(DocumentSummary summary) async {
+    final identity = widget.session.identity;
+    final client = widget.client;
+    if (identity == null ||
+        client == null ||
+        !_networkOnline ||
+        widget.session.state != SessionState.signedIn ||
+        !identical(widget.session.client, client) ||
+        _trashDocumentId != null ||
+        widget.categories?.filing(summary.id) == true) {
+      return;
+    }
+    final ticket = ++_trashToken;
+    bool current() => _trashIsCurrent(identity, client, ticket);
+    setState(() => _trashDocumentId = summary.id);
+    var offlineCopyRemoved = true;
+    try {
+      await client.trashDocument(summary.id);
+      if (!current()) return;
+      final store = widget.offlineDocuments;
+      if (store?.find(identity, summary.id) != null) {
+        try {
+          await store!.remove(identity, summary.id);
+        } on OfflineDocumentException {
+          offlineCopyRemoved = false;
+        } on FileSystemException {
+          offlineCopyRemoved = false;
+        }
+      }
+      if (!mounted || !current()) return;
+      setState(() {
+        if (_documents.any((item) => item.id == summary.id)) {
+          _documents = List.unmodifiable(
+            _documents.where((item) => item.id != summary.id),
+          );
+          if (_count > 0) _count--;
+        }
+        _trashDocumentId = null;
+      });
+      showDocumentNotice(
+        context,
+        offlineCopyRemoved
+            ? 'Moved to Trash'
+            : 'Moved to Trash. Its offline copy could not be removed.',
+        onUndo: () => _restoreTrashed(
+          identity,
+          client,
+          summary,
+          ticket,
+          offlineCopyRemoved: offlineCopyRemoved,
+        ),
+      );
+    } on ApiException catch (error) {
+      if (!current()) return;
+      if (error.expiresSession) {
+        widget.session.expire(error);
+      } else {
+        _showCopyError(
+          friendlyApiMessage(
+            error,
+            fallback: 'The document could not be moved to Trash.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted && ticket == _trashToken && _trashDocumentId != null) {
+        setState(() => _trashDocumentId = null);
+      }
+    }
+  }
+
+  Future<void> _restoreTrashed(
+    AccountIdentity identity,
+    SuchiClient client,
+    DocumentSummary summary,
+    int ticket, {
+    required bool offlineCopyRemoved,
+  }) async {
+    if (!_trashIsCurrent(identity, client, ticket)) return;
+    try {
+      await client.restoreDocument(summary.id);
+      if (!_trashIsCurrent(identity, client, ticket)) return;
+      if (_offlineSelected) {
+        if (!offlineCopyRemoved) _loadOffline();
+      } else {
+        await _load(reset: true);
+      }
+    } on ApiException catch (error) {
+      if (!_trashIsCurrent(identity, client, ticket)) return;
+      if (error.expiresSession) {
+        widget.session.expire(error);
+      } else {
+        _showCopyError(
+          friendlyApiMessage(
+            error,
+            fallback: 'The document could not be restored.',
+          ),
+        );
+      }
+    }
+  }
+
   void _listenToNetwork() {
     unawaited(_networkSubscription?.cancel());
     _networkSubscription = widget.network?.changes.listen(_connectivityChanged);
@@ -382,6 +516,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       // The API request remains the authoritative connectivity check.
     }
     if (!mounted || _offlineSelected || network != widget.network) return;
+    if (_networkOnline != online) setState(() => _networkOnline = online);
     if (!online) {
       _selectOffline(closeDrawer: false);
     } else {
@@ -390,6 +525,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   void _connectivityChanged(bool online) {
+    if (!mounted) return;
+    if (_networkOnline != online) setState(() => _networkOnline = online);
     if (!online && widget.client != null && !_offlineSelected) {
       _selectOffline(closeDrawer: false);
     }
@@ -1071,219 +1208,248 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       ),
     );
     final store = widget.offlineDocuments;
-    if (store == null ||
-        (!_offlineSelected &&
-            (widget.client == null ||
-                widget.session.state != SessionState.signedIn))) {
+    final colors = SuchiColors.of(context);
+    final canTrash =
+        _networkOnline &&
+        widget.client != null &&
+        widget.session.state == SessionState.signedIn &&
+        identical(widget.session.client, widget.client);
+    final enabled =
+        !filing &&
+        _copyDocumentId == null &&
+        _trashDocumentId == null &&
+        !(store?.busy ?? false);
+    final removeOffline = store != null && hasOfflineCopy
+        ? _SwipeAction(
+            key: ValueKey('remove-offline-${document.id}'),
+            label: 'Remove offline',
+            icon: Icons.offline_pin_outlined,
+            color: colors.warning,
+            onPressed: () => _removeOfflineCopy(document),
+          )
+        : null;
+    final trash = canTrash
+        ? _SwipeAction(
+            key: ValueKey('trash-${document.id}'),
+            label: 'Trash',
+            icon: Icons.delete_outline,
+            color: colors.danger,
+            onPressed: () => _trash(document),
+          )
+        : null;
+    final saveOffline = !_offlineSelected && store != null
+        ? _SwipeAction(
+            key: ValueKey('save-offline-${document.id}'),
+            label: hasOfflineCopy ? 'Update offline' : 'Save offline',
+            icon: Icons.download_for_offline_outlined,
+            color: colors.success,
+            onPressed: () => _makeAvailableOffline(document),
+          )
+        : null;
+    final trailingActions = [?trash, ?removeOffline];
+    if (saveOffline == null && trailingActions.isEmpty) {
       return SuchiCard(child: row);
     }
-    final enabled = !filing && _copyDocumentId == null && !store.busy;
-    if (_offlineSelected) {
-      return _OfflineRemovalSwipeRow(
-        enabled: enabled,
-        onRemove: hasOfflineCopy ? () => _removeOfflineCopy(document) : null,
-        child: SuchiCard(child: row),
-      );
-    }
-    return SuchiCard(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Dismissible(
-          key: ValueKey('document-offline-${document.id}'),
-          direction: !enabled
-              ? DismissDirection.none
-              : hasOfflineCopy
-              ? DismissDirection.horizontal
-              : DismissDirection.startToEnd,
-          confirmDismiss: (direction) async {
-            if (direction == DismissDirection.startToEnd) {
-              await _makeAvailableOffline(document);
-            } else if (hasOfflineCopy) {
-              await _removeOfflineCopy(document);
-            }
-            return false;
-          },
-          background: _DocumentSwipeAction(
-            alignment: Alignment.centerLeft,
-            color: SuchiColors.of(context).success,
-            icon: Icons.download_for_offline_outlined,
-            label: hasOfflineCopy ? 'Update offline' : 'Save offline',
-          ),
-          secondaryBackground: hasOfflineCopy
-              ? _DocumentSwipeAction(
-                  alignment: Alignment.centerRight,
-                  color: SuchiColors.of(context).danger,
-                  icon: Icons.delete_outline,
-                  label: 'Remove offline',
-                )
-              : null,
-          child: row,
-        ),
-      ),
+    return _DocumentSwipeRow(
+      enabled: enabled,
+      leadingAction: saveOffline,
+      trailingActions: trailingActions,
+      fullSwipeLeft: removeOffline,
+      child: SuchiCard(child: row),
     );
   }
 }
 
-/// Keeps a tappable removal action available in the offline-only library.
-class _OfflineRemovalSwipeRow extends StatefulWidget {
-  const _OfflineRemovalSwipeRow({
+class _SwipeAction {
+  const _SwipeAction({
+    required this.key,
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final Key key;
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+}
+
+class _DocumentSwipeRow extends StatefulWidget {
+  const _DocumentSwipeRow({
     required this.enabled,
-    required this.onRemove,
+    required this.trailingActions,
     required this.child,
+    this.leadingAction,
+    this.fullSwipeLeft,
   });
 
   final bool enabled;
-  final VoidCallback? onRemove;
+  final _SwipeAction? leadingAction;
+  final List<_SwipeAction> trailingActions;
+  final _SwipeAction? fullSwipeLeft;
   final Widget child;
 
   @override
-  State<_OfflineRemovalSwipeRow> createState() =>
-      _OfflineRemovalSwipeRowState();
+  State<_DocumentSwipeRow> createState() => _DocumentSwipeRowState();
 }
 
-class _OfflineRemovalSwipeRowState extends State<_OfflineRemovalSwipeRow> {
-  static const _actionWidth = 184.0;
+class _DocumentSwipeRowState extends State<_DocumentSwipeRow> {
+  static const _actionWidth = 112.0;
   static const _commitFraction = 0.5;
   double _exposed = 0;
   double _dragDistance = 0;
+  double _dragStartExposed = 0;
   bool _dragging = false;
 
   @override
-  void didUpdateWidget(covariant _OfflineRemovalSwipeRow oldWidget) {
+  void didUpdateWidget(covariant _DocumentSwipeRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled || widget.onRemove == null) {
+    if (!widget.enabled ||
+        oldWidget.trailingActions.length != widget.trailingActions.length) {
       _exposed = 0;
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colors = SuchiColors.of(context);
-    final compactLabel = MediaQuery.textScalerOf(context).scale(14) >= 21;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = _actionWidth.clamp(0.0, constraints.maxWidth).toDouble();
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(17),
-          child: Stack(
-            children: [
-              if (widget.onRemove != null)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    ignoring: _exposed >= 0,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final rowWidth = constraints.maxWidth;
+      final trailingWidth = (_actionWidth * widget.trailingActions.length)
+          .clamp(0.0, rowWidth)
+          .toDouble();
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(17),
+        child: Stack(
+          children: [
+            if (widget.leadingAction case final action?)
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: _DocumentSwipeBackground(
+                    alignment: Alignment.centerLeft,
+                    action: action,
+                  ),
+                ),
+              ),
+            if (widget.trailingActions.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: _exposed >= 0,
+                  child: ExcludeFocus(
+                    excluding: _exposed >= 0,
                     child: ExcludeSemantics(
                       excluding: _exposed >= 0,
-                      child: ColoredBox(
-                        color: colors.danger,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: SizedBox(
-                            width: width,
-                            child: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor: colors.onAccent,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final action in widget.trailingActions)
+                              SizedBox(
+                                width: _actionWidth,
+                                child: _DocumentSwipeButton(
+                                  action: action,
+                                  enabled: widget.enabled,
+                                  onPressed: () => _run(action),
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              onPressed: widget.enabled ? _startRemove : null,
-                              icon: const Icon(Icons.delete_outline),
-                              label: Text(
-                                compactLabel
-                                    ? 'Remove offline'
-                                    : 'Remove offline copy',
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                              ),
-                            ),
-                          ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-              AnimatedSlide(
-                offset: Offset(
-                  constraints.maxWidth == 0
-                      ? 0
-                      : _exposed / constraints.maxWidth,
-                  0,
-                ),
-                duration: _dragging
-                    ? Duration.zero
-                    : SuchiMotion.standard(context),
-                curve: Curves.easeOutCubic,
-                child: Semantics(
-                  customSemanticsActions: widget.enabled
-                      ? {
-                          const CustomSemanticsAction(
-                            label: 'Remove offline copy',
-                          ): _startRemove,
-                        }
-                      : const {},
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.deferToChild,
-                    onHorizontalDragStart: (_) => setState(() {
-                      _dragging = true;
-                      _dragDistance = 0;
-                    }),
-                    onHorizontalDragUpdate: (details) => setState(() {
-                      _dragDistance += details.delta.dx;
-                      _exposed = (_exposed + details.delta.dx)
-                          .clamp(
-                            widget.enabled && widget.onRemove != null
-                                ? -constraints.maxWidth
-                                : 0.0,
-                            0.0,
-                          )
-                          .toDouble();
-                    }),
-                    onHorizontalDragEnd: (details) => _finishDrag(
-                      details,
-                      actionWidth: width,
-                      rowWidth: constraints.maxWidth,
-                    ),
-                    onHorizontalDragCancel: () => setState(() {
-                      _dragging = false;
-                      _dragDistance = 0;
-                      _exposed = _exposed < -width / 2 ? -width : 0;
-                    }),
-                    child: widget.child,
-                  ),
+              ),
+            AnimatedSlide(
+              offset: Offset(rowWidth == 0 ? 0 : _exposed / rowWidth, 0),
+              duration: _dragging
+                  ? Duration.zero
+                  : SuchiMotion.standard(context),
+              curve: Curves.easeOutCubic,
+              child: Semantics(
+                customSemanticsActions: widget.enabled
+                    ? {
+                        if (widget.leadingAction case final action?)
+                          CustomSemanticsAction(label: action.label): () =>
+                              _run(action),
+                        for (final action in widget.trailingActions)
+                          CustomSemanticsAction(label: action.label): () =>
+                              _run(action),
+                      }
+                    : const {},
+                child: GestureDetector(
+                  behavior: HitTestBehavior.deferToChild,
+                  onHorizontalDragStart: widget.enabled
+                      ? (_) => setState(() {
+                          _dragging = true;
+                          _dragDistance = 0;
+                          _dragStartExposed = _exposed;
+                        })
+                      : null,
+                  onHorizontalDragUpdate: widget.enabled
+                      ? (details) => setState(() {
+                          _dragDistance += details.delta.dx;
+                          _exposed = (_exposed + details.delta.dx)
+                              .clamp(
+                                widget.trailingActions.isEmpty
+                                    ? 0.0
+                                    : -trailingWidth,
+                                widget.leadingAction == null ? 0.0 : rowWidth,
+                              )
+                              .toDouble();
+                        })
+                      : null,
+                  onHorizontalDragEnd: widget.enabled
+                      ? (details) => _finishDrag(
+                          details,
+                          trailingWidth: trailingWidth,
+                          rowWidth: rowWidth,
+                        )
+                      : null,
+                  onHorizontalDragCancel: widget.enabled
+                      ? () => setState(() {
+                          _dragging = false;
+                          _dragDistance = 0;
+                          _exposed = 0;
+                        })
+                      : null,
+                  child: widget.child,
                 ),
               ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+            ),
+          ],
+        ),
+      );
+    },
+  );
 
-  void _startRemove() {
+  void _run(_SwipeAction action) {
     setState(() => _exposed = 0);
-    widget.onRemove?.call();
+    action.onPressed();
   }
 
   void _finishDrag(
     DragEndDetails details, {
-    required double actionWidth,
+    required double trailingWidth,
     required double rowWidth,
   }) {
     final distance = _dragDistance;
     final commitDistance = rowWidth * _commitFraction;
-    final completeRemove =
-        widget.enabled &&
-        widget.onRemove != null &&
-        distance <= -commitDistance;
-    if (completeRemove) {
+    final action = _dragStartExposed != 0
+        ? null
+        : distance >= commitDistance
+        ? widget.leadingAction
+        : distance <= -commitDistance
+        ? widget.fullSwipeLeft
+        : null;
+    if (action != null) {
       setState(() {
         _dragging = false;
         _dragDistance = 0;
         _exposed = 0;
       });
-      widget.onRemove!.call();
+      action.onPressed();
       return;
     }
 
@@ -1291,29 +1457,25 @@ class _OfflineRemovalSwipeRowState extends State<_OfflineRemovalSwipeRow> {
       _dragging = false;
       _dragDistance = 0;
       final velocity = details.primaryVelocity ?? 0;
-      _exposed = _exposed < -actionWidth / 3 || velocity < -300
-          ? -actionWidth
+      _exposed = _exposed < -trailingWidth / 3 || velocity < -300
+          ? -trailingWidth
           : 0;
     });
   }
 }
 
-class _DocumentSwipeAction extends StatelessWidget {
-  const _DocumentSwipeAction({
+class _DocumentSwipeBackground extends StatelessWidget {
+  const _DocumentSwipeBackground({
     required this.alignment,
-    required this.color,
-    required this.icon,
-    required this.label,
+    required this.action,
   });
 
   final Alignment alignment;
-  final Color color;
-  final IconData icon;
-  final String label;
+  final _SwipeAction action;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: color,
+    color: action.color,
     child: Align(
       alignment: alignment,
       child: Padding(
@@ -1321,12 +1483,12 @@ class _DocumentSwipeAction extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: SuchiColors.of(context).onAccent),
+            Icon(action.icon, color: SuchiColors.of(context).onAccent),
             const SizedBox(width: 7),
             Flexible(
               child: Text(
-                label,
-                maxLines: 2,
+                action.label,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: SuchiColors.of(context).onAccent,
@@ -1339,4 +1501,50 @@ class _DocumentSwipeAction extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _DocumentSwipeButton extends StatelessWidget {
+  const _DocumentSwipeButton({
+    required this.action,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final _SwipeAction action;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
+    return ColoredBox(
+      key: action.key,
+      color: action.color,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: SuchiColors.of(context).onAccent,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed: enabled ? onPressed : null,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (!largeText) ...[
+              Icon(action.icon, size: 21),
+              const SizedBox(height: 3),
+            ],
+            Text(
+              action.label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -4,6 +4,8 @@
 
 - On iPhone and iPad, touch and hold a document for a protected preview.
   Open it or choose **File under…** without losing the existing filing shortcut.
+- Swipe a document left for orange **Remove offline** and red **Trash** actions.
+  A full swipe still removes only the confirmed offline copy.
 - Undo now floats above the dock after filing or moving a document to Trash.
   It disappears after five seconds, or 15 seconds with a screen reader.
 - Sharing to Suchi on iOS now requests a background upload without waiting

@@ -25,7 +25,7 @@ void main() {
   tearDown(() async => fixture.close());
 
   testWidgets(
-    'full right swipe saves or updates; left swipe does nothing without a copy',
+    'full right swipe saves or updates; left swipe reveals Trash without a copy',
     (tester) async {
       _phoneViewport(tester);
       final opened = <int>[];
@@ -35,6 +35,8 @@ void main() {
       expect(opened, [91]);
       await tester.drag(find.text('Receipt'), const Offset(-500, 0));
       await tester.pumpAndSettle();
+      expect(find.text('Trash').hitTestable(), findsOneWidget);
+      expect(fixture.trashRequests, 0);
       expect(fixture.detailRequests, 0);
       expect(fixture.downloadRequests, 0);
       await tester.drag(find.text('Receipt'), const Offset(110, 0));
@@ -122,6 +124,9 @@ void main() {
     await tester.drag(find.text('Receipt'), const Offset(-500, 0));
     await tester.pumpAndSettle();
     await tester.drag(find.text('Receipt'), const Offset(500, 0));
+    await tester.pumpAndSettle();
+    expect(fixture.downloadRequests, 0);
+    await tester.drag(find.text('Receipt'), const Offset(500, 0));
     await _waitForCopy(tester, fixture, downloads: 1);
     final saved = fixture.store.find(fixture.session.identity, 91)!;
     final detailRequests = fixture.detailRequests;
@@ -139,11 +144,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.text('Authoritative receipt'), const Offset(220, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Remove offline copy').hitTestable(), findsNothing);
+    expect(find.text('Remove offline').hitTestable(), findsNothing);
     await tester.drag(
       find.text('Authoritative receipt'),
-      const Offset(-220, 0),
+      const Offset(-110, 0),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('Remove offline').hitTestable(), findsOneWidget);
+    expect(find.text('Trash').hitTestable(), findsOneWidget);
+    expect(
+      tester
+          .widget<ColoredBox>(find.byKey(const ValueKey('remove-offline-91')))
+          .color,
+      SuchiColors.light.warning,
+    );
+    final rowY = tester.getCenter(find.byKey(const ValueKey(91)).first).dy;
+    await tester.dragFrom(Offset(30, rowY), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(Offset(200, rowY), const Offset(-220, 0));
     await tester.pumpAndSettle();
     expect(find.text('Remove offline copy?'), findsOneWidget);
     await tester.tap(find.text('Remove', skipOffstage: false));
@@ -155,6 +173,41 @@ void main() {
     expect(fixture.downloadRequests, downloadRequests);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Trash removes the server document and offline copy; Undo restores the server document',
+    (tester) async {
+      _phoneViewport(tester);
+      await fixture.show(tester);
+      await tester.drag(find.text('Receipt'), const Offset(500, 0));
+      await _waitForCopy(tester, fixture, downloads: 1);
+      expect(fixture.store.find(fixture.session.identity, 91), isNotNull);
+
+      await tester.drag(find.text('Receipt'), const Offset(-110, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove offline').hitTestable(), findsOneWidget);
+      expect(find.text('Trash').hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<ColoredBox>(find.byKey(const ValueKey('trash-91'))).color,
+        SuchiColors.light.danger,
+      );
+      await tester.tap(find.byKey(const ValueKey('trash-91')));
+      await _waitForRemoval(tester, fixture);
+      await tester.pumpAndSettle();
+
+      expect(fixture.trashRequests, 1);
+      expect(find.text('Remove offline copy?'), findsNothing);
+      expect(find.text('Receipt'), findsNothing);
+      expect(find.text('Moved to Trash'), findsOneWidget);
+      expect(fixture.store.find(fixture.session.identity, 91), isNull);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(fixture.restoreRequests, 1);
+      expect(find.text('Receipt'), findsOneWidget);
+      expect(fixture.store.find(fixture.session.identity, 91), isNull);
+    },
+  );
 
   testWidgets('an open filing picker cannot cross a session transition', (
     tester,
@@ -257,6 +310,32 @@ void main() {
     expect(find.text('Save offline'), findsOneWidget);
   });
 
+  testWidgets('a late Trash response cannot cross an account change', (
+    tester,
+  ) async {
+    final trash = Completer<http.Response>();
+    fixture.delayedTrash = trash;
+    await fixture.show(tester);
+    await tester.drag(find.text('Receipt'), const Offset(-110, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trash-91')));
+    await tester.pump();
+    expect(fixture.trashRequests, 1);
+
+    expect(await fixture.session.signOut(), isTrue);
+    await fixture.session.pairWithToken(
+      serverAddress: 'https://other.example.com',
+      token: 'b' * 64,
+    );
+    await tester.pumpAndSettle();
+    trash.complete(http.Response('', 204));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Moved to Trash'), findsNothing);
+    expect(fixture.restoreRequests, 0);
+    expect(find.text('Receipt'), findsOneWidget);
+  });
+
   testWidgets(
     'late detail response after account change cannot start a download',
     (tester) async {
@@ -337,9 +416,12 @@ final class _Fixture {
   final SessionController session;
   int detailRequests = 0;
   int downloadRequests = 0;
+  int trashRequests = 0;
+  int restoreRequests = 0;
   bool failDownload = false;
   String sensitivity = '';
   Completer<http.Response>? delayedDetail;
+  Completer<http.Response>? delayedTrash;
 
   static Future<_Fixture> open() async {
     final temporary = await Directory.systemTemp.createTemp('suchi-swipe-');
@@ -415,8 +497,19 @@ final class _Fixture {
           headers: {'content-type': 'application/json'},
         );
       case '/api/documents/91':
+        if (request.method == 'DELETE') {
+          trashRequests++;
+          return delayedTrash?.future ?? http.Response('', 204);
+        }
         detailRequests++;
         return delayedDetail?.future ?? detailResponse();
+      case '/api/documents/91/restore':
+        restoreRequests++;
+        return http.Response(
+          '{"id":91,"affected":1}',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
       case '/api/documents/91/download':
         downloadRequests++;
         return http.Response.bytes(

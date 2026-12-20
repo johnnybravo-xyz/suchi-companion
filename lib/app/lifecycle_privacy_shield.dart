@@ -8,12 +8,14 @@ class LifecyclePrivacyShield extends StatefulWidget {
     required this.child,
     required this.onConceal,
     required this.onResume,
+    required this.onMemoryPressure,
     super.key,
   });
 
   final Widget child;
   final VoidCallback onConceal;
   final Future<void> Function() onResume;
+  final VoidCallback onMemoryPressure;
 
   @override
   State<LifecyclePrivacyShield> createState() => _LifecyclePrivacyShieldState();
@@ -45,7 +47,7 @@ class _LifecyclePrivacyShieldState extends State<LifecyclePrivacyShield>
   }
 
   @override
-  void didHaveMemoryPressure() => widget.onConceal();
+  void didHaveMemoryPressure() => widget.onMemoryPressure();
 
   @override
   void dispose() {

@@ -175,6 +175,8 @@ final class AppServices {
     }
   }
 
+  void onMemoryPressure() => thumbnails.clear();
+
   Future<void> onAppConcealed() => _enqueueLifecycle(() async {
     thumbnails.clear();
     await backgroundUploads.onBackgrounded();

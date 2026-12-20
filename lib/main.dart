@@ -119,6 +119,7 @@ class _SuchiMobileAppState extends State<SuchiMobileApp> {
   Widget build(BuildContext context) => LifecyclePrivacyShield(
     onConceal: widget.services.onAppConcealed,
     onResume: widget.services.onAppResumed,
+    onMemoryPressure: widget.services.onMemoryPressure,
     child: ListenableBuilder(
       listenable: widget.services.settings,
       builder: (context, _) => MaterialApp(

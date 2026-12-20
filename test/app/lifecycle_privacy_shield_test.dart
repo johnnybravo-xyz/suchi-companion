@@ -9,6 +9,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     var concealed = 0;
     var resumed = 0;
+    var memoryPressure = 0;
     var taps = 0;
     await tester.pumpWidget(
       Directionality(
@@ -16,6 +17,7 @@ void main() {
         child: LifecyclePrivacyShield(
           onConceal: () => concealed++,
           onResume: () async => resumed++,
+          onMemoryPressure: () => memoryPressure++,
           child: Semantics(
             label: 'Private document',
             button: true,
@@ -39,6 +41,20 @@ void main() {
         (node) => node.label,
       ),
       contains('Private document'),
+    );
+    expect(
+      find.byKey(const ValueKey('private-content')).hitTestable(),
+      findsOneWidget,
+    );
+
+    tester.binding.handleMemoryPressure();
+    await tester.pump();
+
+    expect(memoryPressure, 1);
+    expect(concealed, 0);
+    expect(
+      find.byKey(const ValueKey('lifecycle-privacy-shield')),
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey('private-content')).hitTestable(),

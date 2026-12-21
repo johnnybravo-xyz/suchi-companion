@@ -680,7 +680,10 @@ class _SuchiShellState extends State<SuchiShell> {
                     master: master,
                     detail: _documentNavigator(),
                     documentOpen: _documentOpen,
-                    wide: shellLayout.isWide && documentWorkspace,
+                    wide:
+                        shellLayout.isWide &&
+                        documentWorkspace &&
+                        (_selected != 3 || _savedView != null || _documentOpen),
                     divisions: documentWorkspace
                         ? environment.divisions
                               .map((division) => division.shift(-origin))

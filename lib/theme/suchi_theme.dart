@@ -205,6 +205,7 @@ abstract final class SuchiTheme {
       ),
     );
     return base.copyWith(
+      buttonTheme: base.buttonTheme.copyWith(alignedDropdown: true),
       textTheme: base.textTheme.copyWith(
         displaySmall: TextStyle(
           fontFamily: uiFont,

@@ -131,8 +131,14 @@ void main() {
       });
       await tester.tap(find.byTooltip('Next year'));
       await tester.pump();
+      final field = tester.getRect(
+        find.byType(DropdownButtonFormField<String>),
+      );
       await tester.tap(find.text('Issued'));
       await tester.pump(const Duration(milliseconds: 400));
+      final menu = tester.getRect(find.byType(ListView).last);
+      expect(menu.left, field.left);
+      expect(menu.right, field.right);
       await tester.ensureVisible(find.text('Document date').last);
       await tester.tap(find.text('Document date').last);
       await tester.pumpAndSettle();

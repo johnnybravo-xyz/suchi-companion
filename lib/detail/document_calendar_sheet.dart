@@ -225,6 +225,7 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
                       initialValue: selected,
                       isExpanded: true,
                       itemHeight: null,
+                      borderRadius: BorderRadius.circular(14),
                       decoration: const InputDecoration(
                         labelText: 'Reviewed date',
                       ),
@@ -247,6 +248,7 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
                     initialValue: _reminder,
                     isExpanded: true,
                     itemHeight: null,
+                    borderRadius: BorderRadius.circular(14),
                     decoration: const InputDecoration(labelText: 'Reminder'),
                     items: [
                       for (final option in CalendarReminder.values)

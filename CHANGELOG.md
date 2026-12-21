@@ -28,16 +28,18 @@
 - Respect Suchi’s folder count and name limits, and confirm restores before
   showing success.
 - The **Search** tab now shows a document with a magnifying glass.
-- **Search → Recurring Documents** requires Suchi v0.7.0 or later. Open a
-  checklist for one tracker, **Compare all** trackers, or check a search
-  once without saving it. Each tracker appears once, with a menu to open
-  its documents or delete your view.
+- **Search → Recurring Documents** shows a year of matches and gaps on each
+  tracker. Choose **Show all** for the full list, tap one for its checklist
+  or **Compare all** to see monthly counts. You can also check a search once
+  without saving it. Requires Suchi v0.7.0 or later.
 - Saved View titles line up with the document list. Tap **×** at the top right
   or swipe from the left edge on iOS to return to Search without losing your
   place in Documents. Monthly checks now distinguish a refused request from
   a missing view.
 - Account details, Appearance, Camera mode and other short sheets fit their
   contents again.
+- Date, reminder and link expiry menus now line up with their fields
+  instead of stretching to the edges of the screen.
 - Filter by language, jump from highlighted excerpts into searchable document
   text and move between loaded documents without losing your place.
 - Refile from Documents and undo filing just above the navigation dock.

@@ -47,8 +47,9 @@ Saved Views open over Search without replacing the Documents tab. Both stacks
 survive resizing with their loaded pages, filters and scroll position. Compact
 windows use the bottom dock; system-reported vertical controls move navigation
 to that edge; regular-width windows use a rail. Document destinations split
-into master and detail panes at 720 logical pixels. Other destinations use the
-full workspace, with readable-width content and bounded sheets.
+into master and detail panes at 720 logical pixels. Search uses the full
+workspace until a Saved View or document opens. Physical display divisions
+still take precedence.
 
 On iOS 27.1+, `LayoutChannel` maps UIKit reserved layout regions and the
 vertical-bar edge into immutable Flutter display state. Native and Flutter
@@ -215,8 +216,9 @@ Documents sorting resets paging while retaining its filing scope. Saved Views
 are fetched from the server and applied as complete typed filters; malformed or
 unsupported filters remain visible but fail before a document request.
 The optional coverage window controls display, never list membership. The
-checklist reads a year for a Saved View or a one-time query. Compare loads
-counts for tracked views as their rows appear. Only opening a bucket requests
+checklist reads a year for a Saved View or a one-time query. Search and Compare
+load counts as tracker rows appear. Search reuses those counts for the selected
+checklist and clears them on a Saved View refresh. Only opening a bucket requests
 document IDs and titles. Counts, passage highlights and loaded result
 navigation are transient and discarded on account changes.
 

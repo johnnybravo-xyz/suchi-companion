@@ -112,6 +112,7 @@ class CoverageControls extends StatelessWidget {
         isExpanded: true,
         isDense: false,
         itemHeight: null,
+        borderRadius: BorderRadius.circular(14),
         decoration: const InputDecoration(labelText: 'Date basis'),
         items: [
           for (final option in [if (allowSaved) 'saved', ...coverageBases])

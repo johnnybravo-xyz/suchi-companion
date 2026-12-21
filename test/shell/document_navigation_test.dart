@@ -1053,6 +1053,44 @@ void main() {
     },
   );
 
+  testNavigation(
+    'Search uses the empty preview pane for iPad tracker columns',
+    (tester) async {
+      for (var id = 1; id <= 7; id++) {
+        archive.savedViews.add({
+          'id': id,
+          'name': 'Statements $id',
+          'filter_json':
+              '{"coverage":{"from":"2025-01","to":"2025-12","basis":"issued"}}',
+          'display': 'list',
+          'position': id,
+          'created_at': 1770000000,
+          'updated_at': 1770000000,
+        });
+      }
+      await showShell(tester, size: const Size(834, 1194));
+      await tester.tap(find.text('Search').last);
+      await tester.pumpAndSettle();
+      Offset tracker(int id) => tester.getTopLeft(find.text('Statements $id'));
+      expect(tracker(1).dy, tracker(2).dy);
+      expect(tracker(3).dy, greaterThan(tracker(1).dy));
+      expect(find.text('Statements 5'), findsNothing);
+      await tester.binding.setSurfaceSize(const Size(1194, 834));
+      await tester.pumpAndSettle();
+      expect(tracker(1).dy, tracker(3).dy);
+      expect(tracker(6).dy, greaterThan(tracker(3).dy));
+      await tester.tap(find.text('Show all 7 views'));
+      await tester.pumpAndSettle();
+      expect(find.text('Statements 7'), findsOneWidget);
+      await tester.tap(find.byTooltip('Actions for Statements 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open documents'));
+      await tester.pumpAndSettle();
+      expect(find.text('Select a document'), findsOneWidget);
+      expect(find.text('Receipt 001').hitTestable(), findsOneWidget);
+    },
+  );
+
   testNavigation('More uses the full iPad workspace and two-column cards', (
     tester,
   ) async {
@@ -1663,6 +1701,9 @@ final class _Archive {
           'location': '/api/documents/93',
         },
       );
+    }
+    if (path.startsWith('/api/saved_views/') && path.endsWith('/coverage')) {
+      return _json({'months': List.filled(12, 1), 'unknown': 0});
     }
     switch (path) {
       case '/api/handshake':

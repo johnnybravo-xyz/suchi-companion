@@ -560,6 +560,18 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text('Service · 10 to check'), findsOneWidget);
+      final basis = find.byType(DropdownButtonFormField<String>);
+      await tester.ensureVisible(basis);
+      await tester.pumpAndSettle();
+      final field = tester.getRect(basis);
+      await tester.tap(basis);
+      await tester.pumpAndSettle();
+      final menu = tester.getRect(find.byType(ListView).last);
+      expect(menu.left, field.left);
+      expect(menu.right, field.right);
+      await tester.tap(find.text('Issued').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Issued · 10 to check'), findsOneWidget);
       await session.signOut();
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);

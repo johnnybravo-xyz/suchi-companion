@@ -14,6 +14,7 @@ Future<void> showViewCoverage(
   SavedView? view,
   List<SavedView>? compare,
   String? query,
+  CoverageOverview? overview,
   required SuchiClient client,
   required SessionController session,
   required void Function(int) onOpenDocument,
@@ -43,7 +44,15 @@ Future<void> showViewCoverage(
         });
         return const SizedBox.shrink();
       },
-      child: _Coverage(view, compare, query, client, session, current),
+      child: _Coverage(
+        view,
+        compare,
+        query,
+        client,
+        session,
+        current,
+        overview,
+      ),
     ),
   );
   if (id != null && context.mounted && current()) onOpenDocument(id);
@@ -116,7 +125,91 @@ class CoverageControls extends StatelessWidget {
   );
 }
 
-typedef _Counts = ({List<int> months, int unknown});
+typedef CoverageCounts = ({List<int> months, int unknown});
+typedef CoverageOverview = ({int year, CoverageCounts? counts});
+
+int coverageYear(CoverageWindow range) => DateTime.now().year.clamp(
+  int.parse(range.from.substring(0, 4)),
+  int.parse(range.to.substring(0, 4)),
+);
+
+Widget coverageSummary(
+  BuildContext context,
+  CoverageWindow range,
+  int year,
+  CoverageCounts? counts, {
+  required bool failed,
+}) {
+  final colors = SuchiColors.of(context);
+  final style = Theme.of(context).textTheme.bodySmall;
+  final basis = '$year · ${_label(range.basis)}';
+  if (counts == null) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Text(failed ? '$basis · Tap to check' : basis, style: style),
+    );
+  }
+  final period = _Period(year, range);
+  final gaps = period.gaps(counts);
+  final due = period.elapsed > 0;
+  final status = switch (gaps.length) {
+    0 => due ? 'Up to date' : 'Not due yet',
+    1 || 2 =>
+      'Check ${gaps.map((m) => DateFormat.MMM().format(DateTime(year, m))).join(', ')}',
+    _ => '${gaps.length} months to check',
+  };
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text.rich(
+        TextSpan(
+          text: '$basis  ·  ',
+          children: [
+            TextSpan(
+              text: status,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: gaps.isNotEmpty
+                    ? colors.warning
+                    : due
+                    ? colors.success
+                    : colors.muted,
+              ),
+            ),
+          ],
+        ),
+        style: style,
+      ),
+      const SizedBox(height: 9),
+      _strip(colors, period, counts),
+    ],
+  );
+}
+
+Widget _strip(SuchiColors colors, _Period period, CoverageCounts counts) {
+  Widget segment(int month) {
+    final outside = !_inWindow(period.year, month, period.range);
+    final color = outside
+        ? colors.surface2
+        : counts.months[month - 1] > 0
+        ? colors.accent
+        : period.due(month)
+        ? Color.lerp(colors.manila, colors.warning, .48)
+        : null;
+    return Expanded(
+      child: Container(
+        height: 7,
+        decoration: BoxDecoration(
+          color: color,
+          border: color == null ? Border.all(color: colors.line) : null,
+          borderRadius: BorderRadius.circular(3),
+        ),
+      ),
+    );
+  }
+
+  return Row(spacing: 3, children: [for (var m = 1; m <= 12; m++) segment(m)]);
+}
 
 class _Coverage extends StatefulWidget {
   const _Coverage(
@@ -126,8 +219,10 @@ class _Coverage extends StatefulWidget {
     this.client,
     this.session,
     this.current,
+    this.overview,
   );
 
+  final CoverageOverview? overview;
   final SavedView? view;
   final List<SavedView>? compare;
   final String? query;
@@ -143,14 +238,16 @@ class _CoverageState extends State<_Coverage> {
   late SavedView? _view = widget.view;
   CoverageWindow? get _window => _view?.filter?.coverage;
   bool get _comparing => widget.compare != null && _view == null;
-  late int _year = _window == null
-      ? DateTime.now().year
-      : int.parse(_window!.from.substring(0, 4));
+  late int _year =
+      widget.overview?.year ??
+      (_window == null
+          ? DateTime.now().year
+          : int.parse(_window!.from.substring(0, 4)));
   late String _basis = _window?.basis ?? 'document';
   late int _compareYear;
   String _compareBasis = 'saved';
-  final _rows = <int, Future<_Counts>>{};
-  _Counts? _counts;
+  final _rows = <int, Future<CoverageCounts>>{};
+  CoverageCounts? _counts;
   String? _month;
   int _page = 1;
   ({List<({int id, String title})> results, bool hasMore})? _documents;
@@ -163,16 +260,11 @@ class _CoverageState extends State<_Coverage> {
     if (_comparing) {
       final now = DateTime.now().year;
       _compareYear = widget.compare!
-          .map((v) {
-            final range = v.filter!.coverage!;
-            return now.clamp(
-              int.parse(range.from.substring(0, 4)),
-              int.parse(range.to.substring(0, 4)),
-            );
-          })
+          .map((v) => coverageYear(v.filter!.coverage!))
           .reduce((a, b) => (now - a).abs() <= (now - b).abs() ? a : b);
     } else {
-      _load();
+      _counts = widget.overview?.counts;
+      if (_counts == null) _load();
     }
   }
 
@@ -264,7 +356,7 @@ class _CoverageState extends State<_Coverage> {
     _error = null;
   });
 
-  Future<_Counts> _compareRow(SavedView view, String basis) async {
+  Future<CoverageCounts> _compareRow(SavedView view, String basis) async {
     try {
       return await widget.client.viewCoverage(
         viewId: view.id,
@@ -330,7 +422,7 @@ class _CoverageState extends State<_Coverage> {
         final outside =
             _compareYear < int.parse(range.from.substring(0, 4)) ||
             _compareYear > int.parse(range.to.substring(0, 4));
-        void open(_Counts? counts, [int? month]) {
+        void open(CoverageCounts? counts, [int? month]) {
           if (!widget.current()) return;
           setState(() {
             _view = view;
@@ -355,7 +447,7 @@ class _CoverageState extends State<_Coverage> {
           padding: const EdgeInsets.only(top: 14),
           child: SuchiCard(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-            child: FutureBuilder<_Counts>(
+            child: FutureBuilder<CoverageCounts>(
               key: ValueKey((view.id, _compareYear, basis)),
               future: outside
                   ? null
@@ -552,25 +644,7 @@ class _CoverageState extends State<_Coverage> {
       );
     }
     yield const SizedBox(height: 12);
-    yield Row(
-      children: [
-        for (int m = 1; m <= 12; m++)
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 1.5),
-              height: 8,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(3),
-                color: !period.due(m)
-                    ? colors.line
-                    : gaps.contains(m)
-                    ? colors.manila
-                    : colors.accent,
-              ),
-            ),
-          ),
-      ],
-    );
+    yield _strip(colors, period, counts);
     for (final month in gaps) {
       yield const SizedBox(height: 8);
       yield SuchiCard(
@@ -694,7 +768,7 @@ class _Period {
       _inWindow(year, month, range) &&
       (year < now.year || year == now.year && month < now.month);
   int get elapsed => Iterable.generate(12, (i) => i + 1).where(due).length;
-  List<int> gaps(_Counts counts) => [
+  List<int> gaps(CoverageCounts counts) => [
     for (int m = 1; m <= 12; m++)
       if (due(m) && counts.months[m - 1] == 0) m,
   ];

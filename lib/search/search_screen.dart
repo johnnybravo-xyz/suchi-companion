@@ -65,6 +65,8 @@ class _SearchScreenState extends State<SearchScreen> {
   int _generation = 0;
   int _identityGeneration = 0;
   AccountIdentity? _identity;
+  bool _showAll = false;
+  final _summaries = <(int, int), Future<CoverageCounts>>{};
 
   bool get _hasSearch => _text.isNotEmpty || _language != null;
   bool get _sameAccount =>
@@ -95,6 +97,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _resetAccount();
     }
     if (oldWidget.savedViews != widget.savedViews) {
+      _summaries.clear();
       oldWidget.savedViews?.removeListener(_savedViewsChanged);
       widget.savedViews?.addListener(_savedViewsChanged);
     }
@@ -144,6 +147,8 @@ class _SearchScreenState extends State<SearchScreen> {
   void _resetAccount() {
     _identity = _currentIdentity;
     _identityGeneration++;
+    _summaries.clear();
+    _showAll = false;
     _focusNode.unfocus();
     _language = null;
     _text = '';
@@ -153,19 +158,25 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _savedViewsChanged() {
+    if (widget.savedViews!.loading) _summaries.clear();
     if (mounted) setState(() {});
   }
 
   String get _searchQuery =>
       _language == null ? _text : '$_text lang:$_language'.trimLeft();
 
-  void _coverage({SavedView? view, List<SavedView>? compare}) {
+  void _coverage({
+    SavedView? view,
+    List<SavedView>? compare,
+    CoverageOverview? overview,
+  }) {
     if (!_sameAccount || _composing) return;
     _focusNode.unfocus();
     showViewCoverage(
       context,
       view: view,
       compare: compare,
+      overview: overview,
       query: view == null && compare == null ? _searchQuery : null,
       client: widget.client,
       session: widget.session,
@@ -426,14 +437,109 @@ class _SearchScreenState extends State<SearchScreen> {
                       ],
                     ),
                   ),
-                  Expanded(child: _body()),
+                  Expanded(child: _body(constraints.maxWidth)),
                 ],
               );
             },
           ),
         );
 
-  Widget _body() {
+  Future<CoverageCounts> _summary(SavedView entry, int year) async {
+    final generation = _identityGeneration;
+    try {
+      return await widget.client.viewCoverage(
+        viewId: entry.id,
+        year: year,
+        basis: entry.filter!.coverage!.basis,
+      );
+    } on ApiException catch (error) {
+      if (error.expiresSession &&
+          _sameAccount &&
+          generation == _identityGeneration) {
+        await widget.session.expire(error);
+      }
+      rethrow;
+    }
+  }
+
+  Widget _tracker(SavedView entry) {
+    final range = entry.filter!.coverage!;
+    final year = coverageYear(range);
+    final generation = _identityGeneration;
+    final searches = widget.savedViews!;
+    final key = (entry.id, year);
+    return FutureBuilder<CoverageCounts>(
+      key: ObjectKey(entry),
+      future: widget.active && !searches.loading
+          ? _summaries.putIfAbsent(key, () => _summary(entry, year))
+          : null,
+      builder: (context, snapshot) {
+        final counts = snapshot.connectionState == ConnectionState.done
+            ? snapshot.data
+            : null;
+        return InkWell(
+          key: ValueKey('tracker-${entry.id}'),
+          onTap: () =>
+              _coverage(view: entry, overview: (year: year, counts: counts)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(15, 14, 0, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        entry.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 5),
+                      coverageSummary(
+                        context,
+                        range,
+                        year,
+                        counts,
+                        failed: snapshot.hasError,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Actions for ${entry.name}',
+                icon: const Icon(Icons.more_horiz, size: 20),
+                onSelected: (action) {
+                  if (!_sameAccount || generation != _identityGeneration) {
+                    return;
+                  }
+                  if (action == 'open') {
+                    widget.onOpenSavedView(entry);
+                  } else if (action == 'delete') {
+                    _removeView(entry);
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'open',
+                    child: Text('Open documents'),
+                  ),
+                  if (entry.ownerId == null)
+                    PopupMenuItem(
+                      value: 'delete',
+                      enabled: searches.ready,
+                      child: const Text('Delete view'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body(double width) {
     final colors = SuchiColors.of(context);
     final searches = widget.savedViews;
     final identityGeneration = _identityGeneration;
@@ -443,6 +549,12 @@ class _SearchScreenState extends State<SearchScreen> {
           for (final view in searches.entries)
             if (view.filter?.coverage != null) view,
       ];
+      final minWidth = MediaQuery.textScalerOf(context).scale(15) * 20;
+      final columns = ((width - 34) / minWidth).floor().clamp(1, 3);
+      final limit = columns == 1 ? 3 : columns * 2;
+      final overflow = tracked.length > limit;
+      final count = overflow && !_showAll ? limit : tracked.length;
+      const corner = Radius.circular(17);
       return ListView(
         padding: const EdgeInsets.fromLTRB(17, 5, 17, 28),
         children: [
@@ -466,51 +578,65 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
               ],
             ),
-            if (tracked.isNotEmpty)
-              SuchiCard(
-                child: Column(
-                  children: [
-                    for (final entry in tracked)
-                      ListTile(
-                        key: ValueKey('tracker-${entry.id}'),
-                        leading: Icon(
-                          Icons.checklist_outlined,
-                          color: colors.accent,
-                        ),
-                        title: Text(entry.name),
-                        subtitle: Text(
-                          '${entry.filter!.coverage!.from} – ${entry.filter!.coverage!.to}',
-                        ),
-                        trailing: PopupMenuButton<String>(
-                          tooltip: 'Actions for ${entry.name}',
-                          onSelected: (action) {
-                            if (!_sameAccount ||
-                                identityGeneration != _identityGeneration) {
-                              return;
-                            }
-                            if (action == 'open') {
-                              widget.onOpenSavedView(entry);
-                            } else if (action == 'delete') {
-                              _removeView(entry);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: 'open',
-                              child: Text('Open documents'),
+            // Keep rows in the scrollable so expanding a long list only loads nearby trackers.
+            for (var i = 0; i < count; i += columns)
+              Builder(
+                builder: (context) {
+                  final last = i + columns >= count;
+                  return Material(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.vertical(
+                      top: i == 0 ? corner : Radius.zero,
+                      bottom: last ? corner : Radius.zero,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (i > 0) Divider(height: 1, color: colors.line),
+                        if (columns == 1)
+                          _tracker(tracked[i])
+                        else
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (
+                                  var j = i;
+                                  j < i + columns && j < count;
+                                  j++
+                                ) ...[
+                                  if (j > i)
+                                    VerticalDivider(
+                                      width: 1,
+                                      color: colors.line,
+                                    ),
+                                  Expanded(child: _tracker(tracked[j])),
+                                ],
+                              ],
                             ),
-                            if (entry.ownerId == null)
-                              PopupMenuItem(
-                                value: 'delete',
-                                enabled: searches.ready,
-                                child: const Text('Delete view'),
-                              ),
-                          ],
-                        ),
-                        onTap: () => _coverage(view: entry),
-                      ),
-                  ],
-                ),
+                          ),
+                        if (last && overflow) ...[
+                          Divider(height: 1, color: colors.line),
+                          TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _showAll = !_showAll),
+                            iconAlignment: IconAlignment.end,
+                            icon: Icon(
+                              _showAll ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _showAll
+                                  ? 'Show fewer'
+                                  : 'Show all ${tracked.length} views',
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
               ),
             const SizedBox(height: 22),
             const SectionLabel('Saved Views'),

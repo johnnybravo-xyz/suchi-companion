@@ -340,6 +340,142 @@ void main() {
   );
 
   testWidgets(
+    'Search loads tracker rows on demand and discards a late account response',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final pending = Completer<http.Response>();
+      final server = _SavedViewServer()
+        ..viewsBySystem[1] = [
+          for (var id = 1; id <= 36; id++)
+            _savedView(
+              id: id,
+              name: id == 1
+                  ? 'HDFC Bank Infinia Credit Card Statements'
+                  : 'Rent $id',
+              filterJson: '{"coverage":{"from":"2023-12","to":"2024-03","basis":"issued"}}',
+            ),
+        ]
+        ..coverage = (request) async {
+          if (request.url.path == '/api/saved_views/1/coverage') {
+            return pending.future;
+          }
+          if (request.url.path == '/api/saved_views/2/coverage') {
+            return _jsonResponse({}, status: 403);
+          }
+          return _jsonResponse({
+            'months': [1, 0, 0, ...List.filled(9, 0)],
+            'unknown': 0,
+          });
+        };
+      final session = await _pairedSession(server);
+      addTearDown(session.dispose);
+      final views = SavedViewController(session: session);
+      addTearDown(views.dispose);
+      await views.reload();
+      final reads = server.requests.where(
+        (r) => r.url.path.endsWith('/coverage'),
+      );
+      await _showSearch(tester, session, views: views, active: false);
+      expect(reads, isEmpty);
+      await _showSearch(tester, session, views: views);
+      expect(reads.map((r) => r.url.queryParameters['year']), [
+        '2024',
+        '2024',
+        '2024',
+      ]);
+      expect(find.textContaining('Tap to check'), findsOneWidget);
+      expect(
+        find.textContaining('Check Feb, Mar', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Rent 4'), findsNothing);
+      await tester.tap(find.text('Rent 3'));
+      await tester.pumpAndSettle();
+      expect(find.text('February 2024'), findsOneWidget);
+      expect(reads, hasLength(3));
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show all 36 views'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rent 4'), findsOneWidget);
+      expect(reads.length, lessThan(36));
+      await session.signOut();
+      pending.complete(
+        _jsonResponse({'months': List.filled(12, 1), 'unknown': 0}),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Up to date', findRichText: true),
+        findsNothing,
+      );
+      expect(find.text('Rent 3'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'large type keeps the tracker menu and expansion available on a narrow phone',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final server = _SavedViewServer()
+        ..viewsBySystem[1] = [
+          for (var id = 1; id <= 4; id++)
+            _savedView(
+              id: id,
+              name: 'Building society monthly statement $id',
+              filterJson: '{"coverage":{"from":"2099-01","to":"2099-12","basis":"document"}}',
+            ),
+        ]
+        ..coverage = (_) async =>
+            _jsonResponse({'months': List.filled(12, 0), 'unknown': 0});
+      final session = await _pairedSession(server);
+      addTearDown(session.dispose);
+      final views = SavedViewController(session: session);
+      addTearDown(views.dispose);
+      await views.reload();
+      await _showSearch(tester, session, views: views, scale: 2);
+      expect(
+        find.textContaining('Not due yet', findRichText: true),
+        findsWidgets,
+      );
+      final list = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Show all 4 views').hitTestable(),
+        200,
+        scrollable: list,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show all 4 views'));
+      await tester.pumpAndSettle();
+      final menu = find.byTooltip(
+        'Actions for Building society monthly statement 4',
+      );
+      await tester.scrollUntilVisible(
+        menu.hitTestable(),
+        180,
+        scrollable: list,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Open documents'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Show fewer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show fewer'));
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+    },
+  );
+
+  testWidgets(
     'compare only tracked views above Saved Views; drill in, retry and preserve each basis',
     (tester) async {
       final server = _SavedViewServer()
@@ -369,7 +505,14 @@ void main() {
       final reads = server.requests.where(
         (r) => r.url.path.endsWith('/coverage'),
       );
-      expect(reads, isEmpty);
+      expect(reads.map((r) => r.url.queryParameters['basis']), [
+        'issued',
+        'service',
+      ]);
+      expect(
+        find.textContaining('12 months to check', findRichText: true),
+        findsOneWidget,
+      );
       expect(find.text('Bills'), findsOneWidget);
       await tester.tap(find.byTooltip('Actions for Bills'));
       await tester.pumpAndSettle();
@@ -383,10 +526,13 @@ void main() {
       expect(find.text('No match'), findsNWidgets(12));
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
+      expect(reads, hasLength(2));
+      server.failComparison = true;
       await tester.tap(find.text('Compare all'));
       await tester.pumpAndSettle();
       expect(reads.map((r) => r.url.queryParameters['basis']), [
         'issued',
+        'service',
         'issued',
         'service',
       ]);
@@ -400,14 +546,14 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(find.text('Service · 10 to check'), findsOneWidget);
-      expect(reads, hasLength(4));
+      expect(reads, hasLength(5));
       await tester.ensureVisible(find.text('Mar').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mar').last);
       await tester.pumpAndSettle();
       expect(find.text('March 2025'), findsOneWidget);
       expect(find.text('No matching documents.'), findsOneWidget);
-      expect(reads, hasLength(4));
+      expect(reads, hasLength(5));
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text('10 months to check'), findsOneWidget);
@@ -648,6 +794,8 @@ final class _SavedViewServer {
   final viewsBySystem = <int, List<Map<String, Object?>>>{};
   final requests = <http.Request>[];
   Future<http.Response> Function(http.Request request)? search;
+  Future<http.Response> Function(http.Request request)? coverage;
+  bool failComparison = false;
   Future<http.Response> Function()? languages;
   bool failList = false;
   bool failCreate = false;
@@ -686,8 +834,12 @@ final class _SavedViewServer {
       }
       return _jsonResponse({'months': List.filled(12, 1), 'unknown': 1});
     }
+    if (path.endsWith('/coverage') && coverage != null) {
+      return coverage!(request);
+    }
     if (path == '/api/saved_views/8/coverage') {
-      if (requests.where((r) => r.url.path == path).length == 1) {
+      if (failComparison) {
+        failComparison = false;
         return _jsonResponse({}, status: 503);
       }
       return _jsonResponse({

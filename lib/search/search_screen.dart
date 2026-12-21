@@ -98,6 +98,12 @@ class _SearchScreenState extends State<SearchScreen> {
       oldWidget.savedViews?.removeListener(_savedViewsChanged);
       widget.savedViews?.addListener(_savedViewsChanged);
     }
+    if (!oldWidget.active && widget.active) {
+      final savedViews = widget.savedViews;
+      if (savedViews != null && !savedViews.loading && !savedViews.saving) {
+        unawaited(savedViews.reload());
+      }
+    }
     if (!widget.active) {
       _focusNode.unfocus();
     } else if (widget.focusRequest != null &&

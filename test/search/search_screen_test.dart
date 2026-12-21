@@ -178,6 +178,23 @@ void main() {
     },
   );
 
+  testWidgets('opening Search refreshes Saved Views from the server', (
+    tester,
+  ) async {
+    final server = _SavedViewServer();
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final views = SavedViewController(session: session);
+    addTearDown(views.dispose);
+    await _showSearch(tester, session, views: views, active: false);
+    server.viewsBySystem[1] = [
+      _savedView(id: 7, name: 'Server view', filterJson: '{"q":"updated"}'),
+    ];
+
+    await _showSearch(tester, session, views: views);
+    expect(find.text('Server view'), findsOneWidget);
+  });
+
   testWidgets(
     'language counts filter without text and save with a query at large text',
     (tester) async {
@@ -579,6 +596,7 @@ Future<void> _showSearch(
   WidgetTester tester,
   SessionController session, {
   SavedViewController? views,
+  bool active = true,
   double scale = 1,
   void Function(int, List<int>)? onOpenResults,
   void Function(SearchHit, String)? onOpenPassage,
@@ -597,6 +615,7 @@ Future<void> _showSearch(
           session: session,
           cache: ThumbnailMemoryCache(),
           savedViews: views,
+          active: active,
           onOpenDocument: (_) => fail('Should open in result context'),
           onOpenSavedView: (_) {},
           onOpenResults: onOpenResults,

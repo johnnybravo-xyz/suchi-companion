@@ -184,6 +184,14 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                 const LinearProgressIndicator(),
                 const SizedBox(height: 14),
               ],
+              if (controller.approvalCount > controller.approvals.length) ...[
+                Text(
+                  'Showing ${controller.approvals.length} of ${controller.approvalCount} approvals. More appear as you review.',
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: SuchiColors.of(context).muted),
+                ),
+                const SizedBox(height: 14),
+              ],
               for (final review in controller.approvals) ...[
                 _approvalCard(review),
                 const SizedBox(height: 12),

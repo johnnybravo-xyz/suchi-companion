@@ -584,7 +584,7 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Widget _approvalCard(ApprovalsController approvals) {
     final colors = SuchiColors.of(context);
-    final count = approvals.approvals.length + approvals.dates.length;
+    final count = approvals.approvalCount + approvals.dates.length;
     final label = count == 1
         ? '1 approval needs your review'
         : '$count approvals need your review';

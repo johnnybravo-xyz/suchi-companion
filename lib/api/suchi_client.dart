@@ -700,14 +700,14 @@ final class SuchiClient {
     return _parseSuccess(response, TasksResponse.fromJson);
   }
 
-  Future<List<ApprovalTask>> listApprovals() async {
+  Future<TasksResponse> listApprovals() async {
     final response = await _request(
       'GET',
       '/api/tasks/',
       query: const {'include': 'approvals', 'limit': '200'},
       timeout: _readTimeout,
     );
-    return _parseSuccess(response, TasksResponse.fromJson).approvals;
+    return _parseSuccess(response, TasksResponse.fromJson);
   }
 
   Future<void> resolveApproval(int id, String choice) async {

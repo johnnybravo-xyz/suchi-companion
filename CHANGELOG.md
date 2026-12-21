@@ -22,6 +22,8 @@
 - Fix link creation. Links use **Network** by default. When the server
   supports **Public**, you can choose an expiring internet link instead.
 - Password pairing now accepts authenticator and recovery codes.
+- Inbox counts open approvals beyond the first 200. See how many are
+  shown in **Approvals**. Older items appear as you review.
 - Show all pages of pending date reviews. Outdated suggestions can be
   dismissed but not applied. Show the workflow name when its prompt is empty.
 - Open documents dated before 1970 and flag unsupported Saved View filters

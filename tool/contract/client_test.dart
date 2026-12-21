@@ -144,9 +144,12 @@ void main() {
   });
 
   test('workflow decisions and reviewed dates persist', () async {
-    final task = (await client.listApprovals()).single;
-    await client.resolveApproval(task.id, 'approve');
-    expect(await client.listApprovals(), isEmpty);
+    final tasks = await client.listApprovals();
+    expect(tasks.openApprovals, 1);
+    await client.resolveApproval(tasks.approvals.single.id, 'approve');
+    final remaining = await client.listApprovals();
+    expect(remaining.approvals, isEmpty);
+    expect(remaining.openApprovals, 0);
     final date = (await client.listPendingDates()).single;
     expect(
       (await client.resolvePendingDate(date.id, ReviewDecision.accept)).ok,

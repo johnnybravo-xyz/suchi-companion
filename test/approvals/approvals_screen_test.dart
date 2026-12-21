@@ -176,6 +176,30 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Inbox counts open, claimed and date reviews beyond the first batch',
+    (tester) async {
+      // One of the six returned approvals is claimed. One more is still open.
+      backend.moreOpen = 1;
+      await _pumpShell(tester, harness);
+      await tester.tap(find.text('8 approvals need your review'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Showing 6 of 7 approvals'), findsOneWidget);
+
+      backend.moreOpen = 0;
+      final screen = tester.widget<ApprovalsScreen>(
+        find.byType(ApprovalsScreen),
+      );
+      await screen.controller.reload();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Showing '), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('7 approvals need your review'), findsOneWidget);
+      await _unmountShell(tester);
+    },
+  );
+
   testWidgets('approval cards fit a 320px viewport at 200% text', (
     tester,
   ) async {
@@ -748,6 +772,7 @@ final class _ReviewBackend {
   final requests = <http.Request>[];
   int userId = 7;
   int taskReads = 0;
+  int moreOpen = 0;
   final tasks = _fixture('tasks-approvals.json');
   late final approvals = (tasks['approval_tasks'] as List)
       .cast<Map<String, dynamic>>();
@@ -774,9 +799,8 @@ final class _ReviewBackend {
           task['doc_title'] = 'Account $userId electricity bill';
         }
       }
-      tasks['counts']['approvals_open'] = approvals
-          .where((task) => task['status'] == 'open')
-          .length;
+      tasks['counts']['approvals_open'] =
+          approvals.where((task) => task['status'] == 'open').length + moreOpen;
       return jsonResponse(tasks);
     }
     if (request.method == 'GET' && request.url.path == '/api/intelligence/') {

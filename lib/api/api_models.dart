@@ -1390,7 +1390,11 @@ final class ReviewMutationResult {
 }
 
 final class TasksResponse {
-  const TasksResponse({required this.results, required this.approvals});
+  const TasksResponse({
+    required this.results,
+    required this.approvals,
+    required this.openApprovals,
+  });
 
   factory TasksResponse.fromJson(Object? value) {
     final json = _object(value, 'tasks response');
@@ -1401,6 +1405,7 @@ final class TasksResponse {
       }
     }
     return TasksResponse(
+      openApprovals: rawCounts['approvals_open'] as int? ?? 0,
       results: _list(
         json,
         'results',
@@ -1415,6 +1420,7 @@ final class TasksResponse {
 
   final List<PostIngestTask> results;
   final List<ApprovalTask> approvals;
+  final int openApprovals;
 }
 
 Object? decodeJsonBody(String body) {

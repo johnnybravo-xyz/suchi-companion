@@ -55,8 +55,9 @@ is free, with no ads and no in-app purchases.
   Sensitive previews remain concealed until you explicitly open them.
   Tap **Undo** within five seconds of filing or moving a document to Trash.
   After that, you can still restore deleted documents from **More → Trash**.
-- Review every pending workflow approval plus title, filing-category, tag,
-  correspondent, language, custom-field, and date suggestions from Inbox.
+- Review workflow approvals and suggested document changes in **Inbox**.
+  If more than 200 approvals are waiting, older ones appear as you review.
+  Date suggestions are listed separately.
 - Export a reviewed date as an all-day calendar event with an optional reminder.
 - Save verified files for offline use, with progress, cancellation and stale-copy
   updates.

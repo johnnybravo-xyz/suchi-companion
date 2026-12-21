@@ -255,7 +255,9 @@ Companion neither requests calendar permission nor schedules notifications.
 
 The shell-owned `ApprovalsController` loads every task returned in the server's
 `approval_tasks` list and pending date intelligence independently for the active
-online account. Document-change tasks render title, filing category, tag,
+online account. `counts.approvals_open` excludes claimed rows. Inbox adds
+only the open approvals not already shown to the loaded reviews and dates.
+Document-change tasks render title, filing category, tag,
 correspondent, language, and custom-field proposals. Other workflows render
 their prompt and exact server-provided choices. Inbox shows one manila approvals
 card above its document list only while reviews are pending. The approvals route

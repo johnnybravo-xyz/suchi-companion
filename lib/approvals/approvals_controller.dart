@@ -19,6 +19,7 @@ final class ApprovalsController extends ChangeNotifier {
   AccountIdentity? _identity;
   SuchiClient? _client;
   List<ApprovalTask> _approvals = const [];
+  int _moreOpen = 0;
   List<PendingDateReview> _dates = const [];
   String? _approvalError;
   String? _dateError;
@@ -32,6 +33,7 @@ final class ApprovalsController extends ChangeNotifier {
   int _loadGeneration = 0;
 
   List<ApprovalTask> get approvals => _approvals;
+  int get approvalCount => _approvals.length + _moreOpen;
   List<PendingDateReview> get dates => _dates;
   String? get approvalError => _approvalError;
   String? get dateError => _dateError;
@@ -61,6 +63,7 @@ final class ApprovalsController extends ChangeNotifier {
     _accountGeneration++;
     _loadGeneration++;
     _approvals = const [];
+    _moreOpen = 0;
     _dates = const [];
     _approvalError = null;
     _dateError = null;
@@ -99,13 +102,16 @@ final class ApprovalsController extends ChangeNotifier {
     int loadGeneration,
   ) async {
     try {
-      final approvals = await client.listApprovals();
+      final tasks = await client.listApprovals();
       if (!_current(identity, client, accountGeneration) ||
           loadGeneration != _loadGeneration) {
         return;
       }
-      _requireUnique(approvals.map((entry) => entry.id), 'approvals');
-      _approvals = List.unmodifiable(approvals);
+      _requireUnique(tasks.approvals.map((entry) => entry.id), 'approvals');
+      _approvals = tasks.approvals;
+      // Claimed reviews are in the list, but not in approvals_open.
+      final shown = _approvals.where((task) => task.status == 'open').length;
+      _moreOpen = tasks.openApprovals > shown ? tasks.openApprovals - shown : 0;
     } on ApiException catch (error) {
       if (!_current(identity, client, accountGeneration) ||
           loadGeneration != _loadGeneration) {
@@ -280,6 +286,7 @@ final class ApprovalsController extends ChangeNotifier {
     _accountGeneration++;
     _loadGeneration++;
     _approvals = const [];
+    _moreOpen = 0;
     _dates = const [];
     _busyApprovalIds = const {};
     _busyDateIds = const {};

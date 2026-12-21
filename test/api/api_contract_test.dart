@@ -329,7 +329,8 @@ void main() {
       final approvals = await client.listApprovals();
       final dates = await client.listPendingDates();
 
-      expect(approvals, hasLength(6));
+      expect(approvals.approvals, hasLength(6));
+      expect(approvals.openApprovals, 6);
       expect(dates, hasLength(1));
       expect(requests[0].queryParameters, {
         'include': 'approvals',

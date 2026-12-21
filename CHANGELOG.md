@@ -15,7 +15,8 @@
   instead of asking you to choose an account again.
 - Camera scans keep uploading while the app is visible when iOS asks Suchi
   Companion to free memory.
-- Opening Search now refreshes Saved Views from the paired Suchi server.
+- Search refreshes Saved Views and recurring trackers when you open it,
+  including those shared with you.
 - Fix a blank screen after sign-in on iPhones where iOS reports the status
   bar as a full-width reserved area.
 - Fix link creation. Links use **Network** by default. When the server

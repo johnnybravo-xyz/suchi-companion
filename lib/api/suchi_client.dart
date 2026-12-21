@@ -293,7 +293,7 @@ final class SuchiClient {
     final response = await _request(
       'GET',
       '/api/saved_views/',
-      query: {'page': '$page', 'page_size': '$pageSize'},
+      query: {'include': 'shared', 'page': '$page', 'page_size': '$pageSize'},
       timeout: _readTimeout,
     );
     return _parseSuccess(

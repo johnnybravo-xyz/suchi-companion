@@ -135,7 +135,9 @@ final class SavedViewController extends ChangeNotifier {
     final accountGeneration = _accountGeneration;
     var nextPosition = 0;
     for (final view in _entries) {
-      if (view.position >= nextPosition) nextPosition = view.position + 1;
+      if (view.ownerId == null && view.position >= nextPosition) {
+        nextPosition = view.position + 1;
+      }
     }
     _saving = true;
     _errorMessage = null;
@@ -176,7 +178,9 @@ final class SavedViewController extends ChangeNotifier {
 
   Future<bool> remove(int id) async {
     if (!ready) return false;
-    if (!_entries.any((entry) => entry.id == id)) return true;
+    final view = _entries.where((entry) => entry.id == id).firstOrNull;
+    if (view == null) return true;
+    if (view.ownerId != null) return false;
     final client = _client!;
     final accountGeneration = _accountGeneration;
     _saving = true;

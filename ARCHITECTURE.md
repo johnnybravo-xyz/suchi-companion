@@ -213,8 +213,9 @@ queue concurrently. Interrupted work stays queued.
 Inbox, Documents, Search, Saved Views, and Trash use server-authoritative
 metadata and permissions. List requests do not download document bodies.
 Documents sorting resets paging while retaining its filing scope. Saved Views
-are fetched from the server and applied as complete typed filters; malformed or
-unsupported filters remain visible but fail before a document request.
+include shared rows from the paired filing system. A row with `owner_id`
+belongs to someone else and cannot be deleted in Companion. Views apply
+complete typed filters; unsupported filters stay visible but cannot run.
 The optional coverage window controls display, never list membership. The
 checklist reads a year for a Saved View or a one-time query. Search and Compare
 load counts as tracker rows appear. Search reuses those counts for the selected

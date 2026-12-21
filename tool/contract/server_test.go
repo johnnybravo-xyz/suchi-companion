@@ -55,6 +55,12 @@ func TestCompanionWire(t *testing.T) {
 	if _, err := s.DB.Write.Exec(`UPDATE documents SET created_at=-86400, content=content||' 2026-03-15' WHERE id=103`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.DB.Write.Exec(`
+		INSERT INTO saved_views(system_id, owner_id, name, filter_json, display, position, shared, created_at, updated_at)
+		VALUES (1, 5, 'Shared utilities', '{"q":"utility","coverage":{"from":"2026-01","to":"2026-12","basis":"issued"}}', 'list', 0, 1, 0, 0)
+	`); err != nil {
+		t.Fatal(err)
+	}
 	seedDateIntelligence(t, s, 103, "pending", "2026-03-15")
 	blobs, err := ui.New(s.DB, s.CAS, nil, s.Log)
 	if err != nil {

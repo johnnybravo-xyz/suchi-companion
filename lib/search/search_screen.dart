@@ -462,6 +462,28 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  Widget _viewTitle(SavedView entry) {
+    final title = Text(
+      entry.name,
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    if (entry.ownerId == null) return title;
+    return Row(
+      children: [
+        Flexible(child: title),
+        const SizedBox(width: 6),
+        Tooltip(
+          message: 'Shared with you',
+          child: Icon(
+            Icons.people_outline,
+            size: 17,
+            color: SuchiColors.of(context).muted,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _tracker(SavedView entry) {
     final range = entry.filter!.coverage!;
     final year = coverageYear(range);
@@ -490,10 +512,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        entry.name,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                      _viewTitle(entry),
                       const SizedBox(height: 5),
                       coverageSummary(
                         context,
@@ -685,12 +704,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  entry.name,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
-                                ),
+                                _viewTitle(entry),
                                 const SizedBox(height: 4),
                                 Text(
                                   entry.available
@@ -707,13 +721,14 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Delete ${entry.name}',
-                        onPressed: searches.ready && entry.ownerId == null
-                            ? () => _removeView(entry)
-                            : null,
-                        icon: const Icon(Icons.delete_outline, size: 21),
-                      ),
+                      if (entry.ownerId == null)
+                        IconButton(
+                          tooltip: 'Delete ${entry.name}',
+                          onPressed: searches.ready
+                              ? () => _removeView(entry)
+                              : null,
+                          icon: const Icon(Icons.delete_outline, size: 21),
+                        ),
                     ],
                   ),
                 ),

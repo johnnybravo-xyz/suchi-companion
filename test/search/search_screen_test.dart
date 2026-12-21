@@ -488,6 +488,7 @@ void main() {
           _savedView(
             id: 8,
             name: 'Payslips',
+            ownerId: 5,
             filterJson: '{"coverage":{"from":"2025-02","to":"2025-12","basis":"service"}}',
           ),
           _savedView(id: 9, name: 'Annual', filterJson: '{"q":"annual"}'),
@@ -513,6 +514,13 @@ void main() {
         find.textContaining('12 months to check', findRichText: true),
         findsOneWidget,
       );
+      expect(find.byTooltip('Shared with you'), findsOneWidget);
+      await tester.tap(find.byTooltip('Actions for Payslips'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open documents'), findsOneWidget);
+      expect(find.text('Delete view'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(find.text('Bills'), findsOneWidget);
       await tester.tap(find.byTooltip('Actions for Bills'));
       await tester.pumpAndSettle();
@@ -588,6 +596,13 @@ void main() {
           name: 'Annual statements',
           filterJson: '{"q":"annual statements"}',
         ),
+        _savedView(
+          id: 9,
+          name: 'Family bills',
+          filterJson: '{"q":"utilities"}',
+          ownerId: 5,
+          position: 42,
+        ),
       ];
     final session = await _pairedSession(server);
     addTearDown(session.dispose);
@@ -617,6 +632,11 @@ void main() {
     expect(find.textContaining('Save a search with'), findsNothing);
     expect(find.text('SAVED VIEWS'), findsOneWidget);
     expect(find.text('Synced with your Suchi server.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('saved-view-9')));
+    expect(opened?.filter?.query, 'utilities');
+    expect(find.byTooltip('Delete Family bills'), findsNothing);
+    expect(await views.remove(9), isFalse);
+    expect(server.requests.where((r) => r.method == 'DELETE'), isEmpty);
     await tester.tap(find.byKey(const ValueKey('saved-view-7')));
     expect(opened?.id, 7);
     expect(opened?.filter?.query, 'annual statements');
@@ -886,7 +906,12 @@ final class _SavedViewServer {
           'message': 'Saved Views are unavailable.',
         }, status: 503);
       }
-      return _savedViewsResponse(viewsBySystem[_systemId()] ?? const []);
+      final views = viewsBySystem[_systemId()] ?? const [];
+      return _savedViewsResponse(
+        request.url.queryParameters['include'] == 'shared'
+            ? views
+            : views.where((view) => view['owner_id'] == null),
+      );
     }
     if (path == '/api/saved_views/' && request.method == 'POST') {
       if (failCreate) {
@@ -926,13 +951,15 @@ Map<String, Object?> _savedView({
   required String name,
   required String filterJson,
   int position = 0,
+  int? ownerId,
 }) => {
   'id': id,
   'name': name,
   'filter_json': filterJson,
   'display': 'list',
   'position': position,
-  'shared': false,
+  'shared': ownerId != null,
+  'owner_id': ?ownerId,
   'created_at': 1770000000,
   'updated_at': 1770000000,
 };

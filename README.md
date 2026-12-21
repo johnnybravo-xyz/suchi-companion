@@ -111,7 +111,9 @@ For a one-time check, search and tap the calendar next to **Language**.
 This doesn’t create a tracker or use your device calendar.
 
 Opening **Search** refreshes Saved Views and recurring trackers from the server.
-If Search is already open, switch to another tab and back.
+If Search is already open, switch to another tab and back. A people icon marks
+Views shared with you. You can open them and check recurring documents, but
+only the owner can delete the View.
 
 Tap a Saved View’s name to open its documents. Tap **×** at the top right or
 swipe from the left edge on iOS to return to Search without changing your

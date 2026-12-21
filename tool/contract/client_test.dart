@@ -114,13 +114,16 @@ void main() {
       position: 0,
       filterJson: '{"q":"utility","coverage":{"from":"2026-01","to":"2026-12","basis":"issued"}}',
     );
-    final view = (await client.listSavedViews()).results.singleWhere(
-      (v) => v.id == id,
-    );
+    final views = (await client.listSavedViews()).results;
+    final view = views.singleWhere((v) => v.id == id);
+    expect(view.ownerId, isNull);
+    final shared = views.singleWhere((v) => v.name == 'Shared utilities');
+    expect(shared.ownerId, 5);
+    expect(shared.filter!.coverage, view.filter!.coverage);
     final docs = await client.listDocuments(savedViewFilter: view.filter!);
     expect(docs.results.map((d) => d.id), contains(103));
     final coverage = await client.viewCoverage(
-      viewId: id,
+      viewId: shared.id,
       year: 2026,
       basis: 'issued',
     );

@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.5.0 (2026-12-22)
 
-- On iPhone and iPad, touch and hold a document for a protected preview.
+- On iPhone, touch and hold a document for a protected preview.
   Open it or choose **File under…** without losing the existing filing shortcut.
 - Swipe a document left for orange **Remove offline** and red **Trash** actions.
   A full swipe still removes only the confirmed offline copy.
@@ -62,8 +62,6 @@
   Suchi v0.7.0 or later with the folder import profile.
 - Folder names and scan times appear in the web app's **Watched folders** list.
   Signing out, or disconnecting the app on the web, forgets them.
-- The iOS app now supports both iPhone and iPad, with adaptive navigation,
-  readable content widths, bounded sheets and stable master/detail state.
 - iPhone Duo layouts now consume iOS 27.1+ reserved regions and system edge
   placement, keeping document panes and controls outside display divisions and
   occlusions.

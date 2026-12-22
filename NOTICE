@@ -4,10 +4,10 @@ registered font licenses listed below.
 
 Suchi Companion includes the following Flutter WebView packages:
 
-- webview_flutter 4.14.0
+- webview_flutter 4.14.1
 - webview_flutter_android 4.14.1
 - webview_flutter_platform_interface 2.15.1
-- webview_flutter_wkwebview 3.26.1
+- webview_flutter_wkwebview 3.27.2
 
 Copyright 2013 The Flutter Authors
 
@@ -37,7 +37,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Suchi Companion includes the following package-info components:
 
-- package_info_plus 10.2.1
+- package_info_plus 10.2.2
 - package_info_plus_platform_interface 4.1.0
 
 Upstream: https://github.com/fluttercommunity/plus_plugins/tree/main/packages/package_info_plus

@@ -2,7 +2,7 @@
 
 # Suchi Companion store declarations (English, United States)
 
-Use this source-backed worksheet for the `0.5.0+9` candidate. Recheck the stores' current wording and the final generated binaries on submission day; console completion is separate evidence.
+Use this source-backed worksheet for the `0.5.0+11` candidate. Recheck the stores' current wording and the final generated binaries on submission day; console completion is separate evidence.
 
 ## Artifact identity and business model
 
@@ -12,7 +12,7 @@ Use this source-backed worksheet for the `0.5.0+9` candidate. Recheck the stores
 - Distribution: Apple App Store and a signed Android APK on GitHub Releases.
   Verify storefront availability and regional requirements before release.
 - Confirm EU Digital Services Act **non-trader** status in App Store Connect.
-- iOS supports iPhone and iPad; Android is resizable without a tablet-specific claim.
+- iOS targets iPhone only; Android is resizable without a tablet-specific claim.
 - Requires a user-selected, self-hosted Suchi server. The publisher does not provide or relay document hosting.
 
 ## Local storage, backup, uninstall and capacity

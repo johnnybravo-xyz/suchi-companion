@@ -67,8 +67,8 @@
   },
   "server": {
     "path": "../suchi",
-    "compatible_ref": "a1017557365c393aa05a3e3aa909c8ede9e4cf61",
-    "compatible_tag": "v0.7.0",
+    "compatible_ref": "2a5ef5d4463271ee228fa0460103fabf5c057842",
+    "compatible_tag": "v0.8.0",
     "api_version": 1,
     "mobile_contract": "suchi-companion-v1"
   }

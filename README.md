@@ -30,7 +30,8 @@ There is no Suchi account and nothing in between: the app talks only to the
 server you pair it with. You need a Suchi server reachable over HTTPS. The app
 is free, with no ads and no in-app purchases.
 
-- **iPhone:** download from the [App Store](https://apps.apple.com/us/app/suchi-companion/id6817310696).
+- **Apple:** download the iPhone app from the [App Store](https://apps.apple.com/us/app/suchi-companion/id6817310696).
+  Native iPad support is available on `main`, not in the `v0.5.0` release.
 - **Android:** download the signed APK from
   [GitHub Releases](https://github.com/johnnybravo-xyz/suchi-companion/releases/latest).
   Android updates are manual; verify the published SHA-256 before installing.
@@ -49,7 +50,7 @@ is free, with no ads and no in-app purchases.
   when you open it or return to it.
 - Keep account-bound uploads in a protected, retryable background queue.
 - Browse Inbox, Documents, Saved Views, Search and Trash; edit filing metadata.
-  On iPhone, touch and hold a document to preview it or file it.
+  On iPhone and iPad, touch and hold a document to preview it or file it.
   Swipe a document left to remove its offline copy or move it to Trash.
   Sensitive previews remain concealed until you explicitly open them.
   Tap **Undo** within five seconds of filing or moving a document to Trash.
@@ -65,7 +66,7 @@ is free, with no ads and no in-app purchases.
 - Share a document link with an optional password, or share the original file.
 - Use System, Light or Dark appearance and Standard, Compact or Detailed lists.
 - Adapt navigation, document reading, settings and sheets to compact phones,
-  wide windows and iPhone Duo display divisions without losing browsing state.
+  iPad windows and iPhone Duo display divisions without losing browsing state.
 
 Camera, picker, share, queue, temporary export and offline writes preserve a
 512 MiB free-space reserve. Individual staged or downloaded files are limited

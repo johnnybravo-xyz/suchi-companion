@@ -32,9 +32,11 @@ distributing its binaries.
 
 ## Apple device support
 
-The iPhone release includes adaptive iPhone Duo layouts. Before adding native
-iPad support in a later release, verify iPad signing, icons, physical-device
-behavior, multitasking and App Store screenshots on that release's binary.
+Build `0.5.0+11` from the signed `v0.5.0` tag, not `main`. The tag targets
+iPhone only, including adaptive iPhone Duo layouts. On `main`, the app and
+share extension target both iPhone and iPad. Before shipping a universal build,
+verify iPad signing, icons, resizing and multitasking on a physical iPad, and
+update the store listing, declarations and screenshots for that build.
 
 ## Release order and evidence
 

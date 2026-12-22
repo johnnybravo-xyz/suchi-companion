@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- On iPad, read documents beside the list, touch and hold for a protected
+  preview, and keep your place when resizing the window.
+
 ## 0.5.0 (2026-12-22)
 
 - On iPhone, touch and hold a document for a protected preview.

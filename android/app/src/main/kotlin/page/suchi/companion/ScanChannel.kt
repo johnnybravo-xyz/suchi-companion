@@ -3,6 +3,7 @@ package page.suchi.companion
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -33,9 +34,9 @@ import java.util.concurrent.Executors
 class PhotoCaptureProvider : FileProvider()
 
 internal object PhotoCapture {
-    fun intent(uri: Uri): Intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+    fun intent(context: Context, uri: Uri): Intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
         putExtra(MediaStore.EXTRA_OUTPUT, uri)
-        clipData = ClipData.newRawUri("Photo", uri)
+        clipData = ClipData.newRawUri(context.getString(R.string.photo_clip_label), uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
 }
@@ -149,11 +150,11 @@ class ScanChannel(private val activity: FlutterActivity) {
                     Activity.RESULT_OK -> retainPendingPhoto(result)
                     else -> {
                         photoFile.delete()
-                        result?.error("capture_failed", "The camera did not complete.", null)
+                        result?.error("capture_failed", activity.getString(R.string.camera_incomplete), null)
                     }
                 }
             } catch (_: Exception) {
-                result?.error("capture_failed", "The photo could not be retained. Try again.", mapOf("retryable" to true))
+                result?.error("capture_failed", activity.getString(R.string.photo_not_retained), mapOf("retryable" to true))
             }
             return true
         }
@@ -165,12 +166,12 @@ class ScanChannel(private val activity: FlutterActivity) {
             return true
         }
         if (resultCode != Activity.RESULT_OK) {
-            result?.error("scan_failed", "The document scanner did not complete.", null)
+            result?.error("scan_failed", activity.getString(R.string.scan_incomplete), null)
             return true
         }
         val scan = GmsDocumentScanningResult.fromActivityResultIntent(data)
         if (scan == null) {
-            result?.error("invalid_native_result", "The document scanner returned no result.", null)
+            result?.error("invalid_native_result", activity.getString(R.string.scan_no_result), null)
             return true
         }
         retainScannerCapture(
@@ -194,7 +195,7 @@ class ScanChannel(private val activity: FlutterActivity) {
                 photoFile.delete()
                 return@retainInBackground CaptureRetention.Failure(
                     code = "capture_failed",
-                    message = "The camera returned an invalid photo. Try again.",
+                    message = activity.getString(R.string.invalid_photo),
                     retryable = true,
                 )
             }
@@ -227,7 +228,7 @@ class ScanChannel(private val activity: FlutterActivity) {
                 when (call.argument<String>("mode") ?: "scanner") {
                     "scanner" -> capture(result)
                     "photo" -> capturePhoto(result)
-                    else -> result.error("bad_capture_mode", "Unknown camera mode.", null)
+                    else -> result.error("bad_capture_mode", activity.getString(R.string.unknown_camera_mode), null)
                 }
             }
             "recognizeText" -> recognizeText(call, result)
@@ -240,17 +241,17 @@ class ScanChannel(private val activity: FlutterActivity) {
     private fun recognizeText(call: MethodCall, result: MethodChannel.Result) {
         val rawPaths = call.argument<List<*>>("paths")
         if (rawPaths == null || rawPaths.size > NativeIntakeLimits.MAX_CAPTURE_PAGES) {
-            result.error("bad_page_path", "OCR page paths are invalid.", null)
+            result.error("bad_page_path", activity.getString(R.string.invalid_ocr_paths), null)
             return
         }
         val paths = rawPaths.map { value ->
             value as? String ?: run {
-                result.error("bad_page_path", "OCR page paths are invalid.", null)
+                result.error("bad_page_path", activity.getString(R.string.invalid_ocr_paths), null)
                 return
             }
         }
         if (paths.any { validatedCaptureFile(it) == null }) {
-            result.error("bad_page_path", "OCR page paths are invalid.", null)
+            result.error("bad_page_path", activity.getString(R.string.invalid_ocr_paths), null)
             return
         }
         result.success(ScanResultPayload.recognitionUnavailable(paths))
@@ -268,7 +269,7 @@ class ScanChannel(private val activity: FlutterActivity) {
         } catch (_: Exception) {
             result.error(
                 "settings_unavailable",
-                "Application settings could not be opened.",
+                activity.getString(R.string.settings_unavailable),
                 mapOf("retryable" to false),
             )
         }
@@ -276,7 +277,7 @@ class ScanChannel(private val activity: FlutterActivity) {
 
     private fun capture(result: MethodChannel.Result) {
         if (pendingCapture != null || retainingCapture) {
-            result.error("scan_busy", "A document scan is already active.", null)
+            result.error("scan_busy", activity.getString(R.string.scan_busy), null)
             return
         }
         if (!reserveCaptureStorage(result)) return
@@ -296,7 +297,7 @@ class ScanChannel(private val activity: FlutterActivity) {
                     pendingCapture = null
                     result.error(
                         "scan_unavailable",
-                        "The document scanner could not start.",
+                        activity.getString(R.string.scanner_start_failed),
                         mapOf("retryable" to false),
                     )
                 }
@@ -309,7 +310,7 @@ class ScanChannel(private val activity: FlutterActivity) {
 
     private fun capturePhoto(result: MethodChannel.Result) {
         if (pendingCapture != null || retainingCapture) {
-            result.error("scan_busy", "A capture is already active.", null)
+            result.error("scan_busy", activity.getString(R.string.capture_busy), null)
             return
         }
         if (!reserveCaptureStorage(result)) return
@@ -323,15 +324,15 @@ class ScanChannel(private val activity: FlutterActivity) {
             if (photoFile.exists() && !photoFile.delete()) throw IOException("photo cleanup failed")
             if (!photoFile.createNewFile()) throw IOException("photo output unavailable")
             pendingCapture = result
-            activity.startActivityForResult(PhotoCapture.intent(photoUri()), PHOTO_REQUEST)
+            activity.startActivityForResult(PhotoCapture.intent(activity, photoUri()), PHOTO_REQUEST)
         } catch (_: ActivityNotFoundException) {
             pendingCapture = null
             photoFile.delete()
-            result.error("camera_unavailable", "No camera app is available. Try Scanner mode.", mapOf("retryable" to false))
+            result.error("camera_unavailable", activity.getString(R.string.no_camera_app), mapOf("retryable" to false))
         } catch (_: Exception) {
             pendingCapture = null
             photoFile.delete()
-            result.error("camera_unavailable", "The camera could not open. Try again or use Scanner mode.", mapOf("retryable" to true))
+            result.error("camera_unavailable", activity.getString(R.string.camera_open_failed), mapOf("retryable" to true))
         }
     }
 
@@ -345,7 +346,7 @@ class ScanChannel(private val activity: FlutterActivity) {
         } catch (_: IOException) {
             result.error(
                 "storage_unavailable",
-                "Free at least 512 MiB of device storage before capturing documents.",
+                activity.getString(R.string.capture_storage_full),
                 mapOf("retryable" to true),
             )
             false
@@ -371,7 +372,7 @@ class ScanChannel(private val activity: FlutterActivity) {
             } catch (_: Exception) {
                 CaptureRetention.Failure(
                     code = "storage_unavailable",
-                    message = "Captured files could not be retained.",
+                    message = activity.getString(R.string.capture_not_retained),
                     retryable = true,
                 )
             }
@@ -435,14 +436,14 @@ class ScanChannel(private val activity: FlutterActivity) {
             captureDirectory.deleteRecursively()
             return CaptureRetention.Failure(
                 code = "capture_too_large",
-                message = NativeIntakeLimits.CAPTURE_LIMIT_MESSAGE,
+                message = activity.getString(R.string.scan_capture_limit),
                 retryable = false,
             )
         } catch (_: Exception) {
             captureDirectory.deleteRecursively()
             return CaptureRetention.Failure(
                 code = "storage_unavailable",
-                message = "Captured files could not be retained.",
+                message = activity.getString(R.string.capture_not_retained),
                 retryable = true,
             )
         }
@@ -463,7 +464,7 @@ class ScanChannel(private val activity: FlutterActivity) {
     private fun discardCapture(call: MethodCall, result: MethodChannel.Result) {
         val paths = call.argument<List<String>>("paths")
         if (paths.isNullOrEmpty() || paths.size > 100) {
-            result.error("bad_capture_paths", "Capture paths are invalid.", null)
+            result.error("bad_capture_paths", activity.getString(R.string.invalid_capture_paths), null)
             return
         }
         try {
@@ -485,7 +486,7 @@ class ScanChannel(private val activity: FlutterActivity) {
         } catch (_: Exception) {
             result.error(
                 "capture_cleanup_failed",
-                "Captured files could not be removed.",
+                activity.getString(R.string.capture_cleanup_failed),
                 mapOf("retryable" to true),
             )
         }
@@ -576,9 +577,9 @@ class ScanChannel(private val activity: FlutterActivity) {
         result.error(
             if (retryable) "scan_temporarily_unavailable" else "scan_unavailable",
             if (retryable) {
-                "The document scanner is temporarily unavailable."
+                activity.getString(R.string.scanner_temporarily_unavailable)
             } else {
-                "Document scanning is unavailable on this device."
+                activity.getString(R.string.scanner_unavailable)
             },
             mapOf("retryable" to retryable, "native_code" to nativeCode),
         )

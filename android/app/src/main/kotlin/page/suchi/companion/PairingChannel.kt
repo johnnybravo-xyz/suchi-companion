@@ -29,7 +29,7 @@ class PairingChannel(private val activity: MainActivity) {
                 when {
                     call.method == "deviceName" -> result.success(deviceName())
                     call.method != "scan" -> result.notImplemented()
-                    pending != null -> result.error("scan_busy", "A pairing scan is already open.", null)
+                    pending != null -> result.error("scan_busy", activity.getString(R.string.pairing_scan_busy), null)
                     else -> scan(result)
                 }
             }
@@ -137,7 +137,7 @@ class PairingChannel(private val activity: MainActivity) {
                 }
                 val value = barcode.rawValue
                 if (value.isNullOrEmpty() || value.toByteArray(Charsets.UTF_8).size > 4096) {
-                    fail("invalid_pairing_code", "This code could not be read. Use Paste pairing link.")
+                    fail("invalid_pairing_code", activity.getString(R.string.pairing_code_unreadable))
                 } else {
                     result.success(value)
                     pending = null
@@ -169,7 +169,7 @@ class PairingChannel(private val activity: MainActivity) {
     private fun failUnavailable() {
         fail(
             "scan_unavailable",
-            "QR scanning is unavailable. Use Paste pairing link or enter your server and account details.",
+            activity.getString(R.string.pairing_scan_unavailable),
         )
     }
 

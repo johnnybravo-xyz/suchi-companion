@@ -74,7 +74,7 @@ final class StorageChannel {
     } catch {
       result(FlutterError(
         code: "storage_protection_failed",
-        message: "Storage check failed.",
+        message: String(localized: "storage.checkFailed"),
         details: nil
       ))
     }

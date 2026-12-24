@@ -15,26 +15,26 @@ final class ShareViewController: UIViewController {
     root.backgroundColor = UIColor(red: 250 / 255, green: 250 / 255, blue: 248 / 255, alpha: 1)
 
     let titleLabel = UILabel()
-    titleLabel.text = "Suchi Companion"
+    titleLabel.text = String(localized: "share.appName")
     titleLabel.font = .preferredFont(forTextStyle: .title2)
     titleLabel.adjustsFontForContentSizeCategory = true
     titleLabel.numberOfLines = 0
     titleLabel.textColor = UIColor(red: 23 / 255, green: 24 / 255, blue: 26 / 255, alpha: 1)
 
-    statusLabel.text = "Saving shared files…"
+    statusLabel.text = String(localized: "share.saving")
     statusLabel.font = .preferredFont(forTextStyle: .headline)
     statusLabel.adjustsFontForContentSizeCategory = true
     statusLabel.numberOfLines = 0
     statusLabel.textColor = titleLabel.textColor
 
-    detailLabel.text = "Preparing your documents for Suchi."
+    detailLabel.text = String(localized: "share.preparing")
     detailLabel.font = .preferredFont(forTextStyle: .body)
     detailLabel.adjustsFontForContentSizeCategory = true
     detailLabel.numberOfLines = 0
     detailLabel.textColor = UIColor(red: 106 / 255, green: 112 / 255, blue: 121 / 255, alpha: 1)
 
     doneButton.configuration = .filled()
-    doneButton.configuration?.title = "Done"
+    doneButton.configuration?.title = String(localized: "share.done")
     doneButton.configuration?.baseBackgroundColor = UIColor(
       red: 5 / 255,
       green: 117 / 255,
@@ -44,7 +44,7 @@ final class ShareViewController: UIViewController {
     doneButton.configuration?.cornerStyle = .medium
     doneButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
     doneButton.isEnabled = false
-    doneButton.accessibilityHint = "Closes the Suchi Companion share extension"
+    doneButton.accessibilityHint = String(localized: "share.doneHint")
     doneButton.addTarget(self, action: #selector(finish), for: .touchUpInside)
 
     let progress = UIActivityIndicatorView(style: .medium)
@@ -90,26 +90,39 @@ final class ShareViewController: UIViewController {
     stagingFinished = true
     view.viewWithTag(101)?.removeFromSuperview()
     if outcome.savedCount > 0 {
-      statusLabel.text = outcome.scheduled ? "Upload queued" : "Saved on this device"
-      let count = outcome.savedCount == 1 ? "1 document" : "\(outcome.savedCount) documents"
+      statusLabel.text = outcome.scheduled
+        ? String(localized: "share.queued")
+        : String(localized: "share.savedLocally")
+      let detail: String
       if outcome.scheduled {
-        detailLabel.text = "\(count) saved. Suchi will upload when iOS allows background activity."
+        detail = String.localizedStringWithFormat(
+          NSLocalizedString("share.savedQueued", comment: "Documents saved for background upload"),
+          outcome.savedCount
+        )
       } else if outcome.storageFailed {
-        detailLabel.text = "Saving was interrupted. Open Suchi Companion to check your documents."
+        detail = String(localized: "share.interrupted")
       } else {
-        detailLabel.text = "\(count) saved. Open Suchi Companion to finish uploading."
+        detail = String.localizedStringWithFormat(
+          NSLocalizedString("share.savedPending", comment: "Documents awaiting foreground upload"),
+          outcome.savedCount
+        )
       }
       if outcome.rejectedCount > 0 {
-        detailLabel.text? +=
-          " \(outcome.rejectedCount) unsupported or unavailable item\(outcome.rejectedCount == 1 ? "" : "s") skipped."
+        let skipped = String.localizedStringWithFormat(
+          NSLocalizedString("share.skipped", comment: "Files skipped from a partially saved share"),
+          outcome.rejectedCount
+        )
+        detailLabel.text = String(localized: "share.partialResult", defaultValue: "\(detail) \(skipped)")
+      } else {
+        detailLabel.text = detail
       }
     } else if outcome.storageFailed {
-      statusLabel.text = "Couldn’t save shared files"
+      statusLabel.text = String(localized: "share.saveFailed")
       detailLabel.text =
-        "Suchi Companion’s protected staging area is unavailable. Return to the sharing app and try again."
+        String(localized: "share.storageUnavailable")
     } else {
-      statusLabel.text = "No supported files"
-      detailLabel.text = "Share PDF, JPEG, PNG, HEIC, or HEIF files with Suchi Companion."
+      statusLabel.text = String(localized: "share.noSupportedFiles")
+      detailLabel.text = String(localized: "share.supportedFormats")
     }
     doneButton.isEnabled = true
     UIAccessibility.post(notification: .announcement, argument: statusLabel.text)

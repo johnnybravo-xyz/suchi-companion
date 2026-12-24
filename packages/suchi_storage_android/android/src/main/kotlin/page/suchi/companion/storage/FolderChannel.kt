@@ -79,11 +79,11 @@ internal class FolderChannel(binding: FlutterPluginBinding) : PluginRegistry.Act
         try {
             context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
-            result.error("folder_pick_failed", "Suchi could not keep access to that folder.", null)
+            result.error("folder_pick_failed", context.getString(R.string.folder_access_failed), null)
             return true
         }
         val name = treeDisplayName(tree) ?: DocumentsContract.getTreeDocumentId(tree).substringAfterLast(':')
-        result.success(mapOf("platform_ref" to tree.toString(), "display_name" to name.ifBlank { "Folder" }))
+        result.success(mapOf("platform_ref" to tree.toString(), "display_name" to name.ifBlank { context.getString(R.string.folder_default_name) }))
         return true
     }
 
@@ -102,11 +102,11 @@ internal class FolderChannel(binding: FlutterPluginBinding) : PluginRegistry.Act
     private fun pick(result: MethodChannel.Result) {
         val activity = activityBinding?.activity
         if (activity == null) {
-            result.error("folder_pick_unavailable", "Open Suchi to pick a folder.", null)
+            result.error("folder_pick_unavailable", context.getString(R.string.folder_picker_requires_app), null)
             return
         }
         if (pendingPickResult != null) {
-            result.error("folder_pick_busy", "The folder picker is already open.", null)
+            result.error("folder_pick_busy", context.getString(R.string.folder_picker_busy), null)
             return
         }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
@@ -117,7 +117,7 @@ internal class FolderChannel(binding: FlutterPluginBinding) : PluginRegistry.Act
             activity.startActivityForResult(intent, PICKER_REQUEST)
         } catch (_: ActivityNotFoundException) {
             pendingPickResult = null
-            result.error("folder_pick_unavailable", "No folder picker is available on this device.", null)
+            result.error("folder_pick_unavailable", context.getString(R.string.folder_picker_unavailable), null)
         }
     }
 
@@ -135,15 +135,15 @@ internal class FolderChannel(binding: FlutterPluginBinding) : PluginRegistry.Act
                     onFailure = { error ->
                         when (error) {
                             is FolderAccessLostException, is SecurityException ->
-                                result.error("folder_access_lost", "Suchi no longer has access to this folder.", null)
+                                result.error("folder_access_lost", context.getString(R.string.folder_access_lost), null)
                             is IllegalArgumentException ->
-                                result.error("bad_folder_request", "The folder request is invalid.", null)
+                                result.error("bad_folder_request", context.getString(R.string.folder_request_invalid), null)
                             is LowStorageException ->
-                                result.error("storage_full", "Free up storage on this device and try again.", mapOf("retryable" to true))
+                                result.error("storage_full", context.getString(R.string.folder_storage_full), mapOf("retryable" to true))
                             is IntakeLimitExceededException ->
-                                result.error("payload_too_large", "Mobile intake is limited to 64 MiB per document.", null)
+                                result.error("payload_too_large", context.getString(R.string.folder_file_too_large), null)
                             else ->
-                                result.error("folder_read_failed", "The folder could not be read.", mapOf("retryable" to true))
+                                result.error("folder_read_failed", context.getString(R.string.folder_read_failed), mapOf("retryable" to true))
                         }
                     },
                 )

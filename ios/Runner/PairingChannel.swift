@@ -13,7 +13,7 @@ final class PairingChannel {
     )
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else {
-        result(FlutterError(code: "scan_unavailable", message: "Use Paste pairing link to connect.", details: nil))
+        result(FlutterError(code: "scan_unavailable", message: String(localized: "pairing.pasteLink"), details: nil))
         return
       }
       if call.method == "deviceName" {
@@ -26,7 +26,7 @@ final class PairingChannel {
         return
       }
       guard self.pending == nil else {
-        result(FlutterError(code: "scan_busy", message: "A pairing scan is already open.", details: nil))
+        result(FlutterError(code: "scan_busy", message: String(localized: "pairing.scanBusy"), details: nil))
         return
       }
       self.pending = result
@@ -54,7 +54,7 @@ final class PairingChannel {
   private func cameraDenied() {
     finish(nil, error: FlutterError(
       code: "camera_denied",
-      message: "Allow camera access in Settings, or use Paste pairing link to connect.",
+      message: String(localized: "pairing.cameraDenied"),
       details: nil
     ))
   }
@@ -68,7 +68,7 @@ final class PairingChannel {
         .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController,
       presenter.presentedViewController == nil
     else {
-      finish(nil, error: FlutterError(code: "scan_unavailable", message: "QR scanning could not open. Use Paste pairing link.", details: nil))
+      finish(nil, error: FlutterError(code: "scan_unavailable", message: String(localized: "pairing.scanOpenFailed"), details: nil))
       return
     }
     let camera = PairingScanViewController { [weak self] value, error in
@@ -106,7 +106,7 @@ private final class PairingScanViewController: UIViewController, AVCaptureMetada
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = "Scan Suchi pairing code"
+    title = String(localized: "pairing.scanTitle")
     view.backgroundColor = .black
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       barButtonSystemItem: .cancel, target: self, action: #selector(cancel)
@@ -116,7 +116,7 @@ private final class PairingScanViewController: UIViewController, AVCaptureMetada
     view.layer.addSublayer(preview)
     self.preview = preview
     let instructions = UILabel()
-    instructions.text = "Point the camera at the pairing QR code in the Suchi web app."
+    instructions.text = String(localized: "pairing.scanInstructions")
     instructions.numberOfLines = 0
     instructions.font = .preferredFont(forTextStyle: .body)
     instructions.adjustsFontForContentSizeCategory = true
@@ -155,7 +155,7 @@ private final class PairingScanViewController: UIViewController, AVCaptureMetada
       DispatchQueue.main.async { [weak self] in
         self?.complete(nil, error: FlutterError(
           code: "scan_unavailable",
-          message: "QR scanning is unavailable on this device. Use Paste pairing link.",
+          message: String(localized: "pairing.scanUnavailable"),
           details: nil
         ))
       }
@@ -185,7 +185,7 @@ private final class PairingScanViewController: UIViewController, AVCaptureMetada
     guard let code = objects.compactMap({ $0 as? AVMetadataMachineReadableCodeObject })
       .first(where: { $0.type == .qr }), let value = code.stringValue else { return }
     if value.isEmpty || value.utf8.count > 4096 {
-      complete(nil, error: FlutterError(code: "invalid_pairing_code", message: "This code could not be read. Use Paste pairing link.", details: nil))
+      complete(nil, error: FlutterError(code: "invalid_pairing_code", message: String(localized: "pairing.codeUnreadable"), details: nil))
     } else {
       complete(value)
     }

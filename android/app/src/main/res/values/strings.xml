@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Suchi Companion</string>
+    <string name="document_clip_label">Document</string>
+    <string name="share_link_title">Share Suchi link</string>
+    <string name="share_sheet_unavailable">The share sheet is unavailable.</string>
+    <string name="invalid_link_handoff">The share link handoff is invalid.</string>
+    <string name="invalid_document_handoff">The document handoff is invalid.</string>
+    <string name="share_document_title">Share document</string>
+    <string name="viewer_unavailable">No app can open this document type. Install a compatible viewer or use Share.</string>
+    <string name="document_unavailable">The document could not be opened or shared.</string>
+    <string name="pairing_scan_busy">A pairing scan is already open.</string>
+    <string name="pairing_code_unreadable">This code could not be read. Use Paste pairing link.</string>
+    <string name="pairing_scan_unavailable">QR scanning is unavailable. Use Paste pairing link or enter your server and account details.</string>
+    <string name="photo_clip_label">Photo</string>
+    <string name="camera_incomplete">The camera did not complete.</string>
+    <string name="photo_not_retained">The photo could not be retained. Try again.</string>
+    <string name="scan_incomplete">The document scanner did not complete.</string>
+    <string name="scan_no_result">The document scanner returned no result.</string>
+    <string name="invalid_photo">The camera returned an invalid photo. Try again.</string>
+    <string name="unknown_camera_mode">Unknown camera mode.</string>
+    <string name="invalid_ocr_paths">OCR page paths are invalid.</string>
+    <string name="settings_unavailable">Application settings could not be opened.</string>
+    <string name="scan_busy">A document scan is already active.</string>
+    <string name="scanner_start_failed">The document scanner could not start.</string>
+    <string name="capture_busy">A capture is already active.</string>
+    <string name="no_camera_app">No camera app is available. Try Scanner mode.</string>
+    <string name="camera_open_failed">The camera could not open. Try again or use Scanner mode.</string>
+    <string name="capture_storage_full">Free at least 512 MiB of device storage before capturing documents.</string>
+    <string name="capture_not_retained">Captured files could not be retained.</string>
+    <string name="invalid_capture_paths">Capture paths are invalid.</string>
+    <string name="capture_cleanup_failed">Captured files could not be removed.</string>
+    <string name="scanner_temporarily_unavailable">The document scanner is temporarily unavailable.</string>
+    <string name="scanner_unavailable">Document scanning is unavailable on this device.</string>
+    <string name="picker_reset_failed">The file picker could not be reset.</string>
+    <string name="picker_incomplete">The file picker did not complete.</string>
+    <string name="picker_selection_limit">Select between 1 and 20 supported files.</string>
+    <string name="selection_not_retained">Selected files could not be retained. Check the import queue.</string>
+    <string name="picker_request_invalid">The file picker request is invalid.</string>
+    <string name="picker_busy">A file picker is already open.</string>
+    <string name="picker_start_failed">The file picker could not be started.</string>
+    <string name="picker_unavailable">The file picker is unavailable.</string>
+    <string name="shared_files_unavailable">Shared files could not be loaded.</string>
+    <string name="invalid_share_batch_id">The share batch id is invalid.</string>
+    <string name="share_discard_failed">The share batch could not be discarded.</string>
+    <string name="scan_capture_limit">Scans are limited to 20 pages, 16 MiB per page, and 64 MiB total.</string>
+</resources>

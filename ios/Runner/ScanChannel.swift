@@ -9,8 +9,7 @@ enum ScanIntakeLimits {
   static let maximumPages = 20
   static let maximumPageBytes: Int64 = 16 << 20
   static let maximumSourceBytes: Int64 = 64 << 20
-  static let message =
-    "Scans are limited to 20 pages, 16 MiB per page, and 64 MiB total."
+  static let message = String(localized: "scan.captureLimit")
 }
 
 struct ScanCaptureBudget {
@@ -84,7 +83,7 @@ final class ScanChannel: NSObject {
         result(
           FlutterError(
             code: "scan_unavailable",
-            message: "Document scanning is unavailable.",
+            message: String(localized: "scan.unavailable"),
             details: ["retryable": false]
           )
         )
@@ -101,7 +100,7 @@ final class ScanChannel: NSObject {
       let arguments = call.arguments as? [String: Any]
       let mode = arguments?["mode"] as? String ?? "scanner"
       guard mode == "scanner" || mode == "photo" else {
-        result(FlutterError(code: "bad_capture_mode", message: "Unknown camera mode.", details: nil))
+        result(FlutterError(code: "bad_capture_mode", message: String(localized: "scan.unknownCameraMode"), details: nil))
         return
       }
       capture(photo: mode == "photo", result: result)
@@ -124,7 +123,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "settings_unavailable",
-          message: "Application settings could not be opened.",
+          message: String(localized: "scan.settingsUnavailable"),
           details: ["retryable": false]
         )
       )
@@ -137,7 +136,7 @@ final class ScanChannel: NSObject {
         result(
           FlutterError(
             code: "settings_unavailable",
-            message: "Application settings could not be opened.",
+            message: String(localized: "scan.settingsUnavailable"),
             details: ["retryable": false]
           )
         )
@@ -150,7 +149,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "scan_busy",
-          message: "A document scan is already active.",
+          message: String(localized: "scan.busy"),
           details: nil
         )
       )
@@ -160,7 +159,9 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "scan_unavailable",
-          message: photo ? "Photo capture is unavailable on this device." : "Document scanning is unavailable on this device.",
+          message: photo
+            ? String(localized: "scan.photoUnavailable")
+            : String(localized: "scan.scannerUnavailable"),
           details: ["retryable": false]
         )
       )
@@ -176,7 +177,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "storage_unavailable",
-          message: "Free at least 512 MiB of device storage before capturing documents.",
+          message: String(localized: "scan.storageFull"),
           details: ["retryable": true]
         )
       )
@@ -203,7 +204,7 @@ final class ScanChannel: NSObject {
     @unknown default:
       failCapture(
         code: "scan_unavailable",
-        message: "Document scanning is unavailable on this device.",
+        message: String(localized: "scan.scannerUnavailable"),
         retryable: false
       )
     }
@@ -213,7 +214,7 @@ final class ScanChannel: NSObject {
     guard let presenter = topViewController() else {
       failCapture(
         code: "scan_unavailable",
-        message: "The camera could not open.",
+        message: String(localized: "scan.cameraOpenFailed"),
         retryable: true
       )
       return
@@ -239,7 +240,7 @@ final class ScanChannel: NSObject {
     result?(
       FlutterError(
         code: "camera_denied",
-        message: "Allow camera access in Settings to capture documents or photos.",
+        message: String(localized: "scan.cameraDenied"),
         details: ["retryable": false, "open_settings": true]
       )
     )
@@ -311,7 +312,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "ocr_busy",
-          message: "Text recognition is already active.",
+          message: String(localized: "scan.ocrBusy"),
           details: nil
         )
       )
@@ -324,7 +325,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "bad_page_path",
-          message: "OCR page paths are invalid.",
+          message: String(localized: "scan.invalidOcrPaths"),
           details: nil
         )
       )
@@ -338,7 +339,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "bad_page_path",
-          message: "OCR page paths are invalid.",
+          message: String(localized: "scan.invalidOcrPaths"),
           details: nil
         )
       )
@@ -417,7 +418,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "bad_capture_paths",
-          message: "Capture paths are invalid.",
+          message: String(localized: "scan.invalidCapturePaths"),
           details: nil
         )
       )
@@ -438,7 +439,7 @@ final class ScanChannel: NSObject {
       result(
         FlutterError(
           code: "bad_capture_paths",
-          message: "Capture paths are invalid.",
+          message: String(localized: "scan.invalidCapturePaths"),
           details: nil
         )
       )
@@ -454,7 +455,7 @@ final class ScanChannel: NSObject {
           result(
             FlutterError(
               code: "capture_cleanup_failed",
-              message: "Captured files could not be removed.",
+              message: String(localized: "scan.cleanupFailed"),
               details: ["retryable": true]
             )
           )
@@ -627,7 +628,7 @@ final class ScanChannel: NSObject {
           result?(
             FlutterError(
               code: "storage_unavailable",
-              message: "Captured files could not be retained.",
+              message: String(localized: "scan.captureNotRetained"),
               details: ["retryable": true]
             )
           )
@@ -647,7 +648,7 @@ extension ScanChannel: VNDocumentCameraViewControllerDelegate {
     didFailWithError error: Error
   ) {
     controller.dismiss(animated: true)
-    failCapture(code: "scan_failed", message: "The document scanner did not complete.", retryable: true)
+    failCapture(code: "scan_failed", message: String(localized: "scan.incomplete"), retryable: true)
   }
 
   func documentCameraViewController(
@@ -669,7 +670,7 @@ extension ScanChannel: UIImagePickerControllerDelegate, UINavigationControllerDe
   ) {
     guard let image = info[.originalImage] as? UIImage else {
       picker.dismiss(animated: true)
-      failCapture(code: "capture_failed", message: "The camera returned no photo. Try again.", retryable: true)
+      failCapture(code: "capture_failed", message: String(localized: "scan.noPhoto"), retryable: true)
       return
     }
     finishCapture(picker, pageCount: 1) { _ in image }

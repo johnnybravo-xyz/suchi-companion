@@ -2,6 +2,7 @@ package page.suchi.companion
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.FlutterEngine
@@ -44,7 +45,7 @@ internal object DocumentExport {
         return file
     }
 
-    fun intent(uri: android.net.Uri, mimeType: String, share: Boolean): Intent =
+    fun intent(context: Context, uri: android.net.Uri, mimeType: String, share: Boolean): Intent =
         Intent(if (share) Intent.ACTION_SEND else Intent.ACTION_VIEW).apply {
             if (share) {
                 type = mimeType
@@ -52,7 +53,7 @@ internal object DocumentExport {
             } else {
                 setDataAndType(uri, mimeType)
             }
-            clipData = ClipData.newRawUri("Document", uri)
+            clipData = ClipData.newRawUri(context.getString(R.string.document_clip_label), uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 }
@@ -95,12 +96,12 @@ class DocumentChannel(private val activity: MainActivity) {
             val text = call.argument<String>("text")
             try {
                 val intent = DocumentLinkShare.intent(requireNotNull(text))
-                activity.startActivity(Intent.createChooser(intent, "Share Suchi link"))
+                activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.share_link_title)))
                 result.success(null)
             } catch (_: ActivityNotFoundException) {
-                result.error("share_unavailable", "The share sheet is unavailable.", null)
+                result.error("share_unavailable", activity.getString(R.string.share_sheet_unavailable), null)
             } catch (_: Exception) {
-                result.error("bad_document", "The share link handoff is invalid.", null)
+                result.error("bad_document", activity.getString(R.string.invalid_link_handoff), null)
             }
             return
         }
@@ -113,7 +114,7 @@ class DocumentChannel(private val activity: MainActivity) {
         if (path == null || mimeType == null ||
             !mimeType.matches(Regex("^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$"))
         ) {
-            result.error("bad_document", "The document handoff is invalid.", null)
+            result.error("bad_document", activity.getString(R.string.invalid_document_handoff), null)
             return
         }
         try {
@@ -133,20 +134,20 @@ class DocumentChannel(private val activity: MainActivity) {
             val uri = FileProvider.getUriForFile(
                 activity, "${activity.packageName}.document-exports", file,
             )
-            val intent = DocumentExport.intent(uri, mimeType, call.method == "share")
+            val intent = DocumentExport.intent(activity, uri, mimeType, call.method == "share")
             activity.startActivity(
-                if (call.method == "share") Intent.createChooser(intent, "Share document")
+                if (call.method == "share") Intent.createChooser(intent, activity.getString(R.string.share_document_title))
                 else intent,
             )
             result.success(null)
         } catch (_: ActivityNotFoundException) {
             result.error(
                 "viewer_unavailable",
-                "No app can open this document type. Install a compatible viewer or use Share.",
+                activity.getString(R.string.viewer_unavailable),
                 null,
             )
         } catch (_: Exception) {
-            result.error("document_unavailable", "The document could not be opened or shared.", null)
+            result.error("document_unavailable", activity.getString(R.string.document_unavailable), null)
         }
     }
 }

@@ -46,7 +46,7 @@ internal class StorageChannel(binding: FlutterPluginBinding) {
                 else -> result.notImplemented()
             }
         } catch (_: Exception) {
-            result.error("storage_protection_failed", "Storage check failed.", null)
+            result.error("storage_protection_failed", context.getString(R.string.storage_check_failed), null)
         }
     }
 }

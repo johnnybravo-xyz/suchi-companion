@@ -133,7 +133,7 @@ class NativeAdapterInstrumentedTest {
     @Test
     fun photoCaptureUsesFullSizeOutputAndOnlyTemporaryUriGrants() {
         val uri = Uri.parse("content://page.suchi.companion.photo-capture/photo/pending.jpg")
-        val intent = PhotoCapture.intent(uri)
+        val intent = PhotoCapture.intent(targetContext, uri)
         assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, intent.action)
         assertEquals(uri, intent.getParcelableExtra<Uri>(MediaStore.EXTRA_OUTPUT))
         assertEquals(uri, intent.clipData?.getItemAt(0)?.uri)
@@ -198,7 +198,7 @@ class NativeAdapterInstrumentedTest {
     fun documentHandoffGrantsOnlyReadAccessToOneFile() {
         val uri = Uri.parse("content://page.suchi.companion.document-exports/documents/document-test/document-91.pdf")
         for (share in listOf(true, false)) {
-            val intent = DocumentExport.intent(uri, "application/pdf", share)
+            val intent = DocumentExport.intent(targetContext, uri, "application/pdf", share)
             assertEquals(if (share) Intent.ACTION_SEND else Intent.ACTION_VIEW, intent.action)
             assertEquals("application/pdf", intent.type)
             assertEquals(uri, intent.clipData?.getItemAt(0)?.uri)

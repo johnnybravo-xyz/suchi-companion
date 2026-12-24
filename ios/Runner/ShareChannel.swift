@@ -48,7 +48,7 @@ final class ShareChannel: NSObject {
         result(
           FlutterError(
             code: "share_unavailable",
-            message: "Share intake is unavailable.",
+            message: String(localized: "share.intakeUnavailable"),
             details: ["retryable": false]
           )
         )
@@ -81,7 +81,7 @@ final class ShareChannel: NSObject {
         try SuchiShareStorage.setAccount(call.arguments as? String, in: root)
         result(nil)
       } catch {
-        result(FlutterError(code: "share_storage_unavailable", message: "Share setup failed.", details: nil))
+        result(FlutterError(code: "share_storage_unavailable", message: String(localized: "share.setupFailed"), details: nil))
       }
     case "pick":
       pick(call: call, result: result)
@@ -106,7 +106,7 @@ final class ShareChannel: NSObject {
           result(
             FlutterError(
               code: "share_storage_unavailable",
-              message: "Shared files could not be loaded.",
+              message: String(localized: "share.filesUnavailable"),
               details: ["retryable": true]
             )
           )
@@ -126,7 +126,7 @@ final class ShareChannel: NSObject {
     else {
       result(FlutterError(
         code: "bad_pick_request",
-        message: "The file selection is invalid.",
+        message: String(localized: "share.selectionInvalid"),
         details: nil
       ))
       return
@@ -134,7 +134,7 @@ final class ShareChannel: NSObject {
     guard pendingPick == nil else {
       result(FlutterError(
         code: "share_busy",
-        message: "A file selection is already active.",
+        message: String(localized: "share.pickerBusy"),
         details: nil
       ))
       return
@@ -146,7 +146,7 @@ final class ShareChannel: NSObject {
     guard let presenter = window?.rootViewController, presenter.presentedViewController == nil else {
       result(FlutterError(
         code: "share_unavailable",
-        message: "Files could not be opened right now.",
+        message: String(localized: "files.openFailed"),
         details: ["retryable": true]
       ))
       return
@@ -183,7 +183,7 @@ final class ShareChannel: NSObject {
   private func failPick(_ picker: UIViewController) {
     finishPick(picker, value: FlutterError(
       code: "share_storage_unavailable",
-      message: "Selected files could not be saved. Please try again.",
+      message: String(localized: "share.selectionNotSaved"),
       details: ["retryable": true]
     ))
   }
@@ -307,7 +307,7 @@ final class ShareChannel: NSObject {
     else {
       result(FlutterError(
         code: "bad_batch_id",
-        message: "The share batch id is invalid.",
+        message: String(localized: "share.invalidBatchId"),
         details: nil
       ))
       return
@@ -322,7 +322,7 @@ final class ShareChannel: NSObject {
         DispatchQueue.main.async {
           result(FlutterError(
             code: "share_storage_unavailable",
-            message: "The share batch could not be discarded.",
+            message: String(localized: "share.discardFailed"),
             details: ["retryable": true]
           ))
         }
@@ -652,7 +652,7 @@ extension ShareChannel: UIDocumentPickerDelegate, PHPickerViewControllerDelegate
     guard urls.count <= SuchiShareConstants.maximumItems else {
       finishPick(controller, value: FlutterError(
         code: "share_selection_too_large",
-        message: "Select no more than 20 files at a time.",
+        message: String(localized: "share.selectionLimit"),
         details: ["retryable": false]
       ))
       return

@@ -1,0 +1,567 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "document.handoffFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The document could not be opened or shared."
+          }
+        }
+      }
+    },
+    "document.openBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the current screen before opening a document."
+          }
+        }
+      }
+    },
+    "document.previewUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This document type cannot be previewed. Use Share to open it in another app."
+          }
+        }
+      }
+    },
+    "document.shareLinkBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the current screen before sharing a link."
+          }
+        }
+      }
+    },
+    "document.viewUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document viewing is unavailable."
+          }
+        }
+      }
+    },
+    "files.openFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files could not be opened right now."
+          }
+        }
+      }
+    },
+    "folder.accessFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suchi could not keep access to that folder."
+          }
+        }
+      }
+    },
+    "folder.accessLost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suchi no longer has access to this folder."
+          }
+        }
+      }
+    },
+    "folder.defaultName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        }
+      }
+    },
+    "folder.fileTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mobile intake is limited to 64 MiB per document."
+          }
+        }
+      }
+    },
+    "folder.pickerBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder picker is already open."
+          }
+        }
+      }
+    },
+    "folder.pickerRequiresApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Suchi to choose a folder."
+          }
+        }
+      }
+    },
+    "folder.readFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder could not be read."
+          }
+        }
+      }
+    },
+    "folder.requestInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder request is invalid."
+          }
+        }
+      }
+    },
+    "folder.storageFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free up storage on this device and try again."
+          }
+        }
+      }
+    },
+    "folder.unlockDevice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the device to read this folder."
+          }
+        }
+      }
+    },
+    "pairing.cameraDenied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow camera access in Settings, or use Paste pairing link to connect."
+          }
+        }
+      }
+    },
+    "pairing.codeUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This code could not be read. Use Paste pairing link."
+          }
+        }
+      }
+    },
+    "pairing.pasteLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Paste pairing link to connect."
+          }
+        }
+      }
+    },
+    "pairing.scanBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pairing scan is already open."
+          }
+        }
+      }
+    },
+    "pairing.scanInstructions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point the camera at the pairing QR code in the Suchi web app."
+          }
+        }
+      }
+    },
+    "pairing.scanOpenFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR scanning could not open. Use Paste pairing link."
+          }
+        }
+      }
+    },
+    "pairing.scanTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Suchi pairing code"
+          }
+        }
+      }
+    },
+    "pairing.scanUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR scanning is unavailable on this device. Use Paste pairing link."
+          }
+        }
+      }
+    },
+    "scan.busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A document scan is already active."
+          }
+        }
+      }
+    },
+    "scan.cameraDenied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow camera access in Settings to capture documents or photos."
+          }
+        }
+      }
+    },
+    "scan.cameraOpenFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera could not open."
+          }
+        }
+      }
+    },
+    "scan.captureLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scans are limited to 20 pages, 16 MiB per page, and 64 MiB total."
+          }
+        }
+      }
+    },
+    "scan.captureNotRetained": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured files could not be retained."
+          }
+        }
+      }
+    },
+    "scan.cleanupFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured files could not be removed."
+          }
+        }
+      }
+    },
+    "scan.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The document scanner did not complete."
+          }
+        }
+      }
+    },
+    "scan.invalidCapturePaths": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture paths are invalid."
+          }
+        }
+      }
+    },
+    "scan.invalidOcrPaths": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR page paths are invalid."
+          }
+        }
+      }
+    },
+    "scan.noPhoto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera returned no photo. Try again."
+          }
+        }
+      }
+    },
+    "scan.ocrBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text recognition is already active."
+          }
+        }
+      }
+    },
+    "scan.photoUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo capture is unavailable on this device."
+          }
+        }
+      }
+    },
+    "scan.scannerUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document scanning is unavailable on this device."
+          }
+        }
+      }
+    },
+    "scan.settingsUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application settings could not be opened."
+          }
+        }
+      }
+    },
+    "scan.storageFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free at least 512 MiB of device storage before capturing documents."
+          }
+        }
+      }
+    },
+    "scan.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document scanning is unavailable."
+          }
+        }
+      }
+    },
+    "scan.unknownCameraMode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown camera mode."
+          }
+        }
+      }
+    },
+    "share.discardFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The share batch could not be discarded."
+          }
+        }
+      }
+    },
+    "share.filesUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared files could not be loaded."
+          }
+        }
+      }
+    },
+    "share.intakeUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share intake is unavailable."
+          }
+        }
+      }
+    },
+    "share.invalidBatchId": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The share batch id is invalid."
+          }
+        }
+      }
+    },
+    "share.pickerBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file selection is already active."
+          }
+        }
+      }
+    },
+    "share.selectionInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file selection is invalid."
+          }
+        }
+      }
+    },
+    "share.selectionLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select no more than 20 files at a time."
+          }
+        }
+      }
+    },
+    "share.selectionNotSaved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected files could not be saved. Please try again."
+          }
+        }
+      }
+    },
+    "share.setupFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share setup failed."
+          }
+        }
+      }
+    },
+    "storage.checkFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage check failed."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

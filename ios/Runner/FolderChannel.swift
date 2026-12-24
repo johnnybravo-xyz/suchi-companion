@@ -39,7 +39,7 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
       if headless && call.method == "pick" {
         result(FlutterError(
           code: "folder_pick_unavailable",
-          message: "Open Suchi to choose a folder.",
+          message: String(localized: "folder.pickerRequiresApp"),
           details: ["retryable": true]
         ))
         return
@@ -48,7 +48,7 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
         && !UIApplication.shared.isProtectedDataAvailable {
         result(FlutterError(
           code: "folder_read_failed",
-          message: "Unlock the device to read this folder.",
+          message: String(localized: "folder.unlockDevice"),
           details: ["retryable": true]
         ))
         return
@@ -111,7 +111,7 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
 
   private func pick(result: @escaping FlutterResult) {
     guard pendingPick == nil else {
-      result(FlutterError(code: "folder_pick_busy", message: "The folder picker is already open.", details: nil))
+      result(FlutterError(code: "folder_pick_busy", message: String(localized: "folder.pickerBusy"), details: nil))
       return
     }
     let window = UIApplication.shared.connectedScenes
@@ -121,7 +121,7 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
     guard let presenter = window?.rootViewController, presenter.presentedViewController == nil else {
       result(FlutterError(
         code: "folder_pick_unavailable",
-        message: "Files could not be opened right now.",
+        message: String(localized: "files.openFailed"),
         details: ["retryable": true]
       ))
       return
@@ -146,10 +146,10 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
       let bookmark = try folder.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
       pending.result([
         "platform_ref": bookmark.base64EncodedString(),
-        "display_name": folder.lastPathComponent.isEmpty ? "Folder" : folder.lastPathComponent,
+        "display_name": folder.lastPathComponent.isEmpty ? String(localized: "folder.defaultName") : folder.lastPathComponent,
       ])
     } catch {
-      pending.result(FlutterError(code: "folder_pick_failed", message: "Suchi could not keep access to that folder.", details: nil))
+      pending.result(FlutterError(code: "folder_pick_failed", message: String(localized: "folder.accessFailed"), details: nil))
     }
   }
 
@@ -165,15 +165,15 @@ final class FolderChannel: NSObject, UIDocumentPickerDelegate {
       do {
         value = try work()
       } catch FolderError.accessLost {
-        value = FlutterError(code: "folder_access_lost", message: "Suchi no longer has access to this folder.", details: nil)
+        value = FlutterError(code: "folder_access_lost", message: String(localized: "folder.accessLost"), details: nil)
       } catch FolderError.badRequest {
-        value = FlutterError(code: "bad_folder_request", message: "The folder request is invalid.", details: nil)
+        value = FlutterError(code: "bad_folder_request", message: String(localized: "folder.requestInvalid"), details: nil)
       } catch FolderError.tooLarge {
-        value = FlutterError(code: "payload_too_large", message: "Mobile intake is limited to 64 MiB per document.", details: nil)
+        value = FlutterError(code: "payload_too_large", message: String(localized: "folder.fileTooLarge"), details: nil)
       } catch SuchiShareStorageError.storageUnavailable {
-        value = FlutterError(code: "storage_full", message: "Free up storage on this device and try again.", details: ["retryable": true])
+        value = FlutterError(code: "storage_full", message: String(localized: "folder.storageFull"), details: ["retryable": true])
       } catch {
-        value = FlutterError(code: "folder_read_failed", message: "The folder could not be read.", details: ["retryable": true])
+        value = FlutterError(code: "folder_read_failed", message: String(localized: "folder.readFailed"), details: ["retryable": true])
       }
       DispatchQueue.main.async { result(value) }
     }

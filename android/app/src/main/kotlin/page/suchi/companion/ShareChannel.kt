@@ -131,19 +131,19 @@ class ShareChannel(private val activity: FlutterActivity) {
             if (clearPickerMarker()) {
                 result?.success(null)
             } else {
-                result?.error("share_storage_unavailable", "The file picker could not be reset.", null)
+                result?.error("share_storage_unavailable", activity.getString(R.string.picker_reset_failed), null)
             }
             return true
         }
         if (resultCode != Activity.RESULT_OK) {
             clearPickerMarker()
-            result?.error("share_pick_failed", "The file picker did not complete.", null)
+            result?.error("share_pick_failed", activity.getString(R.string.picker_incomplete), null)
             return true
         }
         val inputs = SharePicker.selectedUris(data)
         if (inputs == null || inputs.isEmpty() || inputs.size > MAX_ITEMS || inputs.any { it.scheme != "content" }) {
             clearPickerMarker()
-            result?.error("share_pick_failed", "Select between 1 and 20 supported files.", null)
+            result?.error("share_pick_failed", activity.getString(R.string.picker_selection_limit), null)
             return true
         }
         pickerResultProcessing = true
@@ -163,7 +163,7 @@ class ShareChannel(private val activity: FlutterActivity) {
                 } else {
                     result?.error(
                         "share_storage_unavailable",
-                        "Selected files could not be retained. Check the import queue.",
+                        activity.getString(R.string.selection_not_retained),
                         mapOf("retryable" to true),
                     )
                     // An interrupted batch may have durable receipts; the queue can recover them.
@@ -204,12 +204,12 @@ class ShareChannel(private val activity: FlutterActivity) {
         val source = arguments?.get("source") as? String
         val batchId = arguments?.get("batch_id") as? String
         if ((source != "files" && source != "photos") || batchId == null || !isCanonicalVersionFourUuid(batchId)) {
-            result.error("bad_pick_request", "The file picker request is invalid.", null)
+            result.error("bad_pick_request", activity.getString(R.string.picker_request_invalid), null)
             return
         }
         reconcilePickerMarker()
         if (pickerResultProcessing || pendingPickResult != null || pickerPreferences().contains(PENDING_PICKER_BATCH)) {
-            result.error("share_pick_busy", "A file picker is already open.", null)
+            result.error("share_pick_busy", activity.getString(R.string.picker_busy), null)
             return
         }
         val intent = if (source == "files") {
@@ -223,7 +223,7 @@ class ShareChannel(private val activity: FlutterActivity) {
                 .putLong(PENDING_PICKER_CREATED_AT, System.currentTimeMillis())
                 .commit()
         ) {
-            result.error("share_storage_unavailable", "The file picker could not be started.", null)
+            result.error("share_storage_unavailable", activity.getString(R.string.picker_start_failed), null)
             return
         }
         pendingPickResult = result
@@ -247,7 +247,7 @@ class ShareChannel(private val activity: FlutterActivity) {
     private fun failPickerLaunch(result: MethodChannel.Result) {
         pendingPickResult = null
         clearPickerMarker()
-        result.error("share_pick_failed", "The file picker is unavailable.", null)
+        result.error("share_pick_failed", activity.getString(R.string.picker_unavailable), null)
     }
 
     fun close() {
@@ -276,7 +276,7 @@ class ShareChannel(private val activity: FlutterActivity) {
                 activity.runOnUiThread {
                     result.error(
                         "share_storage_unavailable",
-                        "Shared files could not be loaded.",
+                        activity.getString(R.string.shared_files_unavailable),
                         mapOf("retryable" to true),
                     )
                 }
@@ -302,7 +302,7 @@ class ShareChannel(private val activity: FlutterActivity) {
     private fun discard(call: MethodCall, result: MethodChannel.Result) {
         val batchId = call.argument<String>("batch_id")
         if (batchId == null || !isCanonicalVersionFourUuid(batchId)) {
-            result.error("bad_batch_id", "The share batch id is invalid.", null)
+            result.error("bad_batch_id", activity.getString(R.string.invalid_share_batch_id), null)
             return
         }
         executor.execute {
@@ -317,7 +317,7 @@ class ShareChannel(private val activity: FlutterActivity) {
                 activity.runOnUiThread {
                     result.error(
                         "share_storage_unavailable",
-                        "The share batch could not be discarded.",
+                        activity.getString(R.string.share_discard_failed),
                         mapOf("retryable" to true),
                     )
                 }

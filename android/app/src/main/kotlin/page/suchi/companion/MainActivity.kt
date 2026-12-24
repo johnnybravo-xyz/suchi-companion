@@ -50,7 +50,7 @@ class MainActivity : FlutterActivity() {
         }
         val cover = privacyCover ?: TextView(this).apply {
             if (!canBlur) {
-                text = "Suchi Companion"
+                text = getString(R.string.app_name)
                 textSize = 24f
                 setTextColor(Color.rgb(23, 24, 26))
                 gravity = Gravity.CENTER

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_access_failed">Suchi could not keep access to that folder.</string>
+    <string name="folder_default_name">Folder</string>
+    <string name="folder_picker_requires_app">Open Suchi to pick a folder.</string>
+    <string name="folder_picker_busy">The folder picker is already open.</string>
+    <string name="folder_picker_unavailable">No folder picker is available on this device.</string>
+    <string name="folder_access_lost">Suchi no longer has access to this folder.</string>
+    <string name="folder_request_invalid">The folder request is invalid.</string>
+    <string name="folder_storage_full">Free up storage on this device and try again.</string>
+    <string name="folder_file_too_large">Mobile intake is limited to 64 MiB per document.</string>
+    <string name="folder_read_failed">The folder could not be read.</string>
+    <string name="storage_check_failed">Storage check failed.</string>
+</resources>

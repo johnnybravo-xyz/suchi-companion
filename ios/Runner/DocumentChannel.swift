@@ -68,7 +68,7 @@ final class DocumentChannel: NSObject, QLPreviewControllerDataSource {
     )
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else {
-        result(FlutterError(code: "document_unavailable", message: "Document viewing is unavailable.", details: nil))
+        result(FlutterError(code: "document_unavailable", message: String(localized: "document.viewUnavailable"), details: nil))
         return
       }
       self.handle(call, result: result)
@@ -97,7 +97,7 @@ final class DocumentChannel: NSObject, QLPreviewControllerDataSource {
           .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController,
         presenter.presentedViewController == nil
       else {
-        result(FlutterError(code: "document_busy", message: "Close the current screen before sharing a link.", details: nil))
+        result(FlutterError(code: "document_busy", message: String(localized: "document.shareLinkBusy"), details: nil))
         return
       }
       let activity = UIActivityViewController(activityItems: [text], applicationActivities: nil)
@@ -123,7 +123,7 @@ final class DocumentChannel: NSObject, QLPreviewControllerDataSource {
         .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController,
       presenter.presentedViewController == nil
     else {
-      result(FlutterError(code: "document_busy", message: "Close the current screen before opening a document.", details: nil))
+      result(FlutterError(code: "document_busy", message: String(localized: "document.openBusy"), details: nil))
       return
     }
     do {
@@ -150,7 +150,7 @@ final class DocumentChannel: NSObject, QLPreviewControllerDataSource {
         controller = activity
       } else {
         guard QLPreviewController.canPreview(file as NSURL) else {
-          result(FlutterError(code: "viewer_unavailable", message: "This document type cannot be previewed. Use Share to open it in another app.", details: nil))
+          result(FlutterError(code: "viewer_unavailable", message: String(localized: "document.previewUnavailable"), details: nil))
           return
         }
         previewURL = file
@@ -161,7 +161,7 @@ final class DocumentChannel: NSObject, QLPreviewControllerDataSource {
       presented = controller
       presenter.present(controller, animated: true) { result(nil) }
     } catch {
-      result(FlutterError(code: "document_unavailable", message: "The document could not be opened or shared.", details: nil))
+      result(FlutterError(code: "document_unavailable", message: String(localized: "document.handoffFailed"), details: nil))
     }
   }
 

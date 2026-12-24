@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -9,6 +10,7 @@ import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/pairing_link.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 
 const _code =
     'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -142,7 +144,11 @@ void main() {
       );
       if (failure == 'handshake') expect(requests, hasLength(1));
       if (failure == 'expired') {
-        expect(session.errorMessage, contains('Generate a new pairing code'));
+        final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+        expect(
+          session.errorMessage?.call(l10n),
+          contains('Generate a new pairing code'),
+        );
       }
     });
   }

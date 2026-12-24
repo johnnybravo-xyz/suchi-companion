@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
 
@@ -65,13 +66,13 @@ Future<void> showAccountDetails(
                       children: [
                         Expanded(
                           child: Text(
-                            'Account details',
+                            context.l10n.moreAccountDetails,
                             style: type.titleLarge,
                           ),
                         ),
                         TextButton(
                           onPressed: () => Navigator.pop(context),
-                          child: const Text('Close'),
+                          child: Text(context.l10n.close),
                         ),
                       ],
                     ),
@@ -82,7 +83,7 @@ Future<void> showAccountDetails(
                         when name.isNotEmpty) ...[
                       const SizedBox(height: 20),
                       Text(
-                        'FILING TREE',
+                        context.l10n.moreFilingTree,
                         style: SuchiTheme.monoLabel.copyWith(
                           color: colors.muted,
                         ),
@@ -92,7 +93,7 @@ Future<void> showAccountDetails(
                     ],
                     const SizedBox(height: 20),
                     Text(
-                      'VERIFIED HOST',
+                      context.l10n.moreVerifiedHost,
                       style: SuchiTheme.monoLabel.copyWith(color: colors.muted),
                     ),
                     const SizedBox(height: 6),
@@ -111,7 +112,9 @@ Future<void> showAccountDetails(
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            offline ? 'Working offline' : 'Signed in',
+                            offline
+                                ? context.l10n.moreWorkingOffline
+                                : context.l10n.moreSignedIn,
                           ),
                         ),
                       ],
@@ -126,7 +129,7 @@ Future<void> showAccountDetails(
                               }
                             : null,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('Retry connection'),
+                        label: Text(context.l10n.moreRetryConnection),
                       )
                     else
                       OutlinedButton.icon(
@@ -146,16 +149,14 @@ Future<void> showAccountDetails(
                           }
                           if (context.mounted && !invalidated) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'The Suchi web app could not be opened.',
-                                ),
+                              SnackBar(
+                                content: Text(context.l10n.moreWebAppFailed),
                               ),
                             );
                           }
                         },
                         icon: const Icon(Icons.open_in_browser),
-                        label: const Text('Open Suchi web app'),
+                        label: Text(context.l10n.moreOpenWebApp),
                       ),
                   ],
                 ),

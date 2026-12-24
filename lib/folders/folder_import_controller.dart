@@ -10,6 +10,7 @@ import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
+import '../l10n/l10n.dart';
 import '../scan/scan_database.dart';
 import '../scan/scan_queue_store.dart';
 import 'folder_bridge.dart';
@@ -176,7 +177,7 @@ final class FolderImportController extends ChangeNotifier {
   String? _activeFolderId;
   int _progressDone = 0;
   int _progressTotal = 0;
-  String? _errorMessage;
+  LocalizedMessage? _errorMessage;
   bool _reportRejected = false;
   bool _accessLost = false;
   bool _disposed = false;
@@ -187,17 +188,15 @@ final class FolderImportController extends ChangeNotifier {
   String? get activeFolderId => _activeFolderId;
   int get progressDone => _progressDone;
   int get progressTotal => _progressTotal;
-  String? get errorMessage => _errorMessage;
+  LocalizedMessage? get errorMessage => _errorMessage;
   bool get atFolderLimit => _folders.length >= maxFolders;
 
-  String? get reportError {
+  LocalizedMessage? get reportError {
     if (_folders.length > maxFolders) {
-      return 'The folder list on the web can’t update until you reduce '
-          'the list on this device to $maxFolders folders or fewer.';
+      return (l10n) => l10n.foldersReportLimit(maxFolders);
     }
     if (_reportRejected) {
-      return 'Suchi rejected the folder list. Your folders are still on '
-          'this device, but the list on the web may be out of date.';
+      return (l10n) => l10n.foldersReportRejected;
     }
     return null;
   }
@@ -236,9 +235,7 @@ final class FolderImportController extends ChangeNotifier {
         );
         if (!_current(folder)) return;
         if (listing.truncated) {
-          throw const _FolderImportError(
-            'Choose a smaller folder to auto-import new files.',
-          );
+          throw _FolderImportError((l10n) => l10n.foldersChooseSmaller);
         }
         hashes = {
           for (final entry in listing.entries)
@@ -255,12 +252,12 @@ final class FolderImportController extends ChangeNotifier {
     } on FolderFailure catch (error) {
       if (!_current(folder)) return;
       _accessLost = error.accessLost;
-      _errorMessage = error.message;
+      _errorMessage = _folderFailure(error.code);
     } on _FolderImportError catch (error) {
       if (_current(folder)) _errorMessage = error.message;
     } catch (_) {
       if (_current(folder)) {
-        _errorMessage = 'Could not change auto-import. Try again.';
+        _errorMessage = (l10n) => l10n.foldersChangeFailed;
       }
     } finally {
       if (_current(folder)) {
@@ -303,7 +300,7 @@ final class FolderImportController extends ChangeNotifier {
         try {
           await _scheduleWatch?.call(true);
         } catch (_) {
-          _errorMessage = 'Background checks are unavailable. Open Suchi to check for new files.';
+          _errorMessage = (l10n) => l10n.foldersBackgroundUnavailable;
         }
       }
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -333,7 +330,7 @@ final class FolderImportController extends ChangeNotifier {
       if (identity == _currentIdentity()) _fail(error.message);
     } catch (_) {
       if (identity == _currentIdentity()) {
-        _fail('Could not check watched folders. Try again later.');
+        _fail((l10n) => l10n.foldersCheckFailed);
       }
     } finally {
       if (acquired) {
@@ -403,7 +400,9 @@ final class FolderImportController extends ChangeNotifier {
     } on _FolderImportError catch (error) {
       if (_currentIdentity() == identity) _errorMessage = error.message;
     } on FolderFailure catch (error) {
-      if (_currentIdentity() == identity) _errorMessage = error.message;
+      if (_currentIdentity() == identity) {
+        _errorMessage = _folderFailure(error.code);
+      }
     } finally {
       if (!_disposed && _currentIdentity() == identity) {
         _setPhase(
@@ -496,19 +495,15 @@ final class FolderImportController extends ChangeNotifier {
         }
         imported++;
       } on FolderFailure catch (error) {
-        if (error.accessLost) {
-          _accessLost = true;
-          _fail(error.message);
-          return;
-        }
-        if (error.code == 'storage_full') {
-          _fail(error.message);
+        if (error.accessLost || error.code == 'storage_full') {
+          _accessLost = error.accessLost;
+          _fail(_folderFailure(error.code));
           return;
         }
         failed++;
       } on QueueStageException catch (error) {
         if (error.code == 'storage_full') {
-          _fail(error.message);
+          _fail((l10n) => l10n.storageFull);
           return;
         }
         failed++;
@@ -531,9 +526,7 @@ final class FolderImportController extends ChangeNotifier {
     _activeFolderId = null;
     if (automaticHashes == null) _phase = FolderImportPhase.idle;
     if (failed > 0) {
-      _errorMessage = failed == 1
-          ? '1 file could not be imported.'
-          : '$failed files could not be imported.';
+      _errorMessage = (l10n) => l10n.foldersImportFailed(failed);
     }
     await load();
   }
@@ -556,9 +549,7 @@ final class FolderImportController extends ChangeNotifier {
       );
       if (!_current(folder)) return;
       if (automatic && listing.truncated) {
-        throw const _FolderImportError(
-          'Choose a smaller folder to auto-import new files.',
-        );
+        throw _FolderImportError((l10n) => l10n.foldersChooseSmaller);
       }
       _setPhase(FolderImportPhase.hashing, total: listing.entries.length);
       final hashes = <String, String>{
@@ -667,15 +658,15 @@ final class FolderImportController extends ChangeNotifier {
     } on FolderFailure catch (error) {
       if (!_current(folder)) return;
       _accessLost = error.accessLost;
-      _fail(error.message);
+      _fail(_folderFailure(error.code));
     } on ApiException catch (error) {
       if (!_current(folder)) return;
       if (error.expiresSession) await _onUnauthorized(error);
-      if (_current(folder)) _fail(error.message);
+      if (_current(folder)) _fail((l10n) => l10n.apiMessage(error));
     } on _FolderImportError catch (error) {
       if (_current(folder)) _fail(error.message);
     } catch (_) {
-      if (_current(folder)) _fail('The folder could not be read.');
+      if (_current(folder)) _fail((l10n) => l10n.foldersReadFailed);
     }
   }
 
@@ -746,12 +737,10 @@ final class FolderImportController extends ChangeNotifier {
     try {
       handshake = await _requireClient().handshake();
     } on ApiException catch (error) {
-      throw _FolderImportError(error.message);
+      throw _FolderImportError((l10n) => l10n.apiMessage(error));
     }
     if (!handshake.supportsFolderImport) {
-      throw const _FolderImportError(
-        'Update your Suchi server to import folders.',
-      );
+      throw _FolderImportError((l10n) => l10n.foldersUpdateServer);
     }
     return handshake;
   }
@@ -759,7 +748,7 @@ final class FolderImportController extends ChangeNotifier {
   SuchiClient _requireClient() {
     final client = _currentClient();
     if (client == null) {
-      throw const _FolderImportError('Sign in to import folders.');
+      throw _FolderImportError((l10n) => l10n.foldersSignIn);
     }
     return client;
   }
@@ -862,7 +851,7 @@ final class FolderImportController extends ChangeNotifier {
     _accessLost = false;
   }
 
-  void _fail(String message) {
+  void _fail(LocalizedMessage message) {
     _errorMessage = message;
     _phase = FolderImportPhase.idle;
     _preview = null;
@@ -881,8 +870,21 @@ final class FolderImportController extends ChangeNotifier {
   }
 }
 
+LocalizedMessage _folderFailure(String code) =>
+    (l10n) => switch (code) {
+      'folder_access_lost' => l10n.foldersAccessLost,
+      'folder_pick_busy' => l10n.foldersPickBusy,
+      'folder_pick_unavailable' => l10n.foldersPickUnavailable,
+      'folder_pick_failed' => l10n.foldersPickFailed,
+      'bad_folder_request' => l10n.foldersInvalidRequest,
+      'payload_too_large' => l10n.payloadLimit,
+      'folder_unavailable' => l10n.foldersUnavailable,
+      'storage_full' => l10n.foldersFreeStorage,
+      _ => l10n.foldersReadFailed,
+    };
+
 final class _FolderImportError implements Exception {
   const _FolderImportError(this.message);
 
-  final String message;
+  final LocalizedMessage message;
 }

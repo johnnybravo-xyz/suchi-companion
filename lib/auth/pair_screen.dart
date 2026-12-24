@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../offline/offline_document_store.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
-import 'session_controller.dart';
 import 'pairing_link.dart';
+import 'session_controller.dart';
 
 class PairScreen extends StatefulWidget {
   const PairScreen({required this.session, this.offlineDocuments, super.key});
@@ -28,7 +29,7 @@ class _PairScreenState extends State<PairScreen> {
   final _serverFocus = FocusNode();
   bool _useToken = false;
   bool _readingPairingLink = false;
-  String? _pairingError;
+  LocalizedMessage? _pairingError;
   int _pairingGeneration = 0;
   bool _removingOffline = false;
 
@@ -116,10 +117,7 @@ class _PairScreenState extends State<PairScreen> {
     }
   }
 
-  Future<String> _readDeviceName() async {
-    final fallback = Theme.of(context).platform == TargetPlatform.iOS
-        ? 'iPhone'
-        : 'Android device';
+  Future<String?> _readDeviceName() async {
     try {
       final value = await const MethodChannel('page.suchi.companion/pairing')
           .invokeMethod<String>('deviceName')
@@ -127,15 +125,13 @@ class _PairScreenState extends State<PairScreen> {
       final name = (value ?? '')
           .replaceAll(RegExp(r'[\x00-\x1f\x7f-\x9f]'), ' ')
           .trim();
-      return name.isEmpty
-          ? fallback
-          : String.fromCharCodes(name.runes.take(64));
+      return name.isEmpty ? null : String.fromCharCodes(name.runes.take(64));
     } on MissingPluginException {
-      return fallback;
+      return null;
     } on PlatformException {
-      return fallback;
+      return null;
     } on TimeoutException {
-      return fallback;
+      return null;
     }
   }
 
@@ -181,25 +177,31 @@ class _PairScreenState extends State<PairScreen> {
         builder: (context) => _ConfirmPairingDialog(
           server: pairing.origin.toString(),
           insecure: pairing.origin.scheme == 'http',
-          initialDeviceName: initialDeviceName,
+          initialDeviceName:
+              initialDeviceName ??
+              (Theme.of(context).platform == TargetPlatform.iOS
+                  ? context.l10n.authDefaultIphone
+                  : context.l10n.authDefaultAndroid),
         ),
       );
       if (!current() || deviceName == null) return;
       _server.text = pairing.origin.toString();
       await session.pairWithLink(pairing, deviceName: deviceName);
-    } on FormatException catch (error) {
-      if (current()) setState(() => _pairingError = error.message);
+    } on PairingLinkException catch (error) {
+      if (current()) {
+        setState(() {
+          _pairingError =
+              error.originError?.localizedMessage ??
+              ((l10n) => l10n.authInvalidPairingLink);
+        });
+      }
     } on MissingPluginException {
       if (current()) {
-        setState(
-          () => _pairingError = 'QR scanning is unavailable. Use Paste pairing link or enter your server below.',
-        );
+        setState(() => _pairingError = (l10n) => l10n.authQrUnavailable);
       }
     } on PlatformException {
       if (current()) {
-        setState(
-          () => _pairingError = 'The camera could not scan a pairing code. Use Paste pairing link or enter your server below.',
-        );
+        setState(() => _pairingError = (l10n) => l10n.authQrFailed);
       }
     } finally {
       if (mounted) setState(() => _readingPairingLink = false);
@@ -212,18 +214,16 @@ class _PairScreenState extends State<PairScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove saved offline copies?'),
-        content: const Text(
-          'This permanently removes offline copies left by signed-out or expired accounts. Queued uploads are not removed.',
-        ),
+        title: Text(context.l10n.authRemoveCopiesTitle),
+        content: Text(context.l10n.authRemoveCopiesWarning),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove copies'),
+            child: Text(context.l10n.removeCopies),
           ),
         ],
       ),
@@ -235,9 +235,7 @@ class _PairScreenState extends State<PairScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Offline copies could not be removed. Try again.'),
-          ),
+          SnackBar(content: Text(context.l10n.removeCopiesFailed)),
         );
       }
     } finally {
@@ -260,17 +258,15 @@ class _PairScreenState extends State<PairScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SectionLabel('Protected offline copies'),
+                SectionLabel(context.l10n.authProtectedCopies),
                 const SizedBox(height: 10),
-                Text(
-                  '$count ${count == 1 ? 'copy remains' : 'copies remain'} on this device from a signed-out or expired account.',
-                ),
+                Text(context.l10n.authRemainingCopies(count)),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   key: const ValueKey('remove-unpaired-offline'),
                   onPressed: _removingOffline ? null : _removeOfflineCopies,
                   icon: const Icon(Icons.delete_sweep_outlined),
-                  label: const Text('Remove offline copies'),
+                  label: Text(context.l10n.authRemoveOfflineCopies),
                 ),
               ],
             ),
@@ -311,7 +307,7 @@ class _PairScreenState extends State<PairScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Pair with Suchi',
+                            context.l10n.authPairTitle,
                             style: Theme.of(context).textTheme.headlineMedium,
                           ),
                         ),
@@ -319,15 +315,13 @@ class _PairScreenState extends State<PairScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Your documents stay between this device and your Suchi server.',
+                      context.l10n.authPairPrivacy,
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(color: colors.muted),
                     ),
                     if (session.state == SessionState.expired) ...[
                       const SizedBox(height: 18),
-                      const InlineError(
-                        message: 'Your session expired. Verify your server and pair this device again.',
-                      ),
+                      InlineError(message: context.l10n.authPairAfterExpiry),
                     ],
                     if (session.revocationUnconfirmed) ...[
                       const SizedBox(height: 18),
@@ -336,9 +330,7 @@ class _PairScreenState extends State<PairScreen> {
                         child: SuchiCard(
                           color: colors.warning.withValues(alpha: 0.10),
                           padding: const EdgeInsets.all(16),
-                          child: const Text(
-                            'Signed out on this device. The pairing may still be active on the server. In the Suchi web app, remove this pairing in Settings → Mobile app.',
-                          ),
+                          child: Text(context.l10n.authRevocationUnconfirmed),
                         ),
                       ),
                     ],
@@ -349,18 +341,16 @@ class _PairScreenState extends State<PairScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SectionLabel('Quick pairing'),
+                          SectionLabel(context.l10n.authQuickPairing),
                           const SizedBox(height: 10),
-                          const Text(
-                            'Generate a pairing code in the Suchi web app Settings.',
-                          ),
+                          Text(context.l10n.authGenerateCode),
                           const SizedBox(height: 14),
                           FilledButton.icon(
                             onPressed: busy
                                 ? null
                                 : () => _readPairingLink(scan: true),
                             icon: const Icon(Icons.qr_code_scanner),
-                            label: const Text('Scan QR code'),
+                            label: Text(context.l10n.authScanQr),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
@@ -368,11 +358,11 @@ class _PairScreenState extends State<PairScreen> {
                                 ? null
                                 : () => _readPairingLink(scan: false),
                             icon: const Icon(Icons.content_paste),
-                            label: const Text('Paste pairing link'),
+                            label: Text(context.l10n.authPasteLink),
                           ),
-                          if (_pairingError != null) ...[
+                          if (_pairingError case final message?) ...[
                             const SizedBox(height: 12),
-                            InlineError(message: _pairingError!),
+                            InlineError(message: message(context.l10n)),
                           ],
                         ],
                       ),
@@ -383,7 +373,7 @@ class _PairScreenState extends State<PairScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SectionLabel('Enter server manually'),
+                          SectionLabel(context.l10n.authManualPairing),
                           const SizedBox(height: 12),
                           TextField(
                             key: const ValueKey('pair-server'),
@@ -394,10 +384,10 @@ class _PairScreenState extends State<PairScreen> {
                             textInputAction: TextInputAction.go,
                             autocorrect: false,
                             enableSuggestions: false,
-                            decoration: const InputDecoration(
-                              labelText: 'Server address',
-                              hintText: 'https://suchi.example.com',
-                              prefixIcon: Icon(Icons.dns_outlined),
+                            decoration: InputDecoration(
+                              labelText: context.l10n.authServerAddress,
+                              hintText: context.l10n.authServerHint,
+                              prefixIcon: const Icon(Icons.dns_outlined),
                             ),
                             onSubmitted: prepared == null && !busy
                                 ? (_) => _verifyServer()
@@ -419,8 +409,8 @@ class _PairScreenState extends State<PairScreen> {
                                   : const Icon(Icons.verified_user_outlined),
                               label: Text(
                                 authenticating
-                                    ? 'Verifying server…'
-                                    : 'Verify server',
+                                    ? context.l10n.authVerifyingServer
+                                    : context.l10n.authVerifyServer,
                               ),
                             ),
                           ] else ...[
@@ -436,8 +426,8 @@ class _PairScreenState extends State<PairScreen> {
                                 Expanded(
                                   child: Text(
                                     prepared.scheme == 'http'
-                                        ? 'Verified development connection · traffic is not encrypted'
-                                        : 'Verified Suchi server',
+                                        ? context.l10n.authVerifiedDevelopment
+                                        : context.l10n.authVerifiedServer,
                                     style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
                                           color: prepared.scheme == 'http'
@@ -454,22 +444,22 @@ class _PairScreenState extends State<PairScreen> {
                                           widget.session.clearPreparedServer();
                                           _serverFocus.requestFocus();
                                         },
-                                  child: const Text('Change'),
+                                  child: Text(context.l10n.authChangeServer),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 5),
                             SegmentedButton<bool>(
-                              segments: const [
+                              segments: [
                                 ButtonSegment(
                                   value: false,
-                                  label: Text('Email'),
-                                  icon: Icon(Icons.person_outline),
+                                  label: Text(context.l10n.authEmail),
+                                  icon: const Icon(Icons.person_outline),
                                 ),
                                 ButtonSegment(
                                   value: true,
-                                  label: Text('API token'),
-                                  icon: Icon(Icons.key_outlined),
+                                  label: Text(context.l10n.authApiToken),
+                                  icon: const Icon(Icons.key_outlined),
                                 ),
                               ],
                               selected: {_useToken},
@@ -484,7 +474,7 @@ class _PairScreenState extends State<PairScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Email pairing uses a local Suchi password. OIDC accounts pair with a scoped API token created in the web app.',
+                              context.l10n.authPairingMethods,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(height: 13),
@@ -498,9 +488,9 @@ class _PairScreenState extends State<PairScreen> {
                                 enableSuggestions: false,
                                 keyboardType: TextInputType.visiblePassword,
                                 textInputAction: TextInputAction.done,
-                                decoration: const InputDecoration(
-                                  labelText: 'Suchi API token',
-                                  prefixIcon: Icon(Icons.key_outlined),
+                                decoration: InputDecoration(
+                                  labelText: context.l10n.authSuchiToken,
+                                  prefixIcon: const Icon(Icons.key_outlined),
                                 ),
                                 onSubmitted: busy ? null : (_) => _pair(),
                               )
@@ -514,9 +504,9 @@ class _PairScreenState extends State<PairScreen> {
                                 autocorrect: false,
                                 onChanged: (_) =>
                                     session.clearPairingFeedback(),
-                                decoration: const InputDecoration(
-                                  labelText: 'Email address',
-                                  prefixIcon: Icon(Icons.person_outline),
+                                decoration: InputDecoration(
+                                  labelText: context.l10n.authEmailAddress,
+                                  prefixIcon: const Icon(Icons.person_outline),
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -530,9 +520,9 @@ class _PairScreenState extends State<PairScreen> {
                                 textInputAction: requiresCode
                                     ? TextInputAction.next
                                     : TextInputAction.done,
-                                decoration: const InputDecoration(
-                                  labelText: 'Password',
-                                  prefixIcon: Icon(Icons.lock_outline),
+                                decoration: InputDecoration(
+                                  labelText: context.l10n.authPassword,
+                                  prefixIcon: const Icon(Icons.lock_outline),
                                 ),
                                 onChanged: (_) =>
                                     session.clearPairingFeedback(),
@@ -544,9 +534,7 @@ class _PairScreenState extends State<PairScreen> {
                                 const SizedBox(height: 12),
                                 Semantics(
                                   liveRegion: true,
-                                  child: const Text(
-                                    'Enter the code from your authenticator app or use a recovery code.',
-                                  ),
+                                  child: Text(context.l10n.authTwoFactorHint),
                                 ),
                                 const SizedBox(height: 12),
                                 TextField(
@@ -563,9 +551,11 @@ class _PairScreenState extends State<PairScreen> {
                                     AutofillHints.oneTimeCode,
                                   ],
                                   textInputAction: TextInputAction.done,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Two-factor code',
-                                    prefixIcon: Icon(Icons.shield_outlined),
+                                  decoration: InputDecoration(
+                                    labelText: context.l10n.authTwoFactorCode,
+                                    prefixIcon: const Icon(
+                                      Icons.shield_outlined,
+                                    ),
                                   ),
                                   onSubmitted: busy ? null : (_) => _pair(),
                                 ),
@@ -585,10 +575,10 @@ class _PairScreenState extends State<PairScreen> {
                         ],
                       ),
                     ),
-                    if (session.errorMessage != null) ...[
+                    if (session.errorMessage case final message?) ...[
                       const SizedBox(height: 14),
                       InlineError(
-                        message: session.errorMessage!,
+                        message: message(context.l10n),
                         requestId: session.requestId,
                         onRetry: session.canRetryStoredCredentials && !busy
                             ? session.retryStoredCredentials
@@ -607,7 +597,7 @@ class _PairScreenState extends State<PairScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Suchi Companion verifies product identity and API compatibility before credentials leave this device. Passwords and two-factor codes are never stored.',
+                            context.l10n.authVerificationPrivacy,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
@@ -659,7 +649,7 @@ class _ConfirmPairingDialogState extends State<_ConfirmPairingDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Pair with this server?'),
+    title: Text(context.l10n.authConfirmServer),
     scrollable: true,
     content: Form(
       key: _form,
@@ -669,9 +659,7 @@ class _ConfirmPairingDialogState extends State<_ConfirmPairingDialog> {
         children: [
           SelectableText(widget.server),
           const SizedBox(height: 14),
-          const Text(
-            'Continue only if this is your Suchi server. The pairing code and device name will be sent to this address.',
-          ),
+          Text(context.l10n.authConfirmServerWarning),
           const SizedBox(height: 14),
           TextFormField(
             key: const ValueKey('pair-device-name'),
@@ -679,23 +667,25 @@ class _ConfirmPairingDialogState extends State<_ConfirmPairingDialog> {
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.done,
             maxLength: 64,
-            decoration: const InputDecoration(labelText: 'Device name'),
+            decoration: InputDecoration(labelText: context.l10n.authDeviceName),
             validator: (value) {
               final name = (value ?? '').trim();
-              if (name.isEmpty) return 'Enter a device name.';
-              if (name.runes.length > 64) return 'Use 64 characters or fewer.';
+              if (name.isEmpty) return context.l10n.authDeviceNameRequired;
+              if (name.runes.length > 64) {
+                return context.l10n.authDeviceNameTooLong;
+              }
               if (RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(name)) {
-                return 'Use a name without control characters.';
+                return context.l10n.authDeviceNameInvalid;
               }
               return null;
             },
             onFieldSubmitted: (_) => _confirm(),
           ),
           const SizedBox(height: 6),
-          const Text('Shown under Mobile app in the web settings.'),
+          Text(context.l10n.authDeviceNameHint),
           if (widget.insecure) ...[
             const SizedBox(height: 10),
-            const Text('This local HTTP connection is not encrypted.'),
+            Text(context.l10n.authHttpWarning),
           ],
         ],
       ),
@@ -703,9 +693,12 @@ class _ConfirmPairingDialogState extends State<_ConfirmPairingDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
-      FilledButton(onPressed: _confirm, child: const Text('Pair this device')),
+      FilledButton(
+        onPressed: _confirm,
+        child: Text(context.l10n.authPairThisDevice),
+      ),
     ],
   );
 }
@@ -730,7 +723,7 @@ class _PastePairingDialogState extends State<_PastePairingDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Paste pairing link'),
+    title: Text(context.l10n.authPasteLink),
     scrollable: true,
     content: TextField(
       controller: _controller,
@@ -739,16 +732,16 @@ class _PastePairingDialogState extends State<_PastePairingDialog> {
       autocorrect: false,
       enableSuggestions: false,
       keyboardType: TextInputType.visiblePassword,
-      decoration: const InputDecoration(labelText: 'Pairing link'),
+      decoration: InputDecoration(labelText: context.l10n.authPairingLink),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, _controller.text),
-        child: const Text('Review server'),
+        child: Text(context.l10n.authReviewServer),
       ),
     ],
   );

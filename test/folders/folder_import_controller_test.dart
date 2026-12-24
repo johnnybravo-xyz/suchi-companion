@@ -28,6 +28,9 @@ final _identity = AccountIdentity(origin: _origin, userId: 1, systemId: 1);
 
 String _digest(List<int> bytes) => sha256.convert(bytes).toString();
 
+Future<String?> _english(LocalizedMessage? message) async =>
+    message?.call(await AppLocalizations.delegate.load(const Locale('en')));
+
 final class _FakeFolder implements FolderSource {
   _FakeFolder(this.root);
 
@@ -317,13 +320,13 @@ void main() {
       await seedFolders(52);
       await controller.addFolder();
       expect(folder.picks, 0);
-      expect(controller.reportError, contains('50'));
+      expect(await _english(controller.reportError), contains('50'));
       expect(controller.folders, hasLength(52));
 
       final original = controller.folders;
       await controller.removeFolder(original.first);
       expect(controller.folders, hasLength(51));
-      expect(controller.reportError, contains('50'));
+      expect(await _english(controller.reportError), contains('50'));
       expect(reports, isEmpty);
 
       await controller.removeFolder(original.last);
@@ -357,7 +360,7 @@ void main() {
       rejectReport = true;
       await review();
       expect(controller.preview, isNotNull);
-      expect(controller.reportError, contains('rejected'));
+      expect(await _english(controller.reportError), contains('rejected'));
       expect(controller.folders.single.autoImport, isTrue);
 
       rejectReport = false;
@@ -651,7 +654,7 @@ void main() {
     await controller.addFolder();
 
     expect(
-      controller.errorMessage,
+      await _english(controller.errorMessage),
       'Update your Suchi server to import folders.',
     );
     expect(controller.folders, isEmpty);
@@ -670,7 +673,7 @@ void main() {
 
     expect(controller.accessLost, isTrue);
     expect(
-      controller.errorMessage,
+      await _english(controller.errorMessage),
       'Suchi no longer has access to this folder.',
     );
   });

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../auth/session_controller.dart';
 import '../documents/document_list_mode.dart';
+import '../l10n/l10n.dart';
 import '../offline/offline_document_store.dart';
 import '../scan/scan_queue_store.dart';
 import '../scan/scanner_bridge.dart';
@@ -45,18 +47,16 @@ class _MoreScreenState extends State<MoreScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Sign out of Suchi Companion?'),
-        content: const Text(
-          'Offline document copies will be removed from this device. Queued files stay protected and will not upload to another account unless you explicitly assign or discard them.',
-        ),
+        title: Text(context.l10n.moreConfirmSignOut),
+        content: Text(context.l10n.moreConfirmSignOutDescription),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sign out'),
+            child: Text(context.l10n.signOut),
           ),
         ],
       ),
@@ -67,14 +67,12 @@ class _MoreScreenState extends State<MoreScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Sign-out not completed'),
-        content: const Text(
-          'Suchi Companion could not remove the saved credential from this device, so you are still signed in. Try again before handing the device to someone else.',
-        ),
+        title: Text(context.l10n.moreSignOutIncomplete),
+        content: Text(context.l10n.moreSignOutFailed),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+            child: Text(context.l10n.moreOk),
           ),
         ],
       ),
@@ -82,7 +80,7 @@ class _MoreScreenState extends State<MoreScreen> {
   }
 
   Future<T?> _showSettingsSheet<T>({
-    required String title,
+    required LocalizedMessage title,
     required WidgetBuilder builder,
   }) => showModalBottomSheet<T>(
     context: context,
@@ -112,7 +110,7 @@ class _MoreScreenState extends State<MoreScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            title,
+                            title(context.l10n),
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                         ),
@@ -122,7 +120,7 @@ class _MoreScreenState extends State<MoreScreen> {
                             minimumSize: const Size(48, 48),
                           ),
                           onPressed: () => Navigator.pop(context),
-                          child: const Text('Close'),
+                          child: Text(context.l10n.close),
                         ),
                       ],
                     ),
@@ -156,7 +154,7 @@ class _MoreScreenState extends State<MoreScreen> {
     setState(() => _savingTheme = true);
     try {
       final selected = await _showSettingsSheet<ThemeMode>(
-        title: 'Appearance',
+        title: (l10n) => l10n.moreAppearance,
         builder: (context) => ListenableBuilder(
           listenable: settings,
           builder: (context, _) => Column(
@@ -168,9 +166,9 @@ class _MoreScreenState extends State<MoreScreen> {
                   inMutuallyExclusiveGroup: true,
                   child: ListTile(
                     leading: Icon(_themeIcon(mode)),
-                    title: Text(_themeLabel(mode)),
+                    title: Text(_themeLabel(context, mode)),
                     subtitle: mode == ThemeMode.system
-                        ? const Text('Follow device appearance')
+                        ? Text(context.l10n.moreFollowDevice)
                         : null,
                     selected: settings.themeMode == mode,
                     trailing: settings.themeMode == mode
@@ -186,11 +184,9 @@ class _MoreScreenState extends State<MoreScreen> {
       if (selected != null) await settings.setThemeMode(selected);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Theme preference could not be saved. Try again.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.moreThemeSaveFailed)));
     } finally {
       if (mounted) setState(() => _savingTheme = false);
     }
@@ -202,7 +198,7 @@ class _MoreScreenState extends State<MoreScreen> {
     setState(() => _savingDocumentListMode = true);
     try {
       final selected = await _showSettingsSheet<DocumentListMode>(
-        title: 'Document view',
+        title: (l10n) => l10n.moreDocumentView,
         builder: (context) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -212,13 +208,11 @@ class _MoreScreenState extends State<MoreScreen> {
                 inMutuallyExclusiveGroup: true,
                 child: ListTile(
                   leading: Icon(_viewIcon(mode)),
-                  title: Text(_viewLabel(mode)),
+                  title: Text(_viewLabel(context, mode)),
                   subtitle: Text(switch (mode) {
-                    DocumentListMode.standard => 'Current roomy cards',
-                    DocumentListMode.compact =>
-                      'More documents, still easy to scan',
-                    DocumentListMode.detailed =>
-                      'Larger previews and more metadata',
+                    DocumentListMode.standard => context.l10n.moreStandardHint,
+                    DocumentListMode.compact => context.l10n.moreCompactHint,
+                    DocumentListMode.detailed => context.l10n.moreDetailedHint,
                   }),
                   selected: settings.documentListMode == mode,
                   trailing: settings.documentListMode == mode
@@ -233,11 +227,9 @@ class _MoreScreenState extends State<MoreScreen> {
       if (selected != null) await settings.setDocumentListMode(selected);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Document view could not be saved. Try again.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.moreViewSaveFailed)));
     } finally {
       if (mounted) setState(() => _savingDocumentListMode = false);
     }
@@ -251,9 +243,7 @@ class _MoreScreenState extends State<MoreScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Capture preference could not be saved. Try again.'),
-        ),
+        SnackBar(content: Text(context.l10n.moreCaptureSaveFailed)),
       );
     } finally {
       if (mounted) setState(() => _savingOcr = false);
@@ -266,7 +256,7 @@ class _MoreScreenState extends State<MoreScreen> {
     setState(() => _choosingCaptureMode = true);
     try {
       final selected = await _showSettingsSheet<CaptureMode>(
-        title: 'Camera mode',
+        title: (l10n) => l10n.moreCameraMode,
         builder: (context) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -281,12 +271,14 @@ class _MoreScreenState extends State<MoreScreen> {
                         : Icons.photo_camera_outlined,
                   ),
                   title: Text(
-                    mode == CaptureMode.scanner ? 'Scanner' : 'Photo',
+                    mode == CaptureMode.scanner
+                        ? context.l10n.scanModeScanner
+                        : context.l10n.scanModePhoto,
                   ),
                   subtitle: Text(
                     mode == CaptureMode.scanner
-                        ? 'Clean up pages'
-                        : 'Keep full frame',
+                        ? context.l10n.scanModeCleanup
+                        : context.l10n.scanModeFullFrame,
                   ),
                   selected: settings.captureMode == mode,
                   trailing: settings.captureMode == mode
@@ -301,11 +293,9 @@ class _MoreScreenState extends State<MoreScreen> {
       if (selected != null) await settings.setCaptureMode(selected);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Camera mode could not be saved. Try again.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.scanModeSaveFailed)));
     } finally {
       if (mounted) setState(() => _choosingCaptureMode = false);
     }
@@ -319,13 +309,13 @@ class _MoreScreenState extends State<MoreScreen> {
     setState(() => _retrying = false);
     if (widget.session.state == SessionState.offline) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Suchi is still unavailable.')),
+        SnackBar(content: Text(context.l10n.moreStillUnavailable)),
       );
     }
   }
 
   Future<void> _showPrivacyDetails() => _showSettingsSheet<void>(
-    title: 'Privacy & storage',
+    title: (l10n) => l10n.privacyStorage,
     builder: (context) => _StorageManager(
       session: widget.session,
       offlineDocuments: widget.offlineDocuments,
@@ -334,7 +324,7 @@ class _MoreScreenState extends State<MoreScreen> {
   );
 
   Future<void> _showAbout() => _showSettingsSheet<void>(
-    title: 'About',
+    title: (l10n) => l10n.moreAbout,
     builder: (context) => const AboutSuchiSheet(),
   );
 
@@ -389,7 +379,7 @@ class _MoreScreenState extends State<MoreScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Capture here. Keep it in your archive.',
+                            context.l10n.moreTagline,
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.muted),
                           ),
@@ -447,9 +437,9 @@ class _MoreScreenState extends State<MoreScreen> {
                               elevated: false,
                               child: ListTile(
                                 leading: const Icon(Icons.cloud_off_outlined),
-                                title: const Text('Working offline'),
-                                subtitle: const Text(
-                                  'Saved documents and Scan remain available. Uploads wait for verification.',
+                                title: Text(context.l10n.moreWorkingOffline),
+                                subtitle: Text(
+                                  context.l10n.moreOfflineDescription,
                                 ),
                                 trailing: _retrying
                                     ? const SizedBox.square(
@@ -465,7 +455,7 @@ class _MoreScreenState extends State<MoreScreen> {
                                                 .canRetryStoredCredentials
                                             ? _retryConnection
                                             : null,
-                                        child: const Text('Retry'),
+                                        child: Text(context.l10n.retry),
                                       ),
                               ),
                             ),
@@ -478,8 +468,11 @@ class _MoreScreenState extends State<MoreScreen> {
                               children: [
                                 _PreferenceTile(
                                   icon: _themeIcon(widget.settings.themeMode),
-                                  title: 'Appearance',
-                                  value: _themeLabel(widget.settings.themeMode),
+                                  title: context.l10n.moreAppearance,
+                                  value: _themeLabel(
+                                    context,
+                                    widget.settings.themeMode,
+                                  ),
                                   enabled:
                                       widget.settings.loaded && !_savingTheme,
                                   onTap: _chooseTheme,
@@ -493,8 +486,9 @@ class _MoreScreenState extends State<MoreScreen> {
                                   icon: _viewIcon(
                                     widget.settings.documentListMode,
                                   ),
-                                  title: 'Document view',
+                                  title: context.l10n.moreDocumentView,
                                   value: _viewLabel(
+                                    context,
                                     widget.settings.documentListMode,
                                   ),
                                   enabled:
@@ -509,12 +503,12 @@ class _MoreScreenState extends State<MoreScreen> {
                                 ),
                                 _PreferenceTile(
                                   icon: Icons.photo_camera_outlined,
-                                  title: 'Camera mode',
+                                  title: context.l10n.moreCameraMode,
                                   value:
                                       widget.settings.captureMode ==
                                           CaptureMode.scanner
-                                      ? 'Scanner'
-                                      : 'Photo',
+                                      ? context.l10n.scanModeScanner
+                                      : context.l10n.scanModePhoto,
                                   enabled:
                                       widget.settings.loaded &&
                                       !_choosingCaptureMode,
@@ -533,7 +527,7 @@ class _MoreScreenState extends State<MoreScreen> {
                                     10,
                                     0,
                                   ),
-                                  title: const Text('Server OCR only'),
+                                  title: Text(context.l10n.serverOcrOnly),
                                   secondary: const Icon(
                                     Icons.privacy_tip_outlined,
                                   ),
@@ -557,9 +551,11 @@ class _MoreScreenState extends State<MoreScreen> {
                                   leading: const Icon(
                                     Icons.drive_folder_upload_outlined,
                                   ),
-                                  title: const Text('Watched folders'),
+                                  title: Text(context.l10n.moreWatchedFolders),
                                   subtitle: offline
-                                      ? const Text('Available when connected')
+                                      ? Text(
+                                          context.l10n.moreRequiresConnection,
+                                        )
                                       : null,
                                   trailing: const Icon(Icons.chevron_right),
                                   enabled:
@@ -578,9 +574,11 @@ class _MoreScreenState extends State<MoreScreen> {
                                 ),
                                 ListTile(
                                   leading: const Icon(Icons.delete_outline),
-                                  title: const Text('Trash'),
+                                  title: Text(context.l10n.trash),
                                   subtitle: offline
-                                      ? const Text('Available when connected')
+                                      ? Text(
+                                          context.l10n.moreRequiresConnection,
+                                        )
                                       : null,
                                   trailing: const Icon(Icons.chevron_right),
                                   onTap: offline ? null : widget.onOpenTrash,
@@ -592,7 +590,7 @@ class _MoreScreenState extends State<MoreScreen> {
                                 ),
                                 ListTile(
                                   leading: const Icon(Icons.shield_outlined),
-                                  title: const Text('Privacy & storage'),
+                                  title: Text(context.l10n.privacyStorage),
                                   trailing: const Icon(Icons.chevron_right),
                                   onTap: _showPrivacyDetails,
                                 ),
@@ -603,7 +601,7 @@ class _MoreScreenState extends State<MoreScreen> {
                                 ),
                                 ListTile(
                                   leading: const Icon(Icons.info_outline),
-                                  title: const Text('About'),
+                                  title: Text(context.l10n.moreAbout),
                                   trailing: const Icon(Icons.chevron_right),
                                   onTap: _showAbout,
                                 ),
@@ -625,7 +623,7 @@ class _MoreScreenState extends State<MoreScreen> {
                     ),
                     onPressed: () => _signOut(context),
                     icon: const Icon(Icons.logout),
-                    label: const Text('Sign out'),
+                    label: Text(context.l10n.signOut),
                   ),
                 ),
               ],
@@ -687,22 +685,22 @@ class _StorageManagerState extends State<_StorageManager> {
       builder: (context) => AlertDialog(
         title: Text(
           otherAccounts
-              ? 'Remove other account copies?'
-              : 'Remove this account’s offline copies?',
+              ? context.l10n.moreConfirmRemoveOther
+              : context.l10n.moreConfirmRemoveAccount,
         ),
         content: Text(
           otherAccounts
-              ? 'This removes saved copies left by signed-out or expired accounts, including any unfinished sign-out cleanup. Current-account copies and queued uploads are not removed.'
-              : 'This removes saved document copies for the current account. Queued uploads are not removed.',
+              ? context.l10n.moreRemoveOtherDescription
+              : context.l10n.moreRemoveAccountDescription,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove copies'),
+            child: Text(context.l10n.removeCopies),
           ),
         ],
       ),
@@ -719,9 +717,7 @@ class _StorageManagerState extends State<_StorageManager> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Offline copies could not be removed. Try again.'),
-          ),
+          SnackBar(content: Text(context.l10n.removeCopiesFailed)),
         );
       }
     } finally {
@@ -748,27 +744,19 @@ class _StorageManagerState extends State<_StorageManager> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'Suchi operates no ads, crash-reporting, or document-relay service. '
-            'On Android, Google Play services’ ML Kit scanners collect documented '
-            'device and app information, identifiers, performance and '
-            'configuration metrics, and feature event and error data for '
-            'diagnostics and usage analytics. Pairing QR auto-zoom also collects '
-            'a generated scanning-session ID, zoom changes, and predicted barcode '
-            'bounding-box coordinates. For pairing QR scans, Google says image '
-            'processing occurs on-device and it does not store the image or result.',
-          ),
+          Text(context.l10n.morePrivacyDisclosure),
           const SizedBox(height: 16),
-          const Text(
-            'Credentials use device-only secure storage. Queued files and offline document copies stay protected on this device and are excluded from cloud backup.',
-          ),
+          Text(context.l10n.moreSecureStorage),
           const SizedBox(height: 24),
-          const SectionLabel('Current account'),
+          SectionLabel(context.l10n.moreCurrentAccount),
           const SizedBox(height: 8),
           Text(
             identity == null
-                ? 'No active account'
-                : '${_itemCount(accountCount, 'offline copy', 'offline copies')} · ${_formatStorageBytes(accountBytes)}',
+                ? context.l10n.moreNoAccount
+                : context.l10n.moreOfflineUsage(
+                    accountCount,
+                    _formatStorageBytes(context.l10n, accountBytes),
+                  ),
             key: const ValueKey('account-storage-usage'),
           ),
           if (identity != null && accountCount > 0) ...[
@@ -779,14 +767,17 @@ class _StorageManagerState extends State<_StorageManager> {
                   ? null
                   : () => _removeOffline(otherAccounts: false),
               icon: const Icon(Icons.delete_outline),
-              label: const Text('Remove account copies'),
+              label: Text(context.l10n.moreRemoveAccountCopies),
             ),
           ],
           const SizedBox(height: 24),
-          const SectionLabel('On this device'),
+          SectionLabel(context.l10n.moreOnDevice),
           const SizedBox(height: 8),
           Text(
-            '${_itemCount(totalCount, 'offline copy', 'offline copies')} · ${_formatStorageBytes(totalBytes)}',
+            context.l10n.moreOfflineUsage(
+              totalCount,
+              _formatStorageBytes(context.l10n, totalBytes),
+            ),
             key: const ValueKey('device-offline-usage'),
           ),
           const SizedBox(height: 6),
@@ -797,14 +788,16 @@ class _StorageManagerState extends State<_StorageManager> {
               if (usage == null) {
                 return Text(
                   snapshot.hasError
-                      ? 'Queue and free-space details unavailable'
-                      : 'Checking queue and free space…',
+                      ? context.l10n.moreSpaceUnavailable
+                      : context.l10n.moreCheckingSpace,
                 );
               }
               return Text(
-                '${_itemCount(usage.queueCount, 'queued item')} · '
-                '${_formatStorageBytes(usage.queueBytes)} queued\n'
-                '${_formatStorageBytes(usage.availableBytes)} available',
+                context.l10n.moreQueueUsage(
+                  usage.queueCount,
+                  _formatStorageBytes(context.l10n, usage.queueBytes),
+                  _formatStorageBytes(context.l10n, usage.availableBytes),
+                ),
                 key: const ValueKey('device-storage-usage'),
               );
             },
@@ -812,7 +805,10 @@ class _StorageManagerState extends State<_StorageManager> {
           if (identity != null && orphanedCount > 0) ...[
             const SizedBox(height: 8),
             Text(
-              '${_itemCount(orphanedCount, 'copy', 'copies')} from signed-out or expired accounts · ${_formatStorageBytes(orphanedBytes)}',
+              context.l10n.moreOrphanedUsage(
+                orphanedCount,
+                _formatStorageBytes(context.l10n, orphanedBytes),
+              ),
               key: const ValueKey('orphaned-offline-usage'),
             ),
             const SizedBox(height: 8),
@@ -822,37 +818,29 @@ class _StorageManagerState extends State<_StorageManager> {
                   ? null
                   : () => _removeOffline(otherAccounts: true),
               icon: const Icon(Icons.delete_sweep_outlined),
-              label: const Text('Remove other account copies'),
+              label: Text(context.l10n.moreRemoveOtherCopies),
             ),
           ],
           const SizedBox(height: 8),
-          const Text(
-            'Manage unresolved uploads individually in Scan. Suchi Companion never evicts queued files or offline copies automatically.',
-          ),
+          Text(context.l10n.moreManageUploads),
           const SizedBox(height: 24),
-          const SectionLabel('Server OCR only'),
+          SectionLabel(context.l10n.serverOcrOnly),
           const SizedBox(height: 8),
-          const Text(
-            'Uploads started while this is on omit text recognized on this device. Suchi will extract or OCR the document instead.',
-          ),
+          Text(context.l10n.moreServerOcrDescription),
         ],
       );
     },
   );
 }
 
-String _itemCount(int count, String singular, [String? plural]) =>
-    '$count ${count == 1 ? singular : plural ?? '${singular}s'}';
-
-String _formatStorageBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) {
-    return '${(bytes / 1024).toStringAsFixed(1)} KiB';
-  }
+String _formatStorageBytes(AppLocalizations l10n, int bytes) {
+  if (bytes < 1024) return l10n.moreSizeB(bytes);
+  final number = NumberFormat('0.0', l10n.localeName);
+  if (bytes < 1024 * 1024) return l10n.moreSizeKiB(number.format(bytes / 1024));
   if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
+    return l10n.moreSizeMiB(number.format(bytes / (1024 * 1024)));
   }
-  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GiB';
+  return l10n.moreSizeGiB(number.format(bytes / (1024 * 1024 * 1024)));
 }
 
 class _PreferenceTile extends StatelessWidget {
@@ -897,10 +885,10 @@ class _PreferenceTile extends StatelessWidget {
   );
 }
 
-String _themeLabel(ThemeMode mode) => switch (mode) {
-  ThemeMode.system => 'System',
-  ThemeMode.light => 'Light',
-  ThemeMode.dark => 'Dark',
+String _themeLabel(BuildContext context, ThemeMode mode) => switch (mode) {
+  ThemeMode.system => context.l10n.moreSystem,
+  ThemeMode.light => context.l10n.moreLight,
+  ThemeMode.dark => context.l10n.moreDark,
 };
 
 IconData _themeIcon(ThemeMode mode) => switch (mode) {
@@ -909,11 +897,12 @@ IconData _themeIcon(ThemeMode mode) => switch (mode) {
   ThemeMode.dark => Icons.dark_mode_outlined,
 };
 
-String _viewLabel(DocumentListMode mode) => switch (mode) {
-  DocumentListMode.standard => 'Standard',
-  DocumentListMode.compact => 'Compact',
-  DocumentListMode.detailed => 'Detailed',
-};
+String _viewLabel(BuildContext context, DocumentListMode mode) =>
+    switch (mode) {
+      DocumentListMode.standard => context.l10n.moreStandard,
+      DocumentListMode.compact => context.l10n.moreCompact,
+      DocumentListMode.detailed => context.l10n.moreDetailed,
+    };
 
 IconData _viewIcon(DocumentListMode mode) => switch (mode) {
   DocumentListMode.standard => Icons.view_agenda_outlined,

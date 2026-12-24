@@ -31,13 +31,7 @@ void main() {
         const local = 'http://192.168.4.2:8000';
         expect(
           () => ServerOrigin.parse(local, allowDevelopmentHttp: false),
-          throwsA(
-            isA<ServerOriginException>().having(
-              (error) => error.message,
-              'message',
-              contains('HTTPS'),
-            ),
-          ),
+          throwsA(ServerOriginException.httpsRequired),
         );
         expect(
           ServerOrigin.canonicalizeStoredIdentity(local).toString(),

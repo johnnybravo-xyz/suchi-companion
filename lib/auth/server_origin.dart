@@ -2,13 +2,18 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-final class ServerOriginException implements Exception {
-  const ServerOriginException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+enum ServerOriginException implements Exception {
+  empty,
+  whitespace,
+  invalid,
+  missingScheme,
+  unsupportedScheme,
+  credentials,
+  queryOrFragment,
+  path,
+  invalidPort,
+  httpsRequired,
+  nonLocalHttp,
 }
 
 abstract final class ServerOrigin {
@@ -23,58 +28,42 @@ abstract final class ServerOrigin {
   static Uri _parse(String input, {required bool allowLocalHttp}) {
     final candidate = input.trim();
     if (candidate.isEmpty) {
-      throw const ServerOriginException('Enter your Suchi server address.');
+      throw ServerOriginException.empty;
     }
     if (candidate != input || candidate.contains(RegExp(r'\s'))) {
-      throw const ServerOriginException(
-        'Server address cannot contain whitespace.',
-      );
+      throw ServerOriginException.whitespace;
     }
 
     final Uri uri;
     try {
       uri = Uri.parse(candidate);
     } on FormatException {
-      throw const ServerOriginException('Enter a valid server address.');
+      throw ServerOriginException.invalid;
     }
     if (!uri.hasScheme || !uri.hasAuthority || uri.host.isEmpty) {
-      throw const ServerOriginException(
-        'Server address must include http:// or https://.',
-      );
+      throw ServerOriginException.missingScheme;
     }
     if (uri.scheme != 'https' && uri.scheme != 'http') {
-      throw const ServerOriginException(
-        'Server address must use HTTPS or approved local HTTP.',
-      );
+      throw ServerOriginException.unsupportedScheme;
     }
     if (uri.userInfo.isNotEmpty) {
-      throw const ServerOriginException(
-        'Server address cannot contain a username or password.',
-      );
+      throw ServerOriginException.credentials;
     }
     if (uri.hasQuery || uri.hasFragment) {
-      throw const ServerOriginException(
-        'Server address cannot contain a query or fragment.',
-      );
+      throw ServerOriginException.queryOrFragment;
     }
     if (uri.path.isNotEmpty && uri.path != '/') {
-      throw const ServerOriginException(
-        'Suchi must be hosted at the server address root.',
-      );
+      throw ServerOriginException.path;
     }
     if (uri.port == 0) {
-      throw const ServerOriginException('Server port must be valid.');
+      throw ServerOriginException.invalidPort;
     }
 
     if (uri.scheme == 'http' && !allowLocalHttp) {
-      throw const ServerOriginException(
-        'This server uses HTTP. Connect over HTTPS to use Suchi Companion in this build.',
-      );
+      throw ServerOriginException.httpsRequired;
     }
     if (uri.scheme == 'http' && !_isApprovedLocalHost(uri.host)) {
-      throw const ServerOriginException(
-        'HTTP is allowed only for localhost or a private literal IP address.',
-      );
+      throw ServerOriginException.nonLocalHttp;
     }
 
     return Uri(

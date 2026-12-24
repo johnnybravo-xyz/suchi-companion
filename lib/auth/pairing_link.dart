@@ -1,12 +1,17 @@
 import 'server_origin.dart';
 
+final class PairingLinkException extends FormatException {
+  const PairingLinkException([this.originError])
+    : super('Invalid pairing link');
+
+  final ServerOriginException? originError;
+}
+
 final class PairingLink {
   const PairingLink._({required this.origin, required this.code});
 
   factory PairingLink.parse(String input) {
-    const invalid = FormatException(
-      'This is not a valid Suchi pairing link. Generate a new one in the web app.',
-    );
+    const invalid = PairingLinkException();
     final candidate = input.trim();
     // Uri normalizes away empty userinfo, so check the raw authority too.
     if (!candidate.startsWith('suchi://pair?')) throw invalid;
@@ -40,7 +45,7 @@ final class PairingLink {
     try {
       origin = ServerOrigin.parse(parameters['server']!.single);
     } on ServerOriginException catch (error) {
-      throw FormatException(error.message);
+      throw PairingLinkException(error);
     }
     return PairingLink._(origin: origin, code: code);
   }

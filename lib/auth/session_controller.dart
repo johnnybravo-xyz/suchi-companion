@@ -3,12 +3,29 @@ import 'package:flutter/foundation.dart';
 import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../api/suchi_client.dart';
+import '../l10n/l10n.dart';
 import 'account_identity.dart';
 import 'credential_vault.dart';
 import 'pairing_link.dart';
 import 'server_origin.dart';
 
 enum SessionState { loading, signedOut, verifying, signedIn, offline, expired }
+
+extension ServerOriginFeedback on ServerOriginException {
+  String localizedMessage(AppLocalizations l10n) => switch (this) {
+    ServerOriginException.empty => l10n.authServerEmpty,
+    ServerOriginException.whitespace => l10n.authServerWhitespace,
+    ServerOriginException.invalid => l10n.authServerInvalid,
+    ServerOriginException.missingScheme => l10n.authServerMissingScheme,
+    ServerOriginException.unsupportedScheme => l10n.authServerUnsupportedScheme,
+    ServerOriginException.credentials => l10n.authServerCredentials,
+    ServerOriginException.queryOrFragment => l10n.authServerQueryOrFragment,
+    ServerOriginException.path => l10n.authServerPath,
+    ServerOriginException.invalidPort => l10n.authServerInvalidPort,
+    ServerOriginException.httpsRequired => l10n.authServerHttpsRequired,
+    ServerOriginException.nonLocalHttp => l10n.authServerNonLocalHttp,
+  };
+}
 
 typedef SuchiClientFactory = SuchiClient Function(Uri origin, String? token);
 
@@ -47,7 +64,7 @@ final class SessionController extends ChangeNotifier {
   SuchiClient? _client;
   UserSelf? _user;
   Uri? _origin;
-  String? _errorMessage;
+  LocalizedMessage? _errorMessage;
   bool _requiresTwoFactorCode = false;
   bool _revocationUnconfirmed = false;
   String? _requestId;
@@ -74,7 +91,7 @@ final class SessionController extends ChangeNotifier {
     );
   }
 
-  String? get errorMessage => _errorMessage;
+  LocalizedMessage? get errorMessage => _errorMessage;
   bool get requiresTwoFactorCode => _requiresTwoFactorCode;
   bool get revocationUnconfirmed => _revocationUnconfirmed;
   String? get requestId => _requestId;
@@ -101,7 +118,7 @@ final class SessionController extends ChangeNotifier {
       if (generation != _generation) return;
       _setState(
         SessionState.signedOut,
-        error: 'Secure credentials could not be read on this device.',
+        error: (l10n) => l10n.authCredentialsUnreadable,
       );
     }
   }
@@ -116,7 +133,7 @@ final class SessionController extends ChangeNotifier {
       );
     } on ServerOriginException catch (error) {
       _preparedOrigin = null;
-      _setState(SessionState.signedOut, error: error.message);
+      _setState(SessionState.signedOut, error: error.localizedMessage);
       return false;
     }
     _preparedOrigin = null;
@@ -132,14 +149,14 @@ final class SessionController extends ChangeNotifier {
       if (generation != _generation) return false;
       _setState(
         SessionState.signedOut,
-        error: error.message,
+        error: (l10n) => l10n.apiMessage(error),
         requestId: error.requestId,
       );
     } catch (_) {
       if (generation != _generation) return false;
       _setState(
         SessionState.signedOut,
-        error: 'This device could not verify the Suchi server.',
+        error: (l10n) => l10n.authVerificationFailed,
       );
     } finally {
       probe.close();
@@ -167,10 +184,7 @@ final class SessionController extends ChangeNotifier {
   }) async {
     final normalizedToken = token.trim();
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(normalizedToken)) {
-      _setState(
-        SessionState.signedOut,
-        error: 'API token must be 64 lowercase hexadecimal characters.',
-      );
+      _setState(SessionState.signedOut, error: (l10n) => l10n.authTokenFormat);
       return;
     }
     await _pair(
@@ -189,7 +203,7 @@ final class SessionController extends ChangeNotifier {
     if (normalizedEmail.isEmpty || password.isEmpty) {
       _setState(
         SessionState.signedOut,
-        error: 'Enter both your email address and password.',
+        error: (l10n) => l10n.authCredentialsRequired,
       );
       return;
     }
@@ -198,7 +212,7 @@ final class SessionController extends ChangeNotifier {
       _setState(
         SessionState.signedOut,
         requiresTwoFactorCode: true,
-        error: 'Enter an authenticator code or a recovery code.',
+        error: (l10n) => l10n.authTwoFactorRequired,
       );
       return;
     }
@@ -221,30 +235,30 @@ final class SessionController extends ChangeNotifier {
     required bool submittedCode,
   }) {
     final seconds = error.retryAfter?.inSeconds ?? 0;
-    final (requiresCode, message) = switch ((error.statusCode, error.code)) {
+    final (bool, LocalizedMessage?) feedback = switch ((
+      error.statusCode,
+      error.code,
+    )) {
       (401, 'two_factor_required') => (true, null),
       (401, 'invalid_credentials') => (
         submittedCode,
-        submittedCode
-            ? 'Check your email and password and try a new authenticator or recovery code.'
-            : 'Check your email address and password.',
+        (l10n) => submittedCode
+            ? l10n.authCredentialsAndCodeIncorrect
+            : l10n.authCredentialsIncorrect,
       ),
-      (403, 'two_factor_locked') => (
-        false,
-        'Two-factor authentication is locked. Contact your Suchi administrator to reset it.',
-      ),
+      (403, 'two_factor_locked') => (false, (l10n) => l10n.authTwoFactorLocked),
       (429, 'too_many_attempts') => (
         submittedCode,
-        seconds > 0
-            ? 'Too many attempts. Try again in $seconds ${seconds == 1 ? 'second' : 'seconds'}.'
-            : 'Too many attempts. Wait before trying again.',
+        (l10n) => seconds > 0
+            ? l10n.authRetryAfterSeconds(seconds)
+            : l10n.authTooManyAttempts,
       ),
-      _ => (submittedCode, error.message),
+      _ => (submittedCode, (l10n) => l10n.apiMessage(error)),
     };
     _setState(
       SessionState.signedOut,
-      requiresTwoFactorCode: requiresCode,
-      error: message,
+      requiresTwoFactorCode: feedback.$1,
+      error: feedback.$2,
       requestId: error.requestId,
     );
   }
@@ -292,7 +306,7 @@ final class SessionController extends ChangeNotifier {
     }
     _setState(
       SessionState.expired,
-      error: 'Your Suchi session expired. Pair this device again.',
+      error: (l10n) => l10n.authSessionExpired,
       requestId: error.requestId,
     );
     await _endAccount(account);
@@ -333,9 +347,9 @@ final class SessionController extends ChangeNotifier {
       }
       _setState(
         previousState,
-        error: offlineRestored
-            ? 'This device could not clear protected local data. You are still signed in.'
-            : 'This device could not clear protected local data. You are still signed in, and offline-copy recovery will retry after restart.',
+        error: (l10n) => offlineRestored
+            ? l10n.authCleanupFailed
+            : l10n.authCleanupAndRecoveryFailed,
       );
       if (previousState == SessionState.signedIn) {
         try {
@@ -394,7 +408,7 @@ final class SessionController extends ChangeNotifier {
       );
     } on ServerOriginException catch (error) {
       _preparedOrigin = null;
-      _setState(SessionState.signedOut, error: error.message);
+      _setState(SessionState.signedOut, error: error.localizedMessage);
       return;
     }
 
@@ -421,10 +435,11 @@ final class SessionController extends ChangeNotifier {
       }
       if (generation != _generation) return;
       if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(token)) {
-        throw const ApiException(
-          kind: ApiFailureKind.malformedResponse,
-          message: 'Suchi returned an invalid API token.',
+        _setState(
+          SessionState.signedOut,
+          error: (l10n) => l10n.authInvalidToken,
         );
+        return;
       }
       final credentials = StoredCredentials(origin: origin, token: token);
       await _verifyCredentials(
@@ -437,14 +452,14 @@ final class SessionController extends ChangeNotifier {
       if (generation != _generation) return;
       _setState(
         SessionState.signedOut,
-        error: error.message,
+        error: (l10n) => l10n.apiMessage(error),
         requestId: error.requestId,
       );
     } catch (_) {
       if (generation != _generation) return;
       _setState(
         SessionState.signedOut,
-        error: 'This device could not verify the Suchi server.',
+        error: (l10n) => l10n.authVerificationFailed,
       );
     } finally {
       probe.close();
@@ -467,7 +482,7 @@ final class SessionController extends ChangeNotifier {
       );
     } on ServerOriginException catch (error) {
       if (generation == _generation) {
-        _setState(SessionState.signedOut, error: error.message);
+        _setState(SessionState.signedOut, error: error.localizedMessage);
       }
       return;
     }
@@ -483,13 +498,14 @@ final class SessionController extends ChangeNotifier {
       if (generation != _generation) return;
       client = _clientFactory(origin, credentials.token);
       final user = await client.whoAmI();
-      if (!user.hasMobileScopes) {
-        throw const ApiException(
-          kind: ApiFailureKind.forbidden,
-          message: 'The token needs documents:read and documents:write scopes.',
-        );
-      }
       if (generation != _generation) return;
+      if (!user.hasMobileScopes) {
+        _setState(
+          SessionState.signedOut,
+          error: (l10n) => l10n.authScopesRequired,
+        );
+        return;
+      }
       final verifiedCredentials = credentials.withUserSnapshot(user);
       await vault.save(verifiedCredentials);
       if (generation != _generation) return;
@@ -540,7 +556,7 @@ final class SessionController extends ChangeNotifier {
         if (generation != _generation) return;
         _setState(
           SessionState.offline,
-          error: recoveryError ?? 'Suchi could not be reached. Saved documents and scans remain available; uploads are paused.',
+          error: recoveryError ?? ((l10n) => l10n.authOffline),
           requestId: error.requestId,
         );
         return;
@@ -554,13 +570,13 @@ final class SessionController extends ChangeNotifier {
         _retryCredentials = null;
         _setState(
           SessionState.expired,
-          error: 'Your saved Suchi token is no longer valid.',
+          error: (l10n) => l10n.authSavedTokenExpired,
           requestId: error.requestId,
         );
       } else {
         _setState(
           SessionState.signedOut,
-          error: error.message,
+          error: (l10n) => l10n.apiMessage(error),
           requestId: error.requestId,
         );
       }
@@ -568,14 +584,14 @@ final class SessionController extends ChangeNotifier {
       if (generation != _generation) return;
       _setState(
         SessionState.signedOut,
-        error: 'This device could not verify the Suchi server.',
+        error: (l10n) => l10n.authVerificationFailed,
       );
     } finally {
       client?.close();
     }
   }
 
-  Future<String?> _restoreInterruptedOfflineSignOut(
+  Future<LocalizedMessage?> _restoreInterruptedOfflineSignOut(
     AccountIdentity account,
   ) async {
     if (onRollbackOfflineSignOut == null) return null;
@@ -583,13 +599,13 @@ final class SessionController extends ChangeNotifier {
       await onRollbackOfflineSignOut!(account);
       return null;
     } catch (_) {
-      return 'Offline copies from an interrupted sign-out remain protected. Restart Suchi Companion to retry recovery.';
+      return (AppLocalizations l10n) => l10n.authOfflineRecoveryFailed;
     }
   }
 
   void _setState(
     SessionState state, {
-    String? error,
+    LocalizedMessage? error,
     String? requestId,
     bool requiresTwoFactorCode = false,
     bool revocationUnconfirmed = false,

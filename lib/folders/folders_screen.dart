@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/suchi_widgets.dart';
 import 'folder_import_controller.dart';
@@ -16,7 +17,7 @@ class FoldersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Watched folders')),
+      appBar: AppBar(title: Text(context.l10n.moreWatchedFolders)),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: controller,
@@ -26,24 +27,23 @@ class FoldersScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(17, 8, 17, 24),
               children: [
                 Text(
-                  'Turn on auto-import to start watching a folder. '
-                  'New files upload automatically. Existing files need your approval.',
+                  context.l10n.foldersAutoImportIntro,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 if (Platform.isAndroid && controller.folders.isEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'Android does not allow choosing the Downloads folder itself. Choose a folder inside it.',
+                    context.l10n.foldersAndroidHint,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
                 const SizedBox(height: 14),
                 if (controller.errorMessage case final message?) ...[
-                  InlineError(message: message),
+                  InlineError(message: message(context.l10n)),
                   const SizedBox(height: 12),
                 ],
                 if (controller.reportError case final message?) ...[
-                  InlineError(message: message),
+                  InlineError(message: message(context.l10n)),
                   const SizedBox(height: 12),
                 ],
                 if (preview != null) ...[
@@ -58,20 +58,21 @@ class FoldersScreen extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
-                      'No folders yet',
+                      context.l10n.foldersEmpty,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                 if (controller.atFolderLimit)
-                  const Text(
-                    'You can have up to ${FolderImportController.maxFolders} '
-                    'folders on this device. Remove a folder to add another.',
+                  Text(
+                    context.l10n.foldersLimit(
+                      FolderImportController.maxFolders,
+                    ),
                   )
                 else
                   FilledButton.icon(
                     onPressed: controller.busy ? null : controller.addFolder,
                     icon: const Icon(Icons.create_new_folder_outlined),
-                    label: const Text('Add folder'),
+                    label: Text(context.l10n.foldersAdd),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
                     ),
@@ -114,11 +115,14 @@ class _FolderCard extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<String>(
-                tooltip: 'Folder options',
+                tooltip: context.l10n.foldersOptions,
                 enabled: !controller.busy,
                 onSelected: (_) => controller.removeFolder(folder),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'remove', child: Text('Remove folder')),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'remove',
+                    child: Text(context.l10n.foldersRemove),
+                  ),
                 ],
               ),
             ],
@@ -128,17 +132,22 @@ class _FolderCard extends StatelessWidget {
               padding: const EdgeInsets.only(left: 34, right: 8),
               child: Text(
                 [
-                  'Scanned ${DateFormat.yMMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(lastScan))}',
+                  context.l10n.foldersScanned(
+                    DateFormat.yMMMd(context.l10n.localeName)
+                        .add_jm()
+                        .format(DateTime.fromMillisecondsSinceEpoch(lastScan)),
+                  ),
                   if (folder.lastImported > 0)
-                    '${folder.lastImported} imported',
-                  if (folder.lastSkipped > 0) '${folder.lastSkipped} skipped',
+                    context.l10n.foldersImported(folder.lastImported),
+                  if (folder.lastSkipped > 0)
+                    context.l10n.foldersSkipped(folder.lastSkipped),
                 ].join(' · '),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Auto-import new files'),
+            title: Text(context.l10n.foldersWatch),
             value: folder.autoImport,
             onChanged: controller.busy
                 ? null
@@ -154,7 +163,7 @@ class _FolderCard extends StatelessWidget {
           if (folder.autoImport) ...[
             const SizedBox(height: 12),
             if (controller.accessLost && active && controller.atFolderLimit)
-              const Text('Remove this folder before choosing it again.')
+              Text(context.l10n.foldersRemoveBeforeChoosing)
             else
               Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -167,10 +176,10 @@ class _FolderCard extends StatelessWidget {
                   icon: const Icon(Icons.refresh),
                   label: Text(
                     controller.accessLost && active
-                        ? 'Choose folder again'
+                        ? context.l10n.foldersChooseAgain
                         : lastScan == null
-                        ? 'Review existing files'
-                        : 'Rescan folder',
+                        ? context.l10n.foldersReview
+                        : context.l10n.foldersRescan,
                   ),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
@@ -194,10 +203,10 @@ class _Progress extends StatelessWidget {
     final total = controller.progressTotal;
     final done = controller.progressDone;
     final label = switch (controller.phase) {
-      FolderImportPhase.listing => 'Listing files…',
-      FolderImportPhase.hashing => 'Reading $done of $total',
-      FolderImportPhase.checking => 'Checking with your archive…',
-      FolderImportPhase.importing => 'Importing $done of $total',
+      FolderImportPhase.listing => context.l10n.foldersListing,
+      FolderImportPhase.hashing => context.l10n.foldersReading(done, total),
+      FolderImportPhase.checking => context.l10n.foldersChecking,
+      FolderImportPhase.importing => context.l10n.foldersImporting(done, total),
       _ => '',
     };
     return Semantics(
@@ -223,6 +232,7 @@ class _PreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = preview.newFiles.length;
+    final size = _formatBytes(context.l10n, preview.newBytes);
     final skipped = preview.skipped;
     return SuchiCard(
       padding: const EdgeInsets.all(16),
@@ -236,32 +246,37 @@ class _PreviewCard extends StatelessWidget {
           const SizedBox(height: 8),
           _row(
             context,
-            'New files',
-            '$count (${_formatBytes(preview.newBytes)})',
+            context.l10n.foldersNewFiles,
+            context.l10n.foldersNewCount(count, size),
           ),
           _row(
             context,
-            'Already in your archive or Trash',
+            context.l10n.foldersAlreadyArchived,
             '${preview.alreadyInArchive}',
           ),
           if (skipped.unsupported > 0)
-            _row(context, 'Unsupported formats', '${skipped.unsupported}'),
+            _row(
+              context,
+              context.l10n.foldersUnsupported,
+              '${skipped.unsupported}',
+            ),
           if (skipped.tooLarge > 0)
-            _row(context, 'Larger than 64 MiB', '${skipped.tooLarge}'),
-          if (skipped.hidden > 0) _row(context, 'Hidden', '${skipped.hidden}'),
+            _row(context, context.l10n.foldersTooLarge, '${skipped.tooLarge}'),
+          if (skipped.hidden > 0)
+            _row(context, context.l10n.foldersHidden, '${skipped.hidden}'),
           if (preview.unreadable > 0)
-            _row(context, 'Changed while reading', '${preview.unreadable}'),
+            _row(context, context.l10n.foldersChanged, '${preview.unreadable}'),
           if (skipped.notDownloaded > 0)
             _row(
               context,
-              'Not downloaded from iCloud',
+              context.l10n.foldersNotDownloaded,
               '${skipped.notDownloaded}',
             ),
           if (preview.truncated)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Only the first 10,000 files were checked. Choose a smaller folder for the rest.',
+                context.l10n.foldersTruncated,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -275,14 +290,14 @@ class _PreviewCard extends StatelessWidget {
             ),
             child: Text(
               count == 0
-                  ? 'Nothing new in this folder'
-                  : 'Import $count ${count == 1 ? 'file' : 'files'} (${_formatBytes(preview.newBytes)})',
+                  ? context.l10n.foldersNothingNew
+                  : context.l10n.foldersImport(count, size),
             ),
           ),
           TextButton(
             onPressed: controller.busy ? null : controller.dismissPreview,
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: const Text('Not now'),
+            child: Text(context.l10n.foldersNotNow),
           ),
         ],
       ),
@@ -308,12 +323,15 @@ class _PreviewCard extends StatelessWidget {
     ),
   );
 
-  static String _formatBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    if (bytes < 1024 * 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  static String _formatBytes(AppLocalizations l10n, int bytes) {
+    if (bytes < 1024) return l10n.moreSizeB(bytes);
+    final number = NumberFormat('0.0', l10n.localeName);
+    if (bytes < 1024 * 1024) {
+      return l10n.moreSizeKB(number.format(bytes / 1024));
     }
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return l10n.moreSizeMB(number.format(bytes / (1024 * 1024)));
+    }
+    return l10n.moreSizeGB(number.format(bytes / (1024 * 1024 * 1024)));
   }
 }

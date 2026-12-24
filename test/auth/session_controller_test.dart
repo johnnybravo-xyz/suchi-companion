@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,6 +11,7 @@ import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/api_error.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 
 const _token =
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -28,6 +30,11 @@ StoredCredentials _storedWithSnapshot() => StoredCredentials(
 );
 
 void main() {
+  late AppLocalizations l10n;
+  setUpAll(() async {
+    l10n = await AppLocalizations.delegate.load(const Locale('en'));
+  });
+
   test('pairing probes without credentials before sending the token', () async {
     final requests = <http.Request>[];
     final vault = _MemoryVault();
@@ -257,7 +264,7 @@ void main() {
         expect(vault.clearCount, 0);
 
         await pair('   ');
-        expect(controller.errorMessage, contains('recovery code'));
+        expect(controller.errorMessage?.call(l10n), contains('recovery code'));
         expect(controller.requiresTwoFactorCode, isTrue);
         expect(requests, hasLength(2));
 
@@ -268,7 +275,10 @@ void main() {
         );
         await pair('012345');
         expect(controller.requiresTwoFactorCode, isTrue);
-        expect(controller.errorMessage, contains('new authenticator'));
+        expect(
+          controller.errorMessage?.call(l10n),
+          contains('new authenticator'),
+        );
         expect(vault.saved, isNull);
 
         final verifying = Completer<void>();
@@ -334,7 +344,7 @@ void main() {
           await pair(factor);
           expect(controller.state, SessionState.signedOut);
           expect(controller.requiresTwoFactorCode, retry);
-          expect(controller.errorMessage, contains(message));
+          expect(controller.errorMessage?.call(l10n), contains(message));
           expect(controller.requestId, 'attempt-1');
           expect(vault.saved, isNull);
           expect(vault.clearCount, 0);
@@ -400,7 +410,7 @@ void main() {
     );
 
     expect(controller.state, SessionState.signedOut);
-    expect(controller.errorMessage, contains('documents:read'));
+    expect(controller.errorMessage?.call(l10n), contains('documents:read'));
     expect(vault.saved, isNull);
   });
 
@@ -616,14 +626,14 @@ void main() {
 
       await controller.initialize();
       expect(controller.state, SessionState.signedOut);
-      expect(controller.errorMessage, contains('HTTPS'));
+      expect(controller.errorMessage?.call(l10n), contains('HTTPS'));
       expect(controller.canRetryStoredCredentials, isTrue);
       expect(vault.initial, same(stored));
       expect(vault.clearCount, 0);
       expect(clientCreations, 0);
 
       await controller.retryStoredCredentials();
-      expect(controller.errorMessage, contains('HTTPS'));
+      expect(controller.errorMessage?.call(l10n), contains('HTTPS'));
       expect(clientCreations, 0);
       expect(
         await controller.verifyServerAddress(stored.origin.toString()),
@@ -633,7 +643,7 @@ void main() {
         serverAddress: stored.origin.toString(),
         token: _token,
       );
-      expect(controller.errorMessage, contains('HTTPS'));
+      expect(controller.errorMessage?.call(l10n), contains('HTTPS'));
       expect(clientCreations, 0);
       expect(vault.clearCount, 0);
     },

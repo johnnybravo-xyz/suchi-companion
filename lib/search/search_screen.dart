@@ -8,6 +8,8 @@ import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
 import '../documents/thumbnail_cache.dart';
+import '../l10n/document_languages.dart';
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/language_picker.dart';
 import '../widgets/suchi_widgets.dart';
@@ -214,8 +216,9 @@ class _SearchScreenState extends State<SearchScreen> {
         !saved &&
         identityGeneration == _identityGeneration &&
         savedViews.errorMessage != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(savedViews.errorMessage!)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(savedViews.errorMessage!(context.l10n))),
+      );
     }
   }
 
@@ -229,8 +232,9 @@ class _SearchScreenState extends State<SearchScreen> {
         identityGeneration == _identityGeneration &&
         savedViews == widget.savedViews &&
         savedViews.errorMessage != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(savedViews.errorMessage!)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(savedViews.errorMessage!(context.l10n))),
+      );
     }
   }
 
@@ -366,7 +370,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       children: [
                         if (!compact) ...[
                           Text(
-                            'Search',
+                            context.l10n.search,
                             style: Theme.of(context).textTheme.headlineMedium,
                           ),
                           const SizedBox(height: 12),
@@ -378,12 +382,12 @@ class _SearchScreenState extends State<SearchScreen> {
                           keyboardType: TextInputType.text,
                           textInputAction: TextInputAction.search,
                           decoration: InputDecoration(
-                            hintText: 'Search every word in your archive',
+                            hintText: context.l10n.searchHint,
                             prefixIcon: const Icon(Icons.search),
                             suffixIcon: _text.isEmpty
                                 ? null
                                 : IconButton(
-                                    tooltip: 'Clear search',
+                                    tooltip: context.l10n.searchClear,
                                     onPressed: _query.clear,
                                     icon: const Icon(Icons.close),
                                   ),
@@ -397,15 +401,15 @@ class _SearchScreenState extends State<SearchScreen> {
                                 avatar: const Icon(Icons.translate, size: 18),
                                 label: Text(
                                   _language == null
-                                      ? 'Language'
-                                      : languageLabel(_language!),
+                                      ? context.l10n.language
+                                      : context.l10n.languageLabel(_language!),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 selected: _language != null,
                                 showCheckmark: false,
                                 onPressed: _pickLanguage,
                                 deleteButtonTooltipMessage:
-                                    'Clear language filter',
+                                    context.l10n.searchClearLanguage,
                                 onDeleted: _language == null
                                     ? null
                                     : () {
@@ -416,7 +420,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                             if (_hasSearch)
                               IconButton(
-                                tooltip: 'Check months',
+                                tooltip: context.l10n.searchCheckMonths,
                                 onPressed: _composing
                                     ? null
                                     : () => _coverage(),
@@ -425,7 +429,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             if (widget.savedViews != null && _hasSearch)
                               IconButton(
                                 key: const ValueKey('save-view'),
-                                tooltip: 'Save as Saved View',
+                                tooltip: context.l10n.searchSaveView,
                                 onPressed:
                                     widget.savedViews!.ready && !_composing
                                     ? _saveView
@@ -473,7 +477,7 @@ class _SearchScreenState extends State<SearchScreen> {
         Flexible(child: title),
         const SizedBox(width: 6),
         Tooltip(
-          message: 'Shared with you',
+          message: context.l10n.searchShared,
           child: Icon(
             Icons.people_outline,
             size: 17,
@@ -526,7 +530,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               ),
               PopupMenuButton<String>(
-                tooltip: 'Actions for ${entry.name}',
+                tooltip: context.l10n.searchActionsForView(entry.name),
                 icon: const Icon(Icons.more_horiz, size: 20),
                 onSelected: (action) {
                   if (!_sameAccount || generation != _identityGeneration) {
@@ -539,15 +543,15 @@ class _SearchScreenState extends State<SearchScreen> {
                   }
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'open',
-                    child: Text('Open documents'),
+                    child: Text(context.l10n.searchOpenDocuments),
                   ),
                   if (entry.ownerId == null)
                     PopupMenuItem(
                       value: 'delete',
                       enabled: searches.ready,
-                      child: const Text('Delete view'),
+                      child: Text(context.l10n.searchDeleteView),
                     ),
                 ],
               ),
@@ -578,7 +582,7 @@ class _SearchScreenState extends State<SearchScreen> {
         padding: const EdgeInsets.fromLTRB(17, 5, 17, 28),
         children: [
           Text(
-            'Search titles and document text. Sensitive excerpts stay hidden.',
+            context.l10n.searchHelp,
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: colors.muted),
           ),
@@ -588,12 +592,12 @@ class _SearchScreenState extends State<SearchScreen> {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const SectionLabel('Recurring Documents'),
+                SectionLabel(context.l10n.recurringDocuments),
                 if (tracked.isNotEmpty)
                   TextButton.icon(
                     onPressed: () => _coverage(compare: tracked),
                     icon: const Icon(Icons.view_week_outlined, size: 18),
-                    label: const Text('Compare all'),
+                    label: Text(context.l10n.compareAll),
                   ),
               ],
             ),
@@ -647,8 +651,10 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                             label: Text(
                               _showAll
-                                  ? 'Show fewer'
-                                  : 'Show all ${tracked.length} views',
+                                  ? context.l10n.searchShowFewer
+                                  : context.l10n.searchShowViews(
+                                      tracked.length,
+                                    ),
                             ),
                           ),
                         ],
@@ -658,15 +664,18 @@ class _SearchScreenState extends State<SearchScreen> {
                 },
               ),
             const SizedBox(height: 22),
-            const SectionLabel('Saved Views'),
+            SectionLabel(context.l10n.savedViews),
             const SizedBox(height: 8),
             Text(
-              'Synced with your Suchi server.',
+              context.l10n.searchViewsSynced,
               style: TextStyle(color: colors.muted),
             ),
             const SizedBox(height: 12),
             if (searches.errorMessage case final message?) ...[
-              InlineError(message: message, onRetry: searches.reload),
+              InlineError(
+                message: message(context.l10n),
+                onRetry: searches.reload,
+              ),
               const SizedBox(height: 12),
             ],
             if (searches.loading) ...[
@@ -677,7 +686,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 !searches.loading &&
                 searches.errorMessage == null)
               Text(
-                'Run a search, then save it as a Saved View.',
+                context.l10n.searchNoSavedViews,
                 style: TextStyle(color: colors.muted),
               ),
             for (final entry in searches.entries.where(
@@ -708,8 +717,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   entry.available
-                                      ? entry.filter!.summary
-                                      : 'Unavailable on this app version',
+                                      ? _filterSummary(
+                                          context.l10n,
+                                          entry.filter!,
+                                        )
+                                      : context.l10n.searchViewUnavailable,
                                   style: TextStyle(
                                     color: entry.available
                                         ? colors.muted
@@ -723,7 +735,9 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                       if (entry.ownerId == null)
                         IconButton(
-                          tooltip: 'Delete ${entry.name}',
+                          tooltip: context.l10n.searchDeleteNamedView(
+                            entry.name,
+                          ),
                           onPressed: searches.ready
                               ? () => _removeView(entry)
                               : null,
@@ -750,10 +764,10 @@ class _SearchScreenState extends State<SearchScreen> {
         children: [
           InlineError(
             message: error.statusCode == 400
-                ? 'That search was not accepted. Try fewer or simpler terms.'
-                : friendlyApiMessage(
+                ? context.l10n.searchRejected
+                : context.l10n.apiMessage(
                     error,
-                    fallback: 'Search results could not be loaded.',
+                    fallback: context.l10n.searchLoadFailed,
                   ),
             requestId: error.requestId,
             onRetry: _reload,
@@ -763,10 +777,10 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     if (_results.isEmpty) {
       return ListView(
-        children: const [
+        children: [
           EmptyState(
-            title: 'No matches',
-            message: 'Try another name, date, sender, or phrase.',
+            title: context.l10n.noMatches,
+            message: context.l10n.searchNoMatchesHelp,
             icon: Icons.search_off,
           ),
         ],
@@ -795,7 +809,9 @@ class _SearchScreenState extends State<SearchScreen> {
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.fromLTRB(2, 0, 2, 9),
-            child: SectionLabel('${_results.length} results'),
+            child: SectionLabel(
+              context.l10n.searchResultCount(_results.length),
+            ),
           );
         }
         final resultIndex = index - 1;
@@ -833,9 +849,9 @@ class _SearchScreenState extends State<SearchScreen> {
           return Padding(
             padding: const EdgeInsets.only(top: 4),
             child: InlineError(
-              message: friendlyApiMessage(
+              message: context.l10n.apiMessage(
                 error,
-                fallback: 'More results could not be loaded.',
+                fallback: context.l10n.searchLoadMoreFailed,
               ),
               requestId: error.requestId,
               onRetry: () => _search(_page + 1, generation),
@@ -846,7 +862,7 @@ class _SearchScreenState extends State<SearchScreen> {
           return Center(
             child: TextButton(
               onPressed: () => _search(_page + 1, generation),
-              child: const Text('Load more'),
+              child: Text(context.l10n.loadMore),
             ),
           );
         }
@@ -854,6 +870,23 @@ class _SearchScreenState extends State<SearchScreen> {
       },
     );
   }
+}
+
+String _filterSummary(AppLocalizations l10n, SavedViewFilter filter) {
+  final parts = <String>[
+    if (filter.query?.trim().isNotEmpty == true) filter.query!.trim(),
+    if (filter.version == 'older') l10n.searchOlderVersions,
+    if (filter.version == 'all') l10n.searchAllVersions,
+    if (filter.documentIds.isNotEmpty)
+      l10n.searchSelectedDocuments(filter.documentIds.length),
+    if (filter.jdCategoryId case final id?) l10n.searchJdCategory(id),
+    if (filter.tagIds.isNotEmpty) l10n.searchTagCount(filter.tagIds.length),
+    if (filter.correspondentIds.isNotEmpty)
+      l10n.searchCorrespondentCount(filter.correspondentIds.length),
+    if (filter.sensitivity?.isNotEmpty == true)
+      l10n.sensitivityLabel(filter.sensitivity!),
+  ];
+  return parts.isEmpty ? l10n.allDocuments : parts.join(' · ');
 }
 
 class _SaveViewDialog extends StatefulWidget {
@@ -886,7 +919,7 @@ class _SaveViewDialogState extends State<_SaveViewDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Save as Saved View'),
+    title: Text(context.l10n.searchSaveView),
     scrollable: true,
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -897,13 +930,13 @@ class _SaveViewDialogState extends State<_SaveViewDialog> {
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
           textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(labelText: 'Name'),
+          decoration: InputDecoration(labelText: context.l10n.name),
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _save(),
         ),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Track monthly gaps'),
+          title: Text(context.l10n.searchTrackGaps),
           value: _track,
           onChanged: (value) {
             FocusScope.of(context).unfocus();
@@ -911,7 +944,7 @@ class _SaveViewDialogState extends State<_SaveViewDialog> {
           },
         ),
         if (_track) ...[
-          const Text('Check for at least one match in each finished month.'),
+          Text(context.l10n.searchTrackGapsHelp),
           CoverageControls(
             year: _year,
             basis: _basis,
@@ -924,11 +957,11 @@ class _SaveViewDialogState extends State<_SaveViewDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: _name.text.trim().isEmpty ? null : _save,
-        child: const Text('Save'),
+        child: Text(context.l10n.save),
       ),
     ],
   );
@@ -974,7 +1007,7 @@ class _SearchRow extends StatelessWidget {
         if (term.isEmpty) continue;
         return Semantics(
           button: true,
-          hint: 'Show match in document text',
+          hint: context.l10n.searchShowMatch,
           child: InkWell(
             onTap: () => onPassage!(term),
             child: ConstrainedBox(
@@ -1031,7 +1064,9 @@ class _SearchRow extends StatelessWidget {
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
-                            '${sensitivityLabel(hit.sensitivity)} excerpt hidden',
+                            context.l10n.searchExcerptHidden(
+                              context.l10n.sensitivityLabel(hit.sensitivity),
+                            ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),

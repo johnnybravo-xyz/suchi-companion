@@ -438,23 +438,6 @@ final class SavedViewFilter {
     if (documentIds.isNotEmpty) 'document_ids': documentIds.join(','),
   };
 
-  String get summary {
-    final parts = <String>[
-      if (query?.trim().isNotEmpty == true) query!.trim(),
-      if (version == 'older') 'Older versions',
-      if (version == 'all') 'All versions',
-      if (documentIds.isNotEmpty)
-        '${documentIds.length} selected ${documentIds.length == 1 ? 'document' : 'documents'}',
-      if (jdCategoryId != null) 'JD category $jdCategoryId',
-      if (tagIds.isNotEmpty)
-        '${tagIds.length} ${tagIds.length == 1 ? 'tag' : 'tags'}',
-      if (correspondentIds.isNotEmpty)
-        '${correspondentIds.length} ${correspondentIds.length == 1 ? 'correspondent' : 'correspondents'}',
-      if (sensitivity?.isNotEmpty == true) sensitivity!,
-    ];
-    return parts.isEmpty ? 'All documents' : parts.join(' · ');
-  }
-
   static String? _filterString(Map<String, dynamic> json, String key) {
     if (!json.containsKey(key)) return null;
     final value = json[key];

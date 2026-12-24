@@ -21,8 +21,8 @@ final class ApprovalsController extends ChangeNotifier {
   List<ApprovalTask> _approvals = const [];
   int _moreOpen = 0;
   List<PendingDateReview> _dates = const [];
-  String? _approvalError;
-  String? _dateError;
+  ApiException? _approvalError;
+  ApiException? _dateError;
   Set<int> _busyApprovalIds = const {};
   Set<int> _busyDateIds = const {};
   bool _canReviewDates = false;
@@ -35,8 +35,8 @@ final class ApprovalsController extends ChangeNotifier {
   List<ApprovalTask> get approvals => _approvals;
   int get approvalCount => _approvals.length + _moreOpen;
   List<PendingDateReview> get dates => _dates;
-  String? get approvalError => _approvalError;
-  String? get dateError => _dateError;
+  ApiException? get approvalError => _approvalError;
+  ApiException? get dateError => _dateError;
   bool get loadingApprovals => _loadingApprovals;
   bool get loadingDates => _loadingDates;
   bool get loading => _loadingApprovals || _loadingDates;
@@ -121,7 +121,7 @@ final class ApprovalsController extends ChangeNotifier {
         await session.expire(error);
         return;
       }
-      _approvalError = 'Approvals could not be loaded. ${error.message}';
+      _approvalError = error;
     } finally {
       if (_current(identity, client, accountGeneration) &&
           loadGeneration == _loadGeneration) {
@@ -154,7 +154,7 @@ final class ApprovalsController extends ChangeNotifier {
         await session.expire(error);
         return;
       }
-      _dateError = 'Dates could not be loaded. ${error.message}';
+      _dateError = error;
     } finally {
       if (_current(identity, client, accountGeneration) &&
           loadGeneration == _loadGeneration) {

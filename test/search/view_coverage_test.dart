@@ -97,7 +97,7 @@ void main() {
         };
       }, onOpen: (id) => opened = id);
       expect(requests.single, {'basis': 'issued', 'year': '2023'});
-      expect(find.textContaining('2023-12'), findsOneWidget);
+      expect(find.text('Saved range: Dec 2023 – Feb 2024'), findsOneWidget);
       expect(find.text('December 2023'), findsNothing);
       await tester.tap(find.text('Matched months (1)'));
       await tester.pumpAndSettle();

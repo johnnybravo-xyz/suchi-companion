@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
 
@@ -142,9 +142,9 @@ class _TrashScreenState extends State<TrashScreen> {
       if (!mounted || generation != _generation || !_currentSession) return;
       setState(() => _restoringId = null);
       widget.onRestored();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Restored “${document.title}”.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.trashRestored(document.title))),
+      );
       // Restart paging after removal so shifted rows cannot be skipped.
       await _load(reset: true);
     } on ApiException catch (error) {
@@ -164,10 +164,10 @@ class _TrashScreenState extends State<TrashScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Trash'),
+      title: Text(context.l10n.trash),
       actions: [
         IconButton(
-          tooltip: 'Refresh Trash',
+          tooltip: context.l10n.trashRefresh,
           onPressed: _currentSession && !_loading && _restoringId == null
               ? () => _load(reset: true)
               : null,
@@ -177,9 +177,9 @@ class _TrashScreenState extends State<TrashScreen> {
     ),
     body: AdaptiveCenteredContent(
       child: !_currentSession
-          ? const EmptyState(
-              title: 'Account changed',
-              message: 'Go back to continue with your current Suchi account.',
+          ? EmptyState(
+              title: context.l10n.trashAccountChanged,
+              message: context.l10n.trashAccountChangedDescription,
               icon: Icons.lock_outline,
             )
           : RefreshIndicator(
@@ -189,18 +189,18 @@ class _TrashScreenState extends State<TrashScreen> {
                 padding: const EdgeInsets.fromLTRB(17, 8, 17, 30),
                 children: [
                   Text(
-                    'Documents can be restored for 30 days after deletion. Your server checks whether they are still available.',
+                    context.l10n.trashRestoreDescription,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 16),
                   if (!_loading || _documents.isNotEmpty)
-                    SectionLabel('$_count in Trash'),
+                    SectionLabel(context.l10n.trashCount(_count)),
                   if (_restoreError case final error?) ...[
                     const SizedBox(height: 12),
                     InlineError(
-                      message: friendlyApiMessage(
+                      message: context.l10n.apiMessage(
                         error,
-                        fallback: 'This document could not be restored. Try Restore again.',
+                        fallback: context.l10n.trashRestoreFailed,
                       ),
                       requestId: error.requestId,
                     ),
@@ -220,7 +220,12 @@ class _TrashScreenState extends State<TrashScreen> {
                             if (document.trashedAt case final deletedAt?) ...[
                               const SizedBox(height: 6),
                               Text(
-                                'Deleted ${DateFormat.yMMMd().format(DateTime.fromMillisecondsSinceEpoch(deletedAt * 1000, isUtc: true).toLocal())}',
+                                context.l10n.trashDeleted(
+                                  DateTime.fromMillisecondsSinceEpoch(
+                                    deletedAt * 1000,
+                                    isUtc: true,
+                                  ).toLocal(),
+                                ),
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
@@ -233,8 +238,8 @@ class _TrashScreenState extends State<TrashScreen> {
                               icon: const Icon(Icons.restore),
                               label: Text(
                                 _restoringId == document.id
-                                    ? 'Restoring…'
-                                    : 'Restore',
+                                    ? context.l10n.trashRestoring
+                                    : context.l10n.restore,
                               ),
                             ),
                           ],
@@ -250,18 +255,18 @@ class _TrashScreenState extends State<TrashScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: InlineError(
-                        message: friendlyApiMessage(
+                        message: context.l10n.apiMessage(
                           error,
-                          fallback: 'Trash could not be loaded.',
+                          fallback: context.l10n.trashLoadFailed,
                         ),
                         requestId: error.requestId,
                         onRetry: () => _load(reset: _page == 0),
                       ),
                     )
                   else if (_documents.isEmpty)
-                    const EmptyState(
-                      title: 'Trash is empty',
-                      message: 'Deleted documents will appear here while they can be recovered.',
+                    EmptyState(
+                      title: context.l10n.trashEmpty,
+                      message: context.l10n.trashEmptyDescription,
                       icon: Icons.delete_outline,
                     )
                   else if (_hasMore)
@@ -269,7 +274,7 @@ class _TrashScreenState extends State<TrashScreen> {
                       onPressed: _restoringId == null
                           ? () => _load(reset: false)
                           : null,
-                      child: const Text('Load more'),
+                      child: Text(context.l10n.loadMore),
                     ),
                 ],
               ),

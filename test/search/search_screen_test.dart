@@ -699,6 +699,7 @@ void main() {
   });
 
   test('Saved View failures retain the last server-backed list', () async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
     final server = _SavedViewServer()
       ..viewsBySystem[1] = [
         _savedView(
@@ -716,19 +717,19 @@ void main() {
     server.failDelete = true;
     expect(await views.remove(7), isFalse);
     expect(views.entries.single.id, 7);
-    expect(views.errorMessage, contains('could not be deleted'));
+    expect(views.errorMessage!(l10n), contains('could not be deleted'));
 
     server.failDelete = false;
     server.failCreate = true;
     expect(await views.save(name: 'New View', query: 'tax'), isFalse);
     expect(views.entries.single.id, 7);
-    expect(views.errorMessage, contains('could not be created'));
+    expect(views.errorMessage!(l10n), contains('could not be created'));
 
     server.failCreate = false;
     server.failList = true;
     await views.reload();
     expect(views.entries.single.id, 7);
-    expect(views.errorMessage, contains('could not be loaded'));
+    expect(views.errorMessage!(l10n), contains('could not be loaded'));
   });
 
   test('late Saved View reads cannot cross account transitions', () async {

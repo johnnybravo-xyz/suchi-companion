@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
@@ -91,6 +92,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     navigator.removeRoute(route);
   }
 
+  AppLocalizations get _l10n => context.l10n;
+
   bool _current(int generation) =>
       mounted &&
       !_removingRoute &&
@@ -109,18 +112,17 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       final fieldLabel = change == null ? null : _fieldLabel(change);
       _showNotice(switch (choice) {
         'apply' when change?.field == DocumentChangeField.tag =>
-          'Tag addition queued.',
-        'apply' when fieldLabel != null => '$fieldLabel change queued.',
-        'reject' || 'dismiss' => 'Approval dismissed.',
-        _ => 'Approval decision queued.',
+          _l10n.approvalTagQueued,
+        'apply' when fieldLabel != null => _l10n.approvalFieldQueued(
+          fieldLabel,
+        ),
+        'reject' || 'dismiss' => _l10n.approvalDismissed,
+        _ => _l10n.approvalQueued,
       });
     } on ApiException catch (error) {
       if (!_current(generation)) return;
       _showNotice(
-        friendlyApiMessage(
-          error,
-          fallback: 'The approval could not be updated.',
-        ),
+        _l10n.apiMessage(error, fallback: _l10n.approvalUpdateFailed),
       );
     }
   }
@@ -135,16 +137,13 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       if (!resolved || !_current(generation)) return;
       _showNotice(
         decision == ReviewDecision.accept
-            ? 'Date added to Calendar.'
-            : 'Date suggestion dismissed.',
+            ? _l10n.approvalDateAdded
+            : _l10n.approvalDateDismissed,
       );
     } on ApiException catch (error) {
       if (!_current(generation)) return;
       _showNotice(
-        friendlyApiMessage(
-          error,
-          fallback: 'The date suggestion could not be updated.',
-        ),
+        _l10n.apiMessage(error, fallback: _l10n.approvalDateUpdateFailed),
       );
     }
   }
@@ -165,7 +164,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         controller.dateError == null &&
         !controller.hasPending;
     return Scaffold(
-      appBar: AppBar(title: const Text('Approvals')),
+      appBar: AppBar(title: Text(_l10n.approvals)),
       body: AdaptiveCenteredContent(
         child: RefreshIndicator(
           onRefresh: controller.reload,
@@ -173,10 +172,13 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
-              const SectionLabel('Approvals'),
+              SectionLabel(_l10n.approvals),
               const SizedBox(height: 10),
               if (controller.approvalError case final error?) ...[
-                InlineError(message: error, onRetry: controller.reload),
+                InlineError(
+                  message: _l10n.approvalLoadFailed(_l10n.apiMessage(error)),
+                  onRetry: controller.reload,
+                ),
                 const SizedBox(height: 14),
               ],
               if (controller.loadingApprovals &&
@@ -186,7 +188,10 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               ],
               if (controller.approvalCount > controller.approvals.length) ...[
                 Text(
-                  'Showing ${controller.approvals.length} of ${controller.approvalCount} approvals. More appear as you review.',
+                  _l10n.approvalMore(
+                    controller.approvals.length,
+                    controller.approvalCount,
+                  ),
                   style: Theme.of(context).textTheme.bodyMedium
                       ?.copyWith(color: SuchiColors.of(context).muted),
                 ),
@@ -198,10 +203,13 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
               ],
               if (controller.canReviewDates) ...[
                 const SizedBox(height: 8),
-                const SectionLabel('Dates'),
+                SectionLabel(_l10n.dates),
                 const SizedBox(height: 10),
                 if (controller.dateError case final error?) ...[
-                  InlineError(message: error, onRetry: controller.reload),
+                  InlineError(
+                    message: _l10n.approvalDatesFailed(_l10n.apiMessage(error)),
+                    onRetry: controller.reload,
+                  ),
                   const SizedBox(height: 14),
                 ],
                 if (controller.loadingDates && controller.dates.isEmpty) ...[
@@ -214,9 +222,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                 ],
               ],
               if (showEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 56),
-                  child: Center(child: Text('All caught up.')),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 56),
+                  child: Center(child: Text(_l10n.approvalEmpty)),
                 ),
             ],
           ),
@@ -259,7 +267,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
           const SizedBox(height: 10),
           if (review.approvalName == 'document-change' &&
               change?.canApply != true)
-            const Text('This change can no longer be applied.'),
+            Text(_l10n.approvalStale),
           _details(
             key: ValueKey(
               change == null
@@ -268,12 +276,13 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
             ),
             children: [
               if (change?.source case final source?)
-                _detailSummary('Why this was suggested', _sourceLabel(source)),
+                _detailSummary(_l10n.approvalWhy, _sourceLabel(source)),
               if (review.deadlineAt case final deadline?)
-                _detailLine('Deadline', _deadline(deadline)),
+                _detailLine(_l10n.approvalDeadline, _deadline(deadline)),
               if (change != null && change.evidenceSources.isNotEmpty)
-                _detailGroup('Similar documents', change.evidenceSources),
-              if (change == null) _detailLine('Workflow', review.approvalName),
+                _detailGroup(_l10n.approvalSimilar, change.evidenceSources),
+              if (change == null)
+                _detailLine(_l10n.approvalWorkflow, review.approvalName),
             ],
           ),
           _approvalActions(review, busy: busy),
@@ -297,21 +306,25 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
-          _changeValues('Not in Calendar', _dateLabel(review)),
+          _changeValues(_l10n.approvalNotInCalendar, _dateLabel(review)),
           const SizedBox(height: 10),
           _score(review.score),
           if (!review.sourceCurrent) ...[
             const SizedBox(height: 10),
-            const Text('The document changed. You can only dismiss this date.'),
+            Text(_l10n.approvalDateStale),
           ],
           _details(
             key: ValueKey('date-details-${review.id}'),
             children: [
-              _detailSummary('Why this was suggested', review.extractor),
+              _detailSummary(_l10n.approvalWhy, review.extractor),
               if (review.rawText.isNotEmpty)
-                _detailLine('Detected text', review.rawText, maxLines: 3),
+                _detailLine(
+                  _l10n.approvalDetected,
+                  review.rawText,
+                  maxLines: 3,
+                ),
               if (review.evidenceText.isNotEmpty)
-                _detailGroup('Why this was suggested', [review.evidenceText]),
+                _detailGroup(_l10n.approvalWhy, [review.evidenceText]),
             ],
           ),
           _actions(
@@ -360,9 +373,11 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         Flexible(
           child: Text(current, style: TextStyle(color: colors.muted)),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 8),
-          child: Text('→'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            Directionality.of(context) == TextDirection.rtl ? '←' : '→',
+          ),
         ),
         Flexible(
           child: Text(
@@ -375,8 +390,8 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   }
 
   Widget _score(double score) => Align(
-    alignment: Alignment.centerLeft,
-    child: QuietBadge('Score ${(score * 100).round()}%'),
+    alignment: AlignmentDirectional.centerStart,
+    child: QuietBadge(_l10n.approvalScore((score * 100).round())),
   );
 
   Widget _details({required Key key, required List<Widget> children}) => Theme(
@@ -386,7 +401,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       initiallyExpanded: false,
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsets.only(bottom: 8),
-      title: const Text('Details'),
+      title: Text(_l10n.details),
       children: children,
     ),
   );
@@ -529,7 +544,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
             minimumSize: const Size.fromHeight(48),
           ),
           onPressed: busy ? null : onDismiss,
-          child: const Text('Dismiss'),
+          child: Text(_l10n.dismiss),
         ),
       ),
       const SizedBox(width: 10),
@@ -543,14 +558,14 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Accept'),
+              : Text(_l10n.approvalAccept),
         ),
       ),
     ],
   );
 
   String _dateLabel(PendingDateReview review) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
+    final locale = _l10n.localeName;
     return switch (review.precision) {
       'year' => DateFormat.y(locale).format(review.date),
       'month' => DateFormat.yMMMM(locale).format(review.date),
@@ -559,7 +574,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   }
 
   String _deadline(int seconds) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
+    final locale = _l10n.localeName;
     final value = DateTime.fromMillisecondsSinceEpoch(
       seconds * Duration.millisecondsPerSecond,
       isUtc: true,
@@ -567,62 +582,62 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     return DateFormat.yMMMd(locale).format(value);
   }
 
-  static String _roleLabel(String role) => switch (role) {
-    'issued' => 'Issued date',
-    'due' => 'Due date',
-    'start' => 'Start date',
-    'end' => 'End date',
-    'expiry' => 'Expiry date',
-    'renewal' => 'Renewal date',
-    'service' => 'Service date',
-    _ => 'Other date',
+  String _roleLabel(String role) => switch (role) {
+    'issued' => _l10n.approvalIssued,
+    'due' => _l10n.approvalDue,
+    'start' => _l10n.approvalStart,
+    'end' => _l10n.approvalEnd,
+    'expiry' => _l10n.approvalExpiry,
+    'renewal' => _l10n.approvalRenewal,
+    'service' => _l10n.approvalService,
+    _ => _l10n.approvalOther,
   };
 
-  static String _fieldLabel(DocumentChangeApproval change) =>
-      switch (change.field) {
-        DocumentChangeField.title => 'Title',
-        DocumentChangeField.category => 'Category',
-        DocumentChangeField.correspondent => 'Correspondent',
-        DocumentChangeField.tag => 'Tag',
-        DocumentChangeField.language => 'Language',
-        DocumentChangeField.customField => change.fieldName ?? 'Custom field',
-      };
+  String _fieldLabel(DocumentChangeApproval change) => switch (change.field) {
+    DocumentChangeField.title => _l10n.title,
+    DocumentChangeField.category => _l10n.approvalCategory,
+    DocumentChangeField.correspondent => _l10n.approvalCorrespondent,
+    DocumentChangeField.tag => _l10n.approvalTag,
+    DocumentChangeField.language => _l10n.language,
+    DocumentChangeField.customField =>
+      change.fieldName ?? _l10n.approvalCustomField,
+  };
 
-  static String _currentValue(DocumentChangeApproval change) {
+  String _currentValue(DocumentChangeApproval change) {
     if (change.currentValue.isNotEmpty) return change.currentValue;
     return switch (change.field) {
-      DocumentChangeField.title => 'Untitled',
-      DocumentChangeField.category => 'Unfiled',
-      DocumentChangeField.correspondent => 'No correspondent',
-      DocumentChangeField.tag => 'No existing tags',
-      DocumentChangeField.language => 'No language',
-      DocumentChangeField.customField => 'Not set',
+      DocumentChangeField.title => _l10n.approvalUntitled,
+      DocumentChangeField.category => _l10n.approvalUnfiled,
+      DocumentChangeField.correspondent => _l10n.approvalNoCorrespondent,
+      DocumentChangeField.tag => _l10n.approvalNoTags,
+      DocumentChangeField.language => _l10n.approvalNoLanguage,
+      DocumentChangeField.customField => _l10n.notSet,
     };
   }
 
-  static String _proposedValue(DocumentChangeApproval change) =>
+  String _proposedValue(DocumentChangeApproval change) =>
       change.field == DocumentChangeField.tag
-      ? 'Add tag: ${change.proposedValue}'
+      ? _l10n.approvalAddTag(change.proposedValue)
       : change.proposedValue;
 
-  static String _workflowLabel(ApprovalTask review) =>
+  String _workflowLabel(ApprovalTask review) =>
       review.approvalName == 'rescan-proposal'
-      ? 'Pipeline rescan'
-      : 'Workflow approval';
+      ? _l10n.approvalRescan
+      : _l10n.approvalWorkflowTitle;
 
-  static String _choiceLabel(String choice) => switch (choice) {
-    'apply' => 'Accept',
-    'reject' => 'Reject',
-    'approve' => 'Approve',
-    'approve_all' || 'rescan_all' => 'Rescan all',
-    'approve_sample' || 'try_20' => 'Try 20 first',
-    'dismiss' => 'Dismiss',
+  String _choiceLabel(String choice) => switch (choice) {
+    'apply' => _l10n.approvalAccept,
+    'reject' => _l10n.approvalReject,
+    'approve' => _l10n.approvalApprove,
+    'approve_all' || 'rescan_all' => _l10n.approvalRescanAll,
+    'approve_sample' || 'try_20' => _l10n.approvalTrySample,
+    'dismiss' => _l10n.dismiss,
     _ => choice.replaceAll('-', ' ').replaceAll('_', ' '),
   };
-  static String _sourceLabel(String source) => switch (source) {
-    'llm' => 'Model suggestion',
-    'archive' => 'Archive match',
-    'language-detector' => 'Language detector',
+  String _sourceLabel(String source) => switch (source) {
+    'llm' => _l10n.approvalModel,
+    'archive' => _l10n.approvalArchive,
+    'language-detector' => _l10n.approvalDetector,
     _ => source,
   };
 }

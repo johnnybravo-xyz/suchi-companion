@@ -9,6 +9,7 @@ import '../documents/document_list_mode.dart';
 import '../documents/jd_category_store.dart';
 import '../documents/jd_index.dart';
 import '../documents/thumbnail_cache.dart';
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/suchi_widgets.dart';
 
@@ -51,7 +52,7 @@ class _InboxScreenState extends State<InboxScreen> {
   List<DocumentSummary> _documents = const [];
   final Set<int> _mutating = {};
   ApiException? _error;
-  String? _configurationError;
+  bool _missingInboxCategory = false;
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
@@ -109,7 +110,7 @@ class _InboxScreenState extends State<InboxScreen> {
       _count = 0;
       _documents = const [];
       _error = null;
-      _configurationError = null;
+      _missingInboxCategory = false;
     });
     await widget.categories.load();
     if (!mounted || generation != _generation) return;
@@ -117,9 +118,7 @@ class _InboxScreenState extends State<InboxScreen> {
     if (category == null) {
       setState(() {
         _loading = false;
-        _configurationError = widget.categories.error == null
-            ? 'This Suchi server does not define Inbox category 49.'
-            : null;
+        _missingInboxCategory = widget.categories.error == null;
         _error = widget.categories.error;
       });
       _completeInitialLoad(false);
@@ -304,14 +303,14 @@ class _InboxScreenState extends State<InboxScreen> {
       }
       showDocumentNotice(
         context,
-        'Moved to Trash',
+        context.l10n.movedToTrash,
         onUndo: () => _restore(client, document, index),
       );
     } on ApiException catch (error) {
-      if (!_current(client)) return;
+      if (!mounted || !_current(client)) return;
       if (error.expiresSession) widget.session.expire(error);
       setState(() => _mutating.remove(document.id));
-      _showFailure(error, 'The document could not be moved to Trash.');
+      _showFailure(error, context.l10n.trashFailed);
     }
   }
 
@@ -329,15 +328,17 @@ class _InboxScreenState extends State<InboxScreen> {
       }
       _insert(document, index);
     } on ApiException catch (error) {
-      if (!_current(client)) return;
+      if (!mounted || !_current(client)) return;
       if (error.expiresSession) widget.session.expire(error);
-      _showFailure(error, 'The document could not be restored.');
+      _showFailure(error, context.l10n.restoreFailed);
     }
   }
 
   void _showFailure(ApiException error, String fallback) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(friendlyApiMessage(error, fallback: fallback))),
+      SnackBar(
+        content: Text(context.l10n.apiMessage(error, fallback: fallback)),
+      ),
     );
   }
 
@@ -358,20 +359,20 @@ class _InboxScreenState extends State<InboxScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Inbox',
+                      context.l10n.inbox,
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 5),
                     Text(
                       _documents.isEmpty
-                          ? 'Everything has a home.'
-                          : 'A few things need a home.',
+                          ? context.l10n.inboxAllFiled
+                          : context.l10n.inboxNeedsFiling,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                 ),
               ),
-              QuietBadge('$_count waiting'),
+              QuietBadge(context.l10n.inboxWaitingCount(_count)),
             ],
           ),
         ),
@@ -412,9 +413,9 @@ class _InboxScreenState extends State<InboxScreen> {
         children: [
           ?approvalCard,
           InlineError(
-            message: friendlyApiMessage(
+            message: context.l10n.apiMessage(
               error,
-              fallback: 'Inbox could not be loaded.',
+              fallback: context.l10n.inboxLoadFailed,
             ),
             requestId: error.requestId,
             onRetry: _initialize,
@@ -422,12 +423,15 @@ class _InboxScreenState extends State<InboxScreen> {
         ],
       );
     }
-    if (_configurationError != null) {
+    if (_missingInboxCategory) {
       return ListView(
         padding: const EdgeInsets.symmetric(horizontal: 17),
         children: [
           ?approvalCard,
-          InlineError(message: _configurationError!, onRetry: _initialize),
+          InlineError(
+            message: context.l10n.inboxMissingCategory,
+            onRetry: _initialize,
+          ),
         ],
       );
     }
@@ -439,9 +443,9 @@ class _InboxScreenState extends State<InboxScreen> {
           children: [
             ?approvalCard,
             const SizedBox(height: 80),
-            const EmptyState(
-              title: 'Inbox clear',
-              message: 'New scans arrive here until you file them.',
+            EmptyState(
+              title: context.l10n.inboxClear,
+              message: context.l10n.inboxClearDescription,
               icon: Icons.inbox_outlined,
             ),
           ],
@@ -506,13 +510,13 @@ class _InboxScreenState extends State<InboxScreen> {
                           alignment: Alignment.centerLeft,
                           color: SuchiColors.of(context).success,
                           icon: Icons.drive_file_move_outline,
-                          label: 'File',
+                          label: context.l10n.inboxFile,
                         ),
                         secondaryBackground: _SwipeAction(
                           alignment: Alignment.centerRight,
                           color: SuchiColors.of(context).danger,
                           icon: Icons.delete_outline,
-                          label: 'Trash',
+                          label: context.l10n.trash,
                         ),
                         child: FilingRow(
                           first: itemIndex == 0,
@@ -543,7 +547,7 @@ class _InboxScreenState extends State<InboxScreen> {
             return Padding(
               padding: const EdgeInsets.only(top: 2, bottom: 10),
               child: Text(
-                'Swipe right to file · left to trash · Undo either action',
+                context.l10n.inboxSwipeHint,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: SuchiColors.of(context).muted,
@@ -560,9 +564,9 @@ class _InboxScreenState extends State<InboxScreen> {
           }
           if (error != null) {
             return InlineError(
-              message: friendlyApiMessage(
+              message: context.l10n.apiMessage(
                 error,
-                fallback: 'More Inbox items could not be loaded.',
+                fallback: context.l10n.inboxLoadMoreFailed,
               ),
               requestId: error.requestId,
               onRetry: _loadMore,
@@ -572,7 +576,7 @@ class _InboxScreenState extends State<InboxScreen> {
             return Center(
               child: TextButton(
                 onPressed: _loadMore,
-                child: const Text('Load more'),
+                child: Text(context.l10n.loadMore),
               ),
             );
           }
@@ -585,9 +589,7 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget _approvalCard(ApprovalsController approvals) {
     final colors = SuchiColors.of(context);
     final count = approvals.approvalCount + approvals.dates.length;
-    final label = count == 1
-        ? '1 approval needs your review'
-        : '$count approvals need your review';
+    final label = context.l10n.inboxApprovalsToReview(count);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: SuchiCard(

@@ -10,6 +10,7 @@ import '../api/suchi_client.dart';
 import '../approvals/approvals_controller.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../offline/offline_document_store.dart';
 import '../scan/network_monitor.dart';
 import '../theme/suchi_theme.dart';
@@ -78,7 +79,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   int? _categoryId;
   String _ordering = '-created_at';
   SavedView? _activeView;
-  String? _scopeError;
   int _count = 0;
   int _page = 0;
   int _generation = 0;
@@ -88,6 +88,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   bool _offlineSelected = false;
   bool _sharedSelected = false;
   ({int id, int index})? _filedAway;
+
+  bool get _unsupportedView => _activeView?.available == false;
 
   @override
   void initState() {
@@ -136,7 +138,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _categoryId = null;
       _activeView = null;
       _sharedSelected = false;
-      _scopeError = null;
       _ordering = '-created_at';
       _networkOnline =
           widget.session.state == SessionState.signedIn &&
@@ -263,18 +264,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Keep sensitive document offline?'),
-            content: const Text(
-              'A protected full copy will remain on this device until you remove it or sign out.',
-            ),
+            title: Text(context.l10n.keepSensitiveOffline),
+            content: Text(context.l10n.keepSensitiveOfflineDescription),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
+                child: Text(context.l10n.cancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Keep offline'),
+                child: Text(context.l10n.keepOffline),
               ),
             ],
           ),
@@ -298,32 +297,27 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         SnackBar(
           content: Text(
             updating
-                ? 'Offline copy updated.'
-                : 'Document is available offline.',
+                ? context.l10n.documentsCopyUpdated
+                : context.l10n.nowOffline,
           ),
         ),
       );
     } on ApiException catch (error) {
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (error.expiresSession) {
         widget.session.expire(error);
       } else if (error.kind != ApiFailureKind.cancelled) {
         _showCopyError(
-          friendlyApiMessage(
-            error,
-            fallback: 'The offline copy could not be saved.',
-          ),
+          context.l10n.apiMessage(error, fallback: context.l10n.saveCopyFailed),
         );
       }
     } on OfflineDocumentException catch (error) {
-      if (current() && error.code != 'offline_cancelled') {
-        _showCopyError(error.message);
+      if (mounted && current() && error.code != 'offline_cancelled') {
+        _showCopyError(context.l10n.offlineMessage(error));
       }
     } on FileSystemException {
-      if (current()) {
-        _showCopyError(
-          'The offline copy could not be saved. Check available device storage and try again.',
-        );
+      if (mounted && current()) {
+        _showCopyError(context.l10n.checkDeviceStorage);
       }
     } finally {
       if (mounted && ticket == _copyToken) {
@@ -347,18 +341,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove offline copy?'),
-        content: const Text(
-          'The document will remain in Suchi but will no longer be available without a connection.',
-        ),
+        title: Text(context.l10n.removeCopy),
+        content: Text(context.l10n.removeCopyDescription),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            child: Text(context.l10n.remove),
           ),
         ],
       ),
@@ -377,17 +369,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       if (mounted &&
           widget.session.identity == identity &&
           identical(widget.offlineDocuments, store)) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Offline copy removed.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(context.l10n.copyRemoved)));
       }
     } on OfflineDocumentException catch (error) {
       if (mounted && widget.session.identity == identity) {
-        _showCopyError(error.message);
+        _showCopyError(context.l10n.offlineMessage(error));
       }
     } on FileSystemException {
       if (mounted && widget.session.identity == identity) {
-        _showCopyError('The offline copy could not be removed. Try again.');
+        _showCopyError(context.l10n.documentsRemoveCopyFailed);
       }
     }
   }
@@ -434,8 +425,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       showDocumentNotice(
         context,
         offlineCopyRemoved
-            ? 'Moved to Trash'
-            : 'Moved to Trash. Its offline copy could not be removed.',
+            ? context.l10n.movedToTrash
+            : context.l10n.documentsMovedToTrashCopyRemains,
         onUndo: () => _restoreTrashed(
           identity,
           client,
@@ -445,15 +436,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         ),
       );
     } on ApiException catch (error) {
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (error.expiresSession) {
         widget.session.expire(error);
       } else {
         _showCopyError(
-          friendlyApiMessage(
-            error,
-            fallback: 'The document could not be moved to Trash.',
-          ),
+          context.l10n.apiMessage(error, fallback: context.l10n.trashFailed),
         );
       }
     } finally {
@@ -480,15 +468,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         await _load(reset: true);
       }
     } on ApiException catch (error) {
-      if (!_trashIsCurrent(identity, client, ticket)) return;
+      if (!mounted || !_trashIsCurrent(identity, client, ticket)) return;
       if (error.expiresSession) {
         widget.session.expire(error);
       } else {
         _showCopyError(
-          friendlyApiMessage(
-            error,
-            fallback: 'The document could not be restored.',
-          ),
+          context.l10n.apiMessage(error, fallback: context.l10n.restoreFailed),
         );
       }
     }
@@ -603,7 +588,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (!reset && (_loading || _loadingMore)) return;
     if (reset) _filedAway = null;
     final activeView = _activeView;
-    if (activeView != null && !activeView.available) {
+    if (_unsupportedView) {
       ++_generation;
       setState(() {
         _documents = const [];
@@ -614,16 +599,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         _loading = false;
         _loadingMore = false;
         _error = null;
-        _scopeError =
-            'This Saved View cannot be opened in this app version. '
-            '${activeView.filterError ?? 'Its filters are unsupported.'}';
       });
       return;
     }
     final generation = reset ? ++_generation : _generation;
     setState(() {
       _error = null;
-      _scopeError = null;
       if (reset) {
         _loading = true;
         _loadingMore = false;
@@ -718,7 +699,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _loading = false;
       _loadingMore = false;
       _error = null;
-      _scopeError = null;
     });
   }
 
@@ -740,7 +720,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _offlineSelected = false;
       _sharedSelected = false;
       _activeView = null;
-      _scopeError = null;
       _categoryId = selected;
       _ordering = '-created_at';
     });
@@ -757,7 +736,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _sharedSelected = false;
       _activeView = null;
       _categoryId = null;
-      _scopeError = null;
       _ordering = '-created_at';
     });
     _loadOffline();
@@ -773,7 +751,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       _sharedSelected = true;
       _activeView = null;
       _categoryId = null;
-      _scopeError = null;
       _ordering = '-created_at';
     });
     _load(reset: true);
@@ -809,12 +786,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         widget.offlineDocuments?.entriesFor(widget.session.identity).length ??
         0;
     final scopeName = _offlineSelected
-        ? 'Saved offline'
+        ? context.l10n.documentsSavedOffline
         : _sharedSelected
-        ? 'Shared documents'
-        : _activeView?.name ?? selectedCategory?.label ?? 'All documents';
+        ? context.l10n.documentsShared
+        : _activeView?.name ??
+              selectedCategory?.label ??
+              context.l10n.allDocuments;
     final showDocumentCount =
-        !_offlineSelected && !_loading && _error == null && _scopeError == null;
+        !_offlineSelected && !_loading && _error == null && !_unsupportedView;
     final canReturnToAll = _offlineSelected && widget.client != null;
     return Scaffold(
       key: _scaffoldKey,
@@ -844,8 +823,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     Expanded(
                       child: Tooltip(
                         message: categories == null
-                            ? 'Offline documents'
-                            : 'Open JD Index',
+                            ? context.l10n.documentsOffline
+                            : context.l10n.documentsOpenIndex,
                         child: InkWell(
                           onTap: categories == null
                               ? null
@@ -878,7 +857,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     ),
                     if (widget.client != null)
                       IconButton(
-                        tooltip: 'Search documents',
+                        tooltip: context.l10n.documentsSearch,
                         constraints: const BoxConstraints(
                           minWidth: 48,
                           minHeight: 48,
@@ -888,7 +867,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       ),
                     if (_activeView == null)
                       PopupMenuButton<String>(
-                        tooltip: 'Sort documents',
+                        tooltip: context.l10n.documentsSort,
                         clipBehavior: Clip.antiAlias,
                         initialValue: _ordering,
                         onSelected: _selectSort,
@@ -897,11 +876,12 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                           minimumSize: const Size(48, 48),
                         ),
                         itemBuilder: (context) => [
-                          for (final entry in const {
-                            '-created_at': 'Newest first',
-                            'created_at': 'Oldest first',
-                            'title': 'Title A–Z',
-                            '-updated_at': 'Recently updated',
+                          for (final entry in {
+                            '-created_at': context.l10n.documentsNewestFirst,
+                            'created_at': context.l10n.documentsOldestFirst,
+                            'title': context.l10n.documentsTitleAscending,
+                            '-updated_at':
+                                context.l10n.documentsRecentlyUpdated,
                           }.entries)
                             CheckedPopupMenuItem(
                               value: entry.key,
@@ -912,7 +892,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       ),
                     if (widget.savedView != null)
                       IconButton(
-                        tooltip: 'Back to Search',
+                        tooltip: context.l10n.documentsBackToSearch,
                         onPressed: () => Navigator.maybePop(context),
                         icon: const Icon(Icons.close),
                       ),
@@ -931,7 +911,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                 top: widget.offlineDocuments == null ? 0 : 10,
                               ),
                               child: Text(
-                                '$_count ${_count == 1 ? 'document' : 'documents'}',
+                                context.l10n.documentCount(_count),
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: colors.muted),
                               ),
@@ -964,11 +944,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (canReturnToAll)
-                                  const Icon(
-                                    Icons.arrow_back,
-                                    size: 20,
-                                    semanticLabel: 'Back to',
-                                  )
+                                  const Icon(Icons.arrow_back, size: 20)
                                 else
                                   const Icon(
                                     Icons.offline_pin_outlined,
@@ -978,8 +954,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                                 Flexible(
                                   child: Text(
                                     canReturnToAll
-                                        ? 'All documents'
-                                        : '$offlineCount saved offline',
+                                        ? context.l10n.allDocuments
+                                        : context.l10n
+                                              .documentsSavedOfflineCount(
+                                                offlineCount,
+                                              ),
+                                    semanticsLabel: canReturnToAll
+                                        ? context.l10n.documentsBackToAll
+                                        : null,
                                     textAlign: TextAlign.end,
                                   ),
                                 ),
@@ -1009,7 +991,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Widget _scopeDrawer(JdCategoryStore categories) => JdIndex(
     key: ObjectKey(categories),
     store: categories,
-    title: 'Choose documents',
+    title: context.l10n.documentsChoose,
     selectedId: _categoryId,
     includeAll: true,
     onAllSelected: () => _selectCategory(null),
@@ -1043,10 +1025,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _body() {
-    if (_scopeError case final message?) {
+    if (_unsupportedView) {
       return ListView(
         padding: const EdgeInsets.symmetric(horizontal: 20),
-        children: [InlineError(message: message)],
+        children: [InlineError(message: context.l10n.documentsUnsupportedView)],
       );
     }
     if (_loading && _documents.isEmpty) {
@@ -1060,9 +1042,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         children: [
           InlineError(
-            message: friendlyApiMessage(
+            message: context.l10n.apiMessage(
               _error!,
-              fallback: 'Documents could not be loaded.',
+              fallback: context.l10n.documentsLoadFailed,
             ),
             requestId: _error!.requestId,
             onRetry: () => _load(reset: true),
@@ -1078,15 +1060,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             const SizedBox(height: 80),
             EmptyState(
               title: _offlineSelected
-                  ? 'No offline documents'
+                  ? context.l10n.documentsNoOffline
                   : _sharedSelected
-                  ? 'No shared documents'
-                  : 'No documents here',
+                  ? context.l10n.documentsNoShared
+                  : context.l10n.documentsEmpty,
               message: _offlineSelected
-                  ? 'Make a document available offline while connected.'
+                  ? context.l10n.documentsNoOfflineDescription
                   : _sharedSelected
-                  ? 'Documents with an active Suchi share link will appear here.'
-                  : 'Scan a document or choose another JD category or Saved View.',
+                  ? context.l10n.documentsNoSharedDescription
+                  : context.l10n.documentsEmptyDescription,
               icon: _offlineSelected
                   ? Icons.offline_pin_outlined
                   : _sharedSelected
@@ -1142,9 +1124,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             return Padding(
               padding: const EdgeInsets.only(top: 4),
               child: InlineError(
-                message: friendlyApiMessage(
+                message: context.l10n.apiMessage(
                   error,
-                  fallback: 'More documents could not be loaded.',
+                  fallback: context.l10n.documentsLoadMoreFailed,
                 ),
                 requestId: error.requestId,
                 onRetry: _loadMore,
@@ -1155,7 +1137,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             return Center(
               child: TextButton(
                 onPressed: _loadMore,
-                child: const Text('Load more'),
+                child: Text(context.l10n.loadMore),
               ),
             );
           }
@@ -1163,7 +1145,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             return const SizedBox.shrink();
           }
           return Text(
-            'Touch and hold a document to refile',
+            context.l10n.documentsRefileHint,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           );
@@ -1222,7 +1204,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final removeOffline = store != null && hasOfflineCopy
         ? _SwipeAction(
             key: ValueKey('remove-offline-${document.id}'),
-            label: 'Remove offline',
+            label: context.l10n.documentsRemoveOffline,
             icon: Icons.offline_pin_outlined,
             color: colors.warning,
             onPressed: () => _removeOfflineCopy(document),
@@ -1231,7 +1213,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final trash = canTrash
         ? _SwipeAction(
             key: ValueKey('trash-${document.id}'),
-            label: 'Trash',
+            label: context.l10n.trash,
             icon: Icons.delete_outline,
             color: colors.danger,
             onPressed: () => _trash(document),
@@ -1240,7 +1222,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final saveOffline = !_offlineSelected && store != null
         ? _SwipeAction(
             key: ValueKey('save-offline-${document.id}'),
-            label: hasOfflineCopy ? 'Update offline' : 'Save offline',
+            label: hasOfflineCopy
+                ? context.l10n.documentsUpdateOffline
+                : context.l10n.saveOffline,
             icon: Icons.download_for_offline_outlined,
             color: colors.success,
             onPressed: () => _makeAvailableOffline(document),

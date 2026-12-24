@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
@@ -53,7 +55,7 @@ class FilingRow extends StatelessWidget {
           ? child
           : Semantics(
               customSemanticsActions: {
-                const CustomSemanticsAction(label: 'File under'): () =>
+                CustomSemanticsAction(label: context.l10n.jdFileUnder): () =>
                     file(keyboard: false),
               },
               child: Theme.of(context).platform == TargetPlatform.iOS
@@ -88,7 +90,7 @@ Future<void> chooseDocumentFiling(
     store: store,
     session: session,
     anchor: row.findRenderObject()! as RenderBox,
-    title: 'File “${document.title}” under',
+    title: context.l10n.jdFileDocumentUnder(document.title),
     selectedId: document.jdCategoryId,
     keyboard: keyboard,
   );
@@ -110,18 +112,18 @@ Future<void> chooseDocumentFiling(
         undo ? document : moved,
       );
     } on ApiException catch (error) {
-      if (!current()) return false;
+      if (!context.mounted || !current()) return false;
       if (error.expiresSession) {
         session.expire(error);
       } else {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              friendlyApiMessage(
+              context.l10n.apiMessage(
                 error,
                 fallback: undo
-                    ? 'Filing could not be undone.'
-                    : 'The document could not be filed.',
+                    ? context.l10n.jdUndoFilingFailed
+                    : context.l10n.jdFilingFailed,
               ),
             ),
           ),
@@ -134,7 +136,7 @@ Future<void> chooseDocumentFiling(
   if (!await apply() || !context.mounted || !current()) return;
   showDocumentNotice(
     context,
-    'Filed under ${category.label}.',
+    context.l10n.jdFiledUnder(category.label),
     onUndo: document.jdCategoryId == null ? null : () => apply(undo: true),
   );
 }
@@ -146,12 +148,12 @@ Future<JDCategory?> showJdCategorySheet(
   RenderBox? anchor,
   int? selectedId,
   bool keyboard = false,
-  String title = 'File under',
+  String? title,
 }) {
   Widget picker(BuildContext context) => JdIndex(
     store: store,
     session: session,
-    title: title,
+    title: title ?? context.l10n.jdFileUnder,
     selectedId: selectedId,
     autofocus: keyboard,
     onSelected: (category) => Navigator.pop(context, category),
@@ -240,7 +242,7 @@ class JdIndex extends StatefulWidget {
     required this.store,
     required this.onSelected,
     super.key,
-    this.title = 'JD Index',
+    this.title,
     this.session,
     this.autofocus = false,
     this.selectedId,
@@ -255,7 +257,7 @@ class JdIndex extends StatefulWidget {
 
   final JdCategoryStore store;
   final ValueChanged<JDCategory> onSelected;
-  final String title;
+  final String? title;
   final SessionController? session;
   final bool autofocus;
   final int? selectedId;
@@ -310,6 +312,7 @@ class _JdIndexState extends State<JdIndex> {
                 category.areaName.toLowerCase().contains(normalizedQuery);
           })
           .toList(growable: false);
+      final title = widget.title ?? context.l10n.jdIndexTitle;
       final header = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -319,10 +322,10 @@ class _JdIndexState extends State<JdIndex> {
               children: [
                 Expanded(
                   child: Semantics(
-                    label: widget.title,
+                    label: title,
                     excludeSemantics: true,
                     child: Text(
-                      widget.title,
+                      title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.headlineSmall,
@@ -330,7 +333,7 @@ class _JdIndexState extends State<JdIndex> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Close',
+                  tooltip: context.l10n.close,
                   onPressed: () => Navigator.maybePop(context),
                   icon: const Icon(Icons.close),
                 ),
@@ -348,9 +351,9 @@ class _JdIndexState extends State<JdIndex> {
             },
             onChanged: (_) => setState(() {}),
             textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(
-              hintText: 'Code, area, or category',
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              hintText: context.l10n.jdSearchHint,
+              prefixIcon: const Icon(Icons.search),
             ),
           ),
           const SizedBox(height: 12),
@@ -377,7 +380,7 @@ class _JdIndexState extends State<JdIndex> {
                         !widget.offlineSelected &&
                         !widget.sharedSelected,
                     leading: const Icon(Icons.all_inbox_outlined),
-                    title: const Text('All documents'),
+                    title: Text(context.l10n.allDocuments),
                     onTap: widget.onAllSelected,
                   ),
                 if (widget.onOfflineSelected != null)
@@ -385,8 +388,11 @@ class _JdIndexState extends State<JdIndex> {
                     minTileHeight: 52,
                     selected: widget.offlineSelected,
                     leading: const Icon(Icons.offline_pin_outlined),
-                    title: const Text('Saved offline'),
-                    trailing: Text('${widget.offlineCount}'),
+                    title: Text(context.l10n.documentsSavedOffline),
+                    trailing: Text(
+                      NumberFormat.decimalPattern(context.l10n.localeName)
+                          .format(widget.offlineCount),
+                    ),
                     onTap: widget.onOfflineSelected,
                   ),
                 if (widget.onSharedSelected != null)
@@ -394,7 +400,7 @@ class _JdIndexState extends State<JdIndex> {
                     minTileHeight: 52,
                     selected: widget.sharedSelected,
                     leading: const Icon(Icons.link_outlined),
-                    title: const Text('Shared documents'),
+                    title: Text(context.l10n.documentsShared),
                     onTap: widget.onSharedSelected,
                   ),
                 ..._content(categories),
@@ -421,9 +427,9 @@ class _JdIndexState extends State<JdIndex> {
     if (widget.store.error case final error?) {
       return [
         InlineError(
-          message: friendlyApiMessage(
+          message: context.l10n.apiMessage(
             error,
-            fallback: 'The JD Index could not be loaded.',
+            fallback: context.l10n.jdLoadFailed,
           ),
           requestId: error.requestId,
           onRetry: () => widget.store.load(force: true),
@@ -433,8 +439,8 @@ class _JdIndexState extends State<JdIndex> {
     if (categories.isEmpty) {
       return [
         EmptyState(
-          title: 'No matching category',
-          message: 'Try a JD code, area, or category name.',
+          title: context.l10n.jdNoMatchingCategory,
+          message: context.l10n.jdNoMatchingCategoryDescription,
           icon: Icons.folder_off_outlined,
         ),
       ];

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:suchi_companion/api/api_error.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/approvals/approvals_controller.dart';
 import 'package:suchi_companion/approvals/approvals_screen.dart';
@@ -613,8 +614,8 @@ void main() {
     final controller = ApprovalsController(session: harness.services.session);
     addTearDown(controller.dispose);
     await controller.reload();
-    expect(controller.approvalError, contains('Approvals could not be loaded'));
-    expect(controller.dateError, contains('Dates could not be loaded'));
+    expect(controller.approvalError?.kind, ApiFailureKind.malformedResponse);
+    expect(controller.dateError?.kind, ApiFailureKind.malformedResponse);
     expect(controller.hasPending, isFalse);
 
     vars['field_name'] = 'Reference';

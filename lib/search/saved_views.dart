@@ -8,6 +8,7 @@ import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 
 final class SavedViewController extends ChangeNotifier {
   SavedViewController({required this.session}) {
@@ -19,7 +20,7 @@ final class SavedViewController extends ChangeNotifier {
   List<SavedView> _entries = const [];
   AccountIdentity? _identity;
   SuchiClient? _client;
-  String? _errorMessage;
+  LocalizedMessage? _errorMessage;
   bool _loading = false;
   bool _saving = false;
   bool _disposed = false;
@@ -28,7 +29,7 @@ final class SavedViewController extends ChangeNotifier {
   int _loadGeneration = 0;
 
   List<SavedView> get entries => _entries;
-  String? get errorMessage => _errorMessage;
+  LocalizedMessage? get errorMessage => _errorMessage;
   bool get loading => _loading;
   bool get saving => _saving;
   bool get ready =>
@@ -81,7 +82,8 @@ final class SavedViewController extends ChangeNotifier {
         await session.expire(error);
         return;
       }
-      _errorMessage = 'Saved Views could not be loaded. ${error.message}';
+      _errorMessage = (l10n) =>
+          l10n.searchLoadViewsError(l10n.apiMessage(error));
     } finally {
       if (_current(accountGeneration) && loadGeneration == _loadGeneration) {
         _loading = false;
@@ -127,7 +129,7 @@ final class SavedViewController extends ChangeNotifier {
     final trimmedName = name.trim();
     final trimmedQuery = query.trim();
     if (trimmedName.isEmpty || trimmedQuery.isEmpty) {
-      _errorMessage = 'Enter a name and a search before saving.';
+      _errorMessage = (l10n) => l10n.searchNameAndQueryRequired;
       notifyListeners();
       return false;
     }
@@ -166,7 +168,8 @@ final class SavedViewController extends ChangeNotifier {
         await session.expire(error);
         return false;
       }
-      _errorMessage = 'Saved View could not be created. ${error.message}';
+      _errorMessage = (l10n) =>
+          l10n.searchCreateViewError(l10n.apiMessage(error));
       return false;
     } finally {
       if (_current(accountGeneration) && _saving) {
@@ -198,7 +201,8 @@ final class SavedViewController extends ChangeNotifier {
         await session.expire(error);
         return false;
       }
-      _errorMessage = 'Saved View could not be deleted. ${error.message}';
+      _errorMessage = (l10n) =>
+          l10n.searchDeleteViewError(l10n.apiMessage(error));
       return false;
     } finally {
       if (_current(accountGeneration) && _saving) {

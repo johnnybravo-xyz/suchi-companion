@@ -5,6 +5,7 @@ import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
@@ -58,12 +59,18 @@ Future<void> showViewCoverage(
   if (id != null && context.mounted && current()) onOpenDocument(id);
 }
 
-String _label(String basis) => switch (basis) {
-  'document' => 'Document date',
-  'saved' => 'Saved date settings',
-  'any' => 'Any accepted date',
-  _ => '${basis[0].toUpperCase()}${basis.substring(1)}',
+String _label(AppLocalizations l10n, String basis) => switch (basis) {
+  'document' => l10n.searchDocumentDate,
+  'saved' => l10n.searchSavedDates,
+  'any' => l10n.searchAnyAcceptedDate,
+  _ => l10n.dateRole(basis),
 };
+
+String _rangeLabel(AppLocalizations l10n, CoverageWindow range) =>
+    l10n.searchCoverageRange(
+      DateTime.parse('${range.from}-01'),
+      DateTime.parse('${range.to}-01'),
+    );
 
 class CoverageControls extends StatelessWidget {
   const CoverageControls({
@@ -87,7 +94,7 @@ class CoverageControls extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-            tooltip: 'Previous year',
+            tooltip: context.l10n.searchPreviousYear,
             onPressed: year > 1000 ? () => onYear(year - 1) : null,
             icon: const Icon(Icons.chevron_left),
           ),
@@ -95,13 +102,13 @@ class CoverageControls extends StatelessWidget {
             child: Semantics(
               liveRegion: true,
               child: Text(
-                '$year',
+                DateFormat.y(context.l10n.localeName).format(DateTime(year)),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
           ),
           IconButton(
-            tooltip: 'Next year',
+            tooltip: context.l10n.searchNextYear,
             onPressed: year < 9999 ? () => onYear(year + 1) : null,
             icon: const Icon(Icons.chevron_right),
           ),
@@ -113,10 +120,13 @@ class CoverageControls extends StatelessWidget {
         isDense: false,
         itemHeight: null,
         borderRadius: BorderRadius.circular(14),
-        decoration: const InputDecoration(labelText: 'Date basis'),
+        decoration: InputDecoration(labelText: context.l10n.searchDateBasis),
         items: [
           for (final option in [if (allowSaved) 'saved', ...coverageBases])
-            DropdownMenuItem(value: option, child: Text(_label(option))),
+            DropdownMenuItem(
+              value: option,
+              child: Text(_label(context.l10n, option)),
+            ),
         ],
         onChanged: (value) {
           if (value != null && value != basis) onBasis(value);
@@ -143,21 +153,25 @@ Widget coverageSummary(
 }) {
   final colors = SuchiColors.of(context);
   final style = Theme.of(context).textTheme.bodySmall;
-  final basis = '$year · ${_label(range.basis)}';
+  final l10n = context.l10n;
+  final basis = l10n.searchYearBasis(DateTime(year), _label(l10n, range.basis));
   if (counts == null) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: Text(failed ? '$basis · Tap to check' : basis, style: style),
+      child: Text(failed ? l10n.searchTapToCheck(basis) : basis, style: style),
     );
   }
   final period = _Period(year, range);
   final gaps = period.gaps(counts);
   final due = period.elapsed > 0;
   final status = switch (gaps.length) {
-    0 => due ? 'Up to date' : 'Not due yet',
-    1 || 2 =>
-      'Check ${gaps.map((m) => DateFormat.MMM().format(DateTime(year, m))).join(', ')}',
-    _ => '${gaps.length} months to check',
+    0 => due ? l10n.searchUpToDate : l10n.searchNotDue,
+    1 => l10n.searchCheckMonth(DateTime(year, gaps.first)),
+    2 => l10n.searchCheckMonthsPair(
+      DateTime(year, gaps.first),
+      DateTime(year, gaps.last),
+    ),
+    _ => l10n.searchMonthsToCheck(gaps.length),
   };
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -252,7 +266,7 @@ class _CoverageState extends State<_Coverage> {
   String? _month;
   int _page = 1;
   ({List<({int id, String title})> results, bool hasMore})? _documents;
-  String? _error;
+  LocalizedMessage? _error;
   int _request = 0;
 
   @override
@@ -328,18 +342,19 @@ class _CoverageState extends State<_Coverage> {
           if (_view != null) _rows.remove(_view!.id);
           _month = null;
           _counts = null;
-          _error = switch (error.statusCode) {
-            403 when error.code == 'token_route_forbidden' => 'Monthly checks aren’t available on this connection. They require Suchi v0.7.0 or later.',
-            403 => 'The server denied this monthly check.',
-            _ when widget.query != null =>
-              'This server doesn’t support one-time coverage checks.',
-            _ => 'This view is unavailable or your server doesn’t support Recurring Documents.',
+          _error = (l10n) => switch (error.statusCode) {
+            403 when error.code == 'token_route_forbidden' =>
+              l10n.searchCoverageVersionRequired,
+            403 => l10n.searchCoverageDenied,
+            _ when widget.query != null => l10n.searchCheckUnsupported,
+            _ => l10n.searchViewUnsupported,
           };
         } else {
-          _error = friendlyApiMessage(
+          _error = (l10n) => l10n.apiMessage(
             error,
-            fallback:
-                'Could not load ${month == null ? 'coverage' : 'documents'}.',
+            fallback: month == null
+                ? l10n.searchCoverageLoadFailed
+                : l10n.searchDocumentsLoadFailed,
           );
         }
       });
@@ -387,9 +402,14 @@ class _CoverageState extends State<_Coverage> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('Compare all', style: text.titleLarge)),
+                  Expanded(
+                    child: Text(
+                      context.l10n.compareAll,
+                      style: text.titleLarge,
+                    ),
+                  ),
                   IconButton(
-                    tooltip: 'Refresh coverage',
+                    tooltip: context.l10n.searchRefreshCoverage,
                     icon: const Icon(Icons.refresh),
                     onPressed: () => setState(_rows.clear),
                   ),
@@ -410,10 +430,7 @@ class _CoverageState extends State<_Coverage> {
                 }),
               ),
               const SizedBox(height: 12),
-              Text(
-                '? Check   ·   Number of files   ·   – Not due or outside range',
-                style: text.bodySmall,
-              ),
+              Text(context.l10n.searchCompareLegend, style: text.bodySmall),
             ],
           );
         }
@@ -458,7 +475,7 @@ class _CoverageState extends State<_Coverage> {
                     ? snapshot.data
                     : null;
                 final period = _Period(_compareYear, range);
-                final gaps = counts == null ? 0 : period.gaps(counts).length;
+                final l10n = context.l10n;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -467,15 +484,20 @@ class _CoverageState extends State<_Coverage> {
                       title: Text(view.name),
                       subtitle: Text(
                         outside
-                            ? '${range.from} – ${range.to}'
-                            : '${_label(basis)}${counts == null ? '' : ' · $gaps to check'}',
+                            ? _rangeLabel(l10n, range)
+                            : counts == null
+                            ? _label(l10n, basis)
+                            : l10n.searchComparisonGaps(
+                                _label(l10n, basis),
+                                period.gaps(counts).length,
+                              ),
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => open(counts),
                     ),
                     if (!outside && snapshot.hasError)
                       InlineError(
-                        message: 'Could not check this view.',
+                        message: context.l10n.searchViewCheckFailed,
                         onRetry: () => setState(() {
                           _rows.remove(view.id);
                         }),
@@ -514,7 +536,7 @@ class _CoverageState extends State<_Coverage> {
                       ),
                     if (counts != null && counts.unknown > 0)
                       Text(
-                        'Unknown month · ${counts.unknown}',
+                        l10n.searchUnknownCount(counts.unknown),
                         style: text.bodySmall?.copyWith(color: colors.muted),
                       ),
                   ],
@@ -559,12 +581,12 @@ class _CoverageState extends State<_Coverage> {
                         Expanded(
                           child: Text(
                             month == null
-                                ? 'Recurring Documents'
+                                ? context.l10n.recurringDocuments
                                 : month == 'unknown'
-                                ? 'Unknown'
-                                : DateFormat.yMMMM().format(
-                                    DateTime(_year, int.parse(month)),
-                                  ),
+                                ? context.l10n.searchUnknown
+                                : DateFormat.yMMMM(
+                                    context.l10n.localeName,
+                                  ).format(DateTime(_year, int.parse(month))),
                             style: text.titleLarge,
                           ),
                         ),
@@ -580,7 +602,9 @@ class _CoverageState extends State<_Coverage> {
                     if (month == null) ...[
                       if (window != null)
                         Text(
-                          'Saved range: ${window.from} – ${window.to}',
+                          context.l10n.searchSavedRange(
+                            _rangeLabel(context.l10n, window),
+                          ),
                           style: text.bodySmall,
                         ),
                       CoverageControls(
@@ -596,11 +620,11 @@ class _CoverageState extends State<_Coverage> {
                         },
                       ),
                     ] else
-                      Text(_label(_basis), style: text.bodySmall),
+                      Text(_label(context.l10n, _basis), style: text.bodySmall),
                     const SizedBox(height: 16),
                     if (_error case final message?)
                       InlineError(
-                        message: message,
+                        message: message(context.l10n),
                         onRetry: () => _load(month: month, page: _page),
                       )
                     else if (month != null && _documents != null)
@@ -617,6 +641,9 @@ class _CoverageState extends State<_Coverage> {
   }
 
   Iterable<Widget> _checklist() sync* {
+    final l10n = context.l10n;
+    final monthYear = DateFormat.yMMMM(l10n.localeName);
+    final numbers = NumberFormat.decimalPattern(l10n.localeName);
     final counts = _counts!;
     final period = _Period(_year, _window);
     final gaps = period.gaps(counts);
@@ -631,16 +658,20 @@ class _CoverageState extends State<_Coverage> {
       liveRegion: true,
       child: Text(
         elapsed == 0
-            ? 'No finished months in range'
+            ? l10n.searchNoFinishedMonths
             : gaps.isEmpty
-            ? 'Every finished month has a match'
-            : '${gaps.length} ${gaps.length == 1 ? 'month' : 'months'} to check',
+            ? l10n.searchAllMatched
+            : l10n.searchMonthsToCheck(gaps.length),
         style: text.titleMedium,
       ),
     );
     if (elapsed > 0) {
       yield Text(
-        '${elapsed - gaps.length} of $elapsed finished months matched in $_year.',
+        l10n.searchFinishedMatches(
+          elapsed,
+          elapsed - gaps.length,
+          DateTime(_year),
+        ),
         style: text.bodySmall,
       );
     }
@@ -652,8 +683,8 @@ class _CoverageState extends State<_Coverage> {
         color: colors.manila,
         elevated: false,
         child: ListTile(
-          title: Text(DateFormat.yMMMM().format(DateTime(_year, month))),
-          subtitle: const Text('No match'),
+          title: Text(monthYear.format(DateTime(_year, month))),
+          subtitle: Text(context.l10n.searchNoMatch),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _checkGap('$month'),
         ),
@@ -662,15 +693,15 @@ class _CoverageState extends State<_Coverage> {
     if (matched.isNotEmpty) {
       yield ExpansionTile(
         key: ValueKey((_year, _basis)),
-        title: Text('Matched months (${matched.length})'),
+        title: Text(l10n.searchMatchedMonths(matched.length)),
         children: [
           for (final month in matched)
             ListTile(
-              title: Text(DateFormat.yMMMM().format(DateTime(_year, month))),
+              title: Text(monthYear.format(DateTime(_year, month))),
               subtitle: !_inWindow(_year, month, _window)
-                  ? const Text('Outside saved range')
+                  ? Text(context.l10n.searchOutsideRange)
                   : null,
-              trailing: Text('${counts.months[month - 1]}'),
+              trailing: Text(numbers.format(counts.months[month - 1])),
               onTap: () => _load(month: '$month'),
             ),
         ],
@@ -679,15 +710,15 @@ class _CoverageState extends State<_Coverage> {
     yield const SizedBox(height: 8);
     yield SuchiCard(
       child: ListTile(
-        title: const Text('Unknown month'),
-        subtitle: const Text('Files without a usable month, across all years.'),
-        trailing: Text('${counts.unknown}'),
+        title: Text(context.l10n.searchUnknownMonth),
+        subtitle: Text(context.l10n.searchUnknownMonthHelp),
+        trailing: Text(numbers.format(counts.unknown)),
         onTap: counts.unknown == 0 ? null : () => _load(month: 'unknown'),
       ),
     );
     yield TextButton.icon(
       icon: const Icon(Icons.refresh),
-      label: const Text('Refresh coverage'),
+      label: Text(context.l10n.searchRefreshCoverage),
       onPressed: () => _load(),
     );
   }
@@ -699,15 +730,15 @@ class _CoverageState extends State<_Coverage> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-            tooltip: 'Previous page',
+            tooltip: context.l10n.previousPage,
             onPressed: _page > 1
                 ? () => _load(month: _month, page: _page - 1)
                 : null,
             icon: const Icon(Icons.chevron_left),
           ),
-          Flexible(child: Text('Page $_page')),
+          Flexible(child: Text(context.l10n.searchPage(_page))),
           IconButton(
-            tooltip: 'Next page',
+            tooltip: context.l10n.nextPage,
             onPressed: documents.hasMore
                 ? () => _load(month: _month, page: _page + 1)
                 : null,
@@ -717,28 +748,28 @@ class _CoverageState extends State<_Coverage> {
       );
     }
     if (documents.results.isEmpty) {
-      yield const Text('No matching documents.');
+      yield Text(context.l10n.searchNoDocuments);
       if (_month != 'unknown') {
         yield const SizedBox(height: 8);
-        yield const Text(
-          'A file may have a different date or fall outside this view. Check undated files before uploading another copy.',
-        );
+        yield Text(context.l10n.searchNoDocumentsHelp);
         if (_counts!.unknown > 0) {
           yield OutlinedButton(
             onPressed: () => _load(month: 'unknown'),
-            child: Text('Review unknown month (${_counts!.unknown})'),
+            child: Text(context.l10n.searchReviewUnknown(_counts!.unknown)),
           );
         }
         yield TextButton(
           onPressed: _back,
-          child: const Text('Change date basis'),
+          child: Text(context.l10n.searchChangeBasis),
         );
       }
     }
     for (final document in documents.results) {
       yield ListTile(
         title: Text(
-          document.title.isEmpty ? 'Document ${document.id}' : document.title,
+          document.title.isEmpty
+              ? context.l10n.searchDocumentId(document.id)
+              : document.title,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
         ),
@@ -786,13 +817,14 @@ Widget _monthButton(
   final date = DateTime(period.year, month);
   final gap = count == 0 && period.due(month);
   final enabled = count > 0 || gap;
+  final l10n = context.l10n;
   final status = gap
-      ? 'No matches'
+      ? l10n.noMatches
       : count > 0
-      ? '$count ${count == 1 ? 'document' : 'documents'}'
-      : 'Not due or outside range';
+      ? l10n.documentCount(count)
+      : l10n.searchNotDueOrOutsideRange;
   return Semantics(
-    label: '${DateFormat.yMMMM().format(date)}, $status',
+    label: l10n.searchMonthStatus(date, status),
     button: enabled,
     child: Material(
       color: gap
@@ -810,14 +842,15 @@ Widget _monthButton(
             child: Column(
               children: [
                 Text(
-                  DateFormat.MMM().format(date),
+                  DateFormat.MMM(l10n.localeName).format(date),
                   style: TextStyle(fontSize: 12, color: colors.ink),
                 ),
                 Text(
                   gap
                       ? '?'
                       : count > 0
-                      ? '$count'
+                      ? NumberFormat.decimalPattern(l10n.localeName)
+                            .format(count)
                       : '–',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,

@@ -14,10 +14,26 @@ import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/server_origin.dart';
 import '../detail/document_files.dart';
+import '../l10n/l10n.dart';
 import '../scan/payload_mime.dart';
 import '../scan/storage_protection.dart';
 
 const offlineDocumentByteLimit = 64 * 1024 * 1024;
+
+extension OfflineMessages on AppLocalizations {
+  String offlineMessage(OfflineDocumentException error) => switch (error.code) {
+    'offline_busy' => offlineBusy,
+    'offline_size' => offlineSize,
+    'offline_id' => offlineId,
+    'offline_time' => offlineTime,
+    'offline_metadata' => offlineMetadata,
+    'offline_commit' => offlineCommit,
+    'offline_account' => offlineAccount,
+    'offline_mime' => offlineMime,
+    'offline_identity' => offlineIdentity,
+    _ => saveCopyFailed,
+  };
+}
 
 final class OfflineDocumentException implements Exception {
   const OfflineDocumentException(this.code, this.message);

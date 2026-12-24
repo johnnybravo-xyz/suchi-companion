@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Companion now uses the device’s app language for its interface and native
+  prompts. English is the first supported language and the fallback.
+
 - On iPad, read documents beside the list, touch and hold for a protected
   preview, and keep your place when resizing the window.
 

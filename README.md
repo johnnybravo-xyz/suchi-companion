@@ -74,6 +74,12 @@ to 64 MiB. There is no separate aggregate app quota: retained files are bounded
 by available device capacity and the reserve. Queue and offline files are stored
 in device-protected, backup-excluded app storage.
 
+## Language
+
+Companion follows the language set for the app on your device. English is the
+only language available so far. The app language is independent of the Suchi
+web app, document languages and OCR settings.
+
 ## Pairing
 
 Run a compatible Suchi server over HTTPS. In the web app, open **Settings →

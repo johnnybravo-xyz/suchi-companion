@@ -158,6 +158,27 @@ Large-text behavior and compact-to-wide resizing are covered by feature widget
 tests. iPad simulator checks cover the universal target and adaptive shell;
 simulators do not replace the Duo and physical-device gates in `RELEASE.md`.
 
+## Adding a language
+
+1. Use `lib/l10n/app_en.arb` as the template. For French, for example, add
+   `app_fr.arb` with `"@@locale": "fr"`. Translate whole messages, keeping
+   keys, placeholders and ICU plural rules (`other` is required). Missing
+   messages fall back to English. Do not edit `lib/l10n/generated/`.
+2. Translate `res/values/strings.xml` in both the Android app and
+   `packages/suchi_storage_android` into the matching `values-…` directory.
+   In Xcode, add the language and translate `Localizable.xcstrings` and
+   `InfoPlist.xcstrings` for both Runner and ShareExtension.
+3. Register the reviewed language in `android/app/src/main/res/xml/locales_config.xml`
+   and `CFBundleLocalizations` in `ios/Runner/Info.plist`. Run `make check`
+   to check the lists, regenerate Dart and run tests.
+4. Switch the app language in device settings. Check pairing, the scan and share
+   flows, permissions, offline errors, counts (0, 1, 2) and long labels at large
+   text sizes. Switch back and check a queued upload without reconnecting.
+
+For new UI, add an English key and run `flutter gen-l10n`. Use `context.l10n`
+in widgets. Format dates and numbers for `l10n.localeName`; never assemble
+translated sentences from English fragments.
+
 ## Release gates
 
 Use [RELEASE.md](RELEASE.md) as the single maintained release runbook. It owns

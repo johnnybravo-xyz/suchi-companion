@@ -59,6 +59,19 @@ detail panes. Edge occlusions inset chrome and content without inventing extra
 margin. Older iOS versions report no native regions and retain size-based
 adaptation.
 
+## Language
+
+Both Flutter app roots use `AppLocalizations` generated from `lib/l10n/`.
+Widgets read `context.l10n`; notification code without a widget tree resolves
+the device locale against the same list. English is the fallback. Native
+prompts and the iOS share extension use platform resources and do not start
+Flutter to translate a message.
+
+Controllers retain error codes or message builders, not translated sentences.
+The upload queue can resolve a saved failure in a later session. Server detail,
+document content, API values and ISO language codes are not translated.
+See [Adding a language](DEVELOPMENT.md#adding-a-language).
+
 ## Trust and account boundary
 
 Pairing calls `/api/handshake` without credentials and verifies the resulting

@@ -10,6 +10,27 @@ import 'share_bridge.dart';
 
 enum ShareImportPhase { idle, checking, staging }
 
+enum ShareImportError {
+  failed,
+  unavailable,
+  pickerBusy,
+  pickerFailed,
+  selectionTooLarge,
+  storageFull,
+}
+
+// Never expose the platform message: it may contain a protected path.
+ShareImportError _importError(Object error) => switch (error) {
+  ShareFailure(code: 'share_unavailable') => ShareImportError.unavailable,
+  ShareFailure(code: 'share_busy' || 'share_pick_busy') =>
+    ShareImportError.pickerBusy,
+  ShareFailure(code: 'share_pick_failed') => ShareImportError.pickerFailed,
+  ShareFailure(code: 'share_selection_too_large') =>
+    ShareImportError.selectionTooLarge,
+  QueueStageException(code: 'storage_full') => ShareImportError.storageFull,
+  _ => ShareImportError.failed,
+};
+
 final class ShareImportSummary {
   const ShareImportSummary({
     required this.staged,
@@ -38,8 +59,6 @@ final class ShareImportController extends ChangeNotifier {
     rejected: 0,
     failed: 0,
   );
-  static const _importError =
-      'Shared documents could not be imported. Try again.';
 
   final ShareIntake _intake;
   final Future<bool> Function()? _hasPermit;
@@ -57,13 +76,13 @@ final class ShareImportController extends ChangeNotifier {
   int _presentationGeneration = 0;
   ShareImportPhase _phase = ShareImportPhase.idle;
   ShareImportSummary? _lastSummary;
-  String? _errorMessage;
+  ShareImportError? _error;
 
   bool get isPicking => _pickerRun != null;
   bool get isRunning => _inFlight != null;
   ShareImportPhase get phase => _phase;
   ShareImportSummary? get lastSummary => _lastSummary;
-  String? get errorMessage => _errorMessage;
+  ShareImportError? get error => _error;
 
   Future<void> start() async {
     if (_closing || _subscription != null) return;
@@ -72,12 +91,12 @@ final class ShareImportController extends ChangeNotifier {
         (_) => unawaited(processPending()),
         onError: (Object error, StackTrace stackTrace) {
           if (_closing) return;
-          _errorMessage = _importError;
+          _error = _importError(error);
           _notify();
         },
       );
-    } catch (_) {
-      _errorMessage = _importError;
+    } catch (error) {
+      _error = _importError(error);
       _notify();
       return;
     }
@@ -118,11 +137,11 @@ final class ShareImportController extends ChangeNotifier {
       } else {
         throw const FormatException('Share picker returned an invalid batch.');
       }
-    } catch (_) {
+    } catch (error) {
       // Claims survive native/storage errors so a later pending manifest
       // cannot be imported under a different account.
       if (_currentIdentity() == identity && !_closing) {
-        _errorMessage = _importError;
+        _error = _importError(error);
         _notify();
       }
     } finally {
@@ -163,7 +182,7 @@ final class ShareImportController extends ChangeNotifier {
               summary.failed != 0 ||
               result.error != null)) {
         _lastSummary = summary;
-        _errorMessage = result.error;
+        _error = result.error;
         _notify();
       }
     } while (_pendingRun && !_closing);
@@ -177,14 +196,18 @@ final class ShareImportController extends ChangeNotifier {
   }
 
   Future<
-    ({ShareImportSummary summary, String? error, AccountIdentity? identity})
+    ({
+      ShareImportSummary summary,
+      ShareImportError? error,
+      AccountIdentity? identity,
+    })
   >
   _processPass(int generation) async {
     var staged = 0;
     var alreadyStaged = 0;
     var rejected = 0;
     var failed = 0;
-    String? errorMessage;
+    ShareImportError? failure;
     final identity = _currentIdentity();
     try {
       _setPhase(ShareImportPhase.checking, generation);
@@ -197,7 +220,7 @@ final class ShareImportController extends ChangeNotifier {
           );
           _claimsReconciled = true;
         } catch (_) {
-          errorMessage = _importError;
+          failure = ShareImportError.failed;
         }
       }
       String? account;
@@ -213,7 +236,7 @@ final class ShareImportController extends ChangeNotifier {
         try {
           owner = bound ? identity : await _queue.shareBatchClaim(batch.id);
         } catch (_) {
-          errorMessage = _importError;
+          failure = ShareImportError.failed;
           continue; // Never interpret a corrupt owner claim as an OS share.
         }
         if (owner != null && _currentIdentity() != owner) continue;
@@ -221,7 +244,7 @@ final class ShareImportController extends ChangeNotifier {
             owner != null &&
             (batch.items.length + batch.rejectedCount > maxSharedItems ||
                 batch.items.any((item) => item.index >= maxSharedItems))) {
-          errorMessage = _importError;
+          failure = ShareImportError.failed;
           continue;
         }
         if (!batch.complete) continue;
@@ -286,17 +309,17 @@ final class ShareImportController extends ChangeNotifier {
               } catch (_) {
                 failed++;
                 batchFailed = true;
-                errorMessage = _importError;
+                failure = ShareImportError.failed;
               }
             } else {
               failed++;
               batchFailed = true;
-              errorMessage = _importError;
+              failure = _importError(error);
             }
           } catch (_) {
             failed++;
             batchFailed = true;
-            errorMessage = _importError;
+            failure = ShareImportError.failed;
           }
         }
         if (!batchFailed &&
@@ -315,14 +338,13 @@ final class ShareImportController extends ChangeNotifier {
                 await _queue.removeShareBatchClaim(batch.id);
               }
             } catch (_) {
-              errorMessage = _importError;
+              failure = ShareImportError.failed;
             }
           }
         }
       }
-    } catch (_) {
-      // Native/plugin/storage exceptions can contain protected paths.
-      errorMessage = _importError;
+    } catch (error) {
+      failure = _importError(error);
     }
     return (
       summary: ShareImportSummary(
@@ -331,7 +353,7 @@ final class ShareImportController extends ChangeNotifier {
         rejected: rejected,
         failed: failed,
       ),
-      error: errorMessage,
+      error: failure,
       identity: identity,
     );
   }
@@ -341,14 +363,14 @@ final class ShareImportController extends ChangeNotifier {
     _presentationGeneration++;
     _phase = ShareImportPhase.idle;
     _lastSummary = null;
-    _errorMessage = null;
+    _error = null;
     _notify();
   }
 
   void dismissResult() {
     if (_closing) return;
     _lastSummary = null;
-    _errorMessage = null;
+    _error = null;
     _notify();
   }
 

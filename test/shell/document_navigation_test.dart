@@ -529,8 +529,7 @@ void main() {
       expect(
         services.capture.state,
         ScanCaptureState.complete,
-        reason:
-            '${services.capture.errorCode}: ${services.capture.errorMessage}',
+        reason: services.capture.errorCode,
       );
       expect(find.byType(ScanQueueScreen), findsOneWidget);
       final queued = (await tester.runAsync(services.queue.allUploads))!.single;

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../more/app_settings_controller.dart';
 import '../theme/suchi_theme.dart';
 import 'scanner_bridge.dart';
@@ -17,7 +18,8 @@ Future<CaptureMode?> chooseCaptureMode(
   final topLeft = overlay.globalToLocal(anchor.topLeft);
   final colors = SuchiColors.of(context);
   final textTheme = Theme.of(context).textTheme;
-  const title = 'Choose & capture';
+  final l10n = context.l10n;
+  final title = l10n.scanModeTitle;
   final headingStyle = textTheme.labelLarge!.copyWith(
     inherit: false,
     fontSize: 14,
@@ -61,9 +63,9 @@ Future<CaptureMode?> chooseCaptureMode(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Text(title, style: headingStyle),
     ),
-    for (final (mode, label, detail) in const [
-      (CaptureMode.scanner, 'Scanner', 'Clean up pages'),
-      (CaptureMode.photo, 'Photo', 'Keep full frame'),
+    for (final (mode, label, detail) in [
+      (CaptureMode.scanner, l10n.scanModeScanner, l10n.scanModeCleanup),
+      (CaptureMode.photo, l10n.scanModePhoto, l10n.scanModeFullFrame),
     ])
       PopupMenuItem(
         value: mode,
@@ -134,11 +136,9 @@ Future<CaptureMode?> chooseCaptureMode(
     return selected;
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Camera mode could not be saved. Try again.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.scanModeSaveFailed)));
     }
     return null;
   }

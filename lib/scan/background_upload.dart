@@ -10,6 +10,7 @@ import '../auth/account_identity.dart';
 import '../auth/credential_vault.dart';
 import '../folders/folder_bridge.dart';
 import '../folders/folder_import_controller.dart';
+import '../l10n/l10n.dart';
 import '../more/app_settings_controller.dart';
 import '../share/share_bridge.dart';
 import '../share/share_import_controller.dart';
@@ -103,13 +104,15 @@ final class WorkmanagerBackgroundUploadTaskGateway
       );
 
   @override
-  Future<void> scheduleIosContinued({required String taskId}) =>
-      Workmanager().registerContinuedProcessingTask(
-        taskId,
-        backgroundUploadTaskName,
-        title: 'Uploading to Suchi',
-        subtitle: 'Sending queued documents',
-      );
+  Future<void> scheduleIosContinued({required String taskId}) {
+    final l10n = deviceL10n;
+    return Workmanager().registerContinuedProcessingTask(
+      taskId,
+      backgroundUploadTaskName,
+      title: l10n.scanBackgroundTitle,
+      subtitle: l10n.scanBackgroundSubtitle,
+    );
+  }
 
   @override
   Future<void> cancelUploadTasks() async {
@@ -489,7 +492,7 @@ final class BackgroundUploadRunner {
         );
         try {
           await importer.processPending();
-          retryImport = importer.errorMessage != null;
+          retryImport = importer.error != null;
         } finally {
           await importer.close();
         }

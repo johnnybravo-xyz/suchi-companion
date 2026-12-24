@@ -870,9 +870,7 @@ final class ScanQueueStore {
             ScanUploadsCompanion(
               state: const Value('uploadFailed'),
               lastErrorCode: const Value('payload_missing_or_changed'),
-              lastErrorMessage: const Value(
-                'The staged document is missing or changed.',
-              ),
+              lastErrorMessage: const Value(null),
               completedAtMs: Value(
                 DateTime.now().toUtc().millisecondsSinceEpoch,
               ),

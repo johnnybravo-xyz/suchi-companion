@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -318,6 +319,41 @@ void main() {
       await _frames(tester);
       expect(find.text('Newly uploaded invoice'), findsOneWidget);
       expect(harness.captures, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _frames(tester);
+    },
+  );
+
+  testWidgets(
+    'retained uploads translate known codes but keep archive detail',
+    (tester) async {
+      final db = harness.database;
+      await tester.runAsync(() async {
+        for (final (name, code, detail) in [
+          ('missing.pdf', 'payload_missing_or_changed', 'Previous app wording'),
+          ('rejected.pdf', 'archive_rule', 'Only invoices are accepted.'),
+        ]) {
+          final row = await stage(name: name);
+          await (db.update(
+            db.scanUploads,
+          )..where((item) => item.id.equals(row.id))).write(
+            ScanUploadsCompanion(
+              state: const Value('uploadFailed'),
+              lastErrorCode: Value(code),
+              lastErrorMessage: Value(detail),
+            ),
+          );
+        }
+      });
+      await mount(tester, reducedMotion: true);
+      await tester.tap(find.text('View'));
+      await _frames(tester);
+      expect(
+        find.text('The staged document is missing or changed.'),
+        findsOneWidget,
+      );
+      expect(find.text('Previous app wording'), findsNothing);
+      expect(find.text('Only invoices are accepted.'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await _frames(tester);
     },

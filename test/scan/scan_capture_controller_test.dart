@@ -414,7 +414,7 @@ void main() {
         final staged = await firstController.captureAndStage();
 
         expect(staged, isNotNull);
-        expect(firstController.warningMessage, isNotNull);
+        expect(firstController.warning, CaptureWarning.cleanup);
         expect(await captureDirectory.exists(), isTrue);
         expect(await queue.allUploads(), hasLength(1));
         firstController.dispose();

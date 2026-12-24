@@ -28,6 +28,8 @@ enum ScanCaptureState {
   failed,
 }
 
+enum CaptureWarning { recoveredCleanup, cleanup }
+
 enum _PendingCapturePhase { recognizing, resolvingPdf, staging }
 
 final class ScanCaptureController extends ChangeNotifier {
@@ -58,8 +60,7 @@ final class ScanCaptureController extends ChangeNotifier {
   int? _sourceMtime;
   ScanUpload? _staged;
   String? _errorCode;
-  String? _errorMessage;
-  String? _warningMessage;
+  CaptureWarning? _warning;
   bool _canOpenSettings = false;
   bool _pendingRetryable = true;
   bool _recovering = false;
@@ -69,8 +70,7 @@ final class ScanCaptureController extends ChangeNotifier {
   ScanCaptureState get state => _state;
   ScanUpload? get staged => _staged;
   String? get errorCode => _errorCode;
-  String? get errorMessage => _errorMessage;
-  String? get warningMessage => _warningMessage;
+  CaptureWarning? get warning => _warning;
   bool get canOpenSettings => _canOpenSettings;
   bool get hasPendingCapture => _pendingCapture != null;
   bool get canRetryPending => hasPendingCapture && _pendingRetryable;
@@ -100,10 +100,7 @@ final class ScanCaptureController extends ChangeNotifier {
     try {
       pending = await store.recoverAll();
     } on FileSystemException catch (_) {
-      _fail(
-        'capture_recovery_failed',
-        'Saved camera captures could not be recovered safely.',
-      );
+      _fail('capture_recovery_failed');
       return 0;
     }
     var recovered = 0;
@@ -115,17 +112,14 @@ final class ScanCaptureController extends ChangeNotifier {
       try {
         receiptId = await _captureReceiptId(item.capture);
       } on FileSystemException {
-        _fail(
-          'capture_recovery_failed',
-          'A saved camera capture could not be read safely.',
-        );
+        _fail('capture_read_failed');
         break;
       }
       if (await _queue.hasCaptureReceipt(receiptId)) {
         try {
           await _scanner.discardCapture(item.capture);
         } on ScannerFailure {
-          _warningMessage = 'A queued scan is safe, but temporary camera files still need cleanup.';
+          _warning = CaptureWarning.recoveredCleanup;
           _setState(ScanCaptureState.complete);
           break;
         }
@@ -143,29 +137,18 @@ final class ScanCaptureController extends ChangeNotifier {
       } on ScannerFailure catch (error) {
         _fail(
           error.code,
-          error.message,
           retryable: error.retryable,
           openSettings: error.openSettings,
         );
         break;
       } on QueueStageException catch (error) {
-        _fail(
-          error.code,
-          error.message,
-          retryable: error.code != 'payload_too_large',
-        );
+        _fail(error.code, retryable: error.code != 'payload_too_large');
         break;
       } on FileSystemException catch (_) {
-        _fail(
-          'capture_recovery_failed',
-          'A saved camera capture could not be prepared safely.',
-        );
+        _fail('capture_prepare_failed');
         break;
       } on Exception catch (_) {
-        _fail(
-          'capture_recovery_failed',
-          'A saved camera capture could not be recovered.',
-        );
+        _fail('capture_restore_failed');
         break;
       }
     }
@@ -198,23 +181,15 @@ final class ScanCaptureController extends ChangeNotifier {
     } on ScannerFailure catch (error) {
       _fail(
         error.code,
-        error.message,
         retryable: error.retryable,
         openSettings: error.openSettings,
       );
     } on QueueStageException catch (error) {
-      _fail(
-        error.code,
-        error.message,
-        retryable: error.code != 'payload_too_large',
-      );
+      _fail(error.code, retryable: error.code != 'payload_too_large');
     } on FileSystemException catch (_) {
-      _fail(
-        'scan_storage_failed',
-        'The scanned document could not be prepared safely.',
-      );
+      _fail('scan_storage_failed');
     } on Exception catch (_) {
-      _fail('scan_failed', 'The scanned document could not be prepared.');
+      _fail('scan_prepare_failed');
     }
     return null;
   }
@@ -234,18 +209,13 @@ final class ScanCaptureController extends ChangeNotifier {
     } on ScannerFailure catch (error) {
       _fail(
         error.code,
-        error.message,
         retryable: error.retryable,
         openSettings: error.openSettings,
       );
     } on QueueStageException catch (error) {
-      _fail(
-        error.code,
-        error.message,
-        retryable: error.code != 'payload_too_large',
-      );
+      _fail(error.code, retryable: error.code != 'payload_too_large');
     } on FileSystemException catch (_) {
-      _fail('scan_storage_failed', 'The scan could not be stored safely.');
+      _fail('scan_store_failed');
     }
     return null;
   }
@@ -256,7 +226,7 @@ final class ScanCaptureController extends ChangeNotifier {
     try {
       await _scanner.discardCapture(capture);
     } on ScannerFailure catch (error) {
-      _fail(error.code, error.message, retryable: false);
+      _fail(error.code, retryable: false);
       return;
     }
     _clearPending();
@@ -321,8 +291,7 @@ final class ScanCaptureController extends ChangeNotifier {
     try {
       await _scanner.discardCapture(capture);
     } on ScannerFailure catch (_) {
-      _warningMessage =
-          'The scan is queued, but temporary camera files need cleanup.';
+      _warning = CaptureWarning.cleanup;
     }
     _clearPending();
     if (_concealAfterCurrentOperation) {
@@ -494,12 +463,7 @@ final class ScanCaptureController extends ChangeNotifier {
     return bytes.takeBytes();
   }
 
-  void _fail(
-    String code,
-    String message, {
-    bool retryable = true,
-    bool openSettings = false,
-  }) {
+  void _fail(String code, {bool retryable = true, bool openSettings = false}) {
     if (_concealAfterCurrentOperation) {
       _concealAfterCurrentOperation = false;
       _clearPending();
@@ -509,7 +473,6 @@ final class ScanCaptureController extends ChangeNotifier {
       return;
     }
     _errorCode = code;
-    _errorMessage = message;
     _canOpenSettings = openSettings;
     _pendingRetryable = retryable;
     _setState(ScanCaptureState.failed);
@@ -517,8 +480,7 @@ final class ScanCaptureController extends ChangeNotifier {
 
   void _resetMessages() {
     _errorCode = null;
-    _errorMessage = null;
-    _warningMessage = null;
+    _warning = null;
     _canOpenSettings = false;
     _pendingRetryable = true;
   }

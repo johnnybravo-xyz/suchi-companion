@@ -311,7 +311,7 @@ void main() {
       final empty = await drain;
       expect(await coalesced, same(empty));
       final meaningful = controller.lastSummary!;
-      final error = controller.errorMessage;
+      final error = controller.error;
       expect(meaningful.staged, 1);
       expect(meaningful.rejected, 1);
       expect(error, isNotNull);
@@ -319,17 +319,17 @@ void main() {
       expect(empty.staged, 0);
       expect(empty.rejected, 0);
       expect(controller.lastSummary, same(meaningful));
-      expect(controller.errorMessage, error);
+      expect(controller.error, error);
       intake.onPending = () async => [
         _batch([item], complete: false),
       ];
       await controller.processPending();
       expect(controller.lastSummary, same(meaningful));
-      expect(controller.errorMessage, error);
+      expect(controller.error, error);
 
       controller.dismissResult();
       expect(controller.lastSummary, isNull);
-      expect(controller.errorMessage, isNull);
+      expect(controller.error, isNull);
       expect(intake.discarded, isEmpty);
       expect(await File(item.path).readAsBytes(), _pdf);
       expect(await database.shareReceipt(_batchId, 0), isNotNull);
@@ -394,7 +394,7 @@ void main() {
       expect(controller.phase, ShareImportPhase.idle);
       expect(latePhases, isNot(contains(ShareImportPhase.staging)));
       expect(controller.lastSummary, isNull);
-      expect(controller.errorMessage, isNull);
+      expect(controller.error, isNull);
       final originalUploads = await database.allUploads();
       expect(originalUploads, hasLength(2));
       for (final upload in originalUploads) {
@@ -489,14 +489,12 @@ void main() {
       addTearDown(intake.controller.close);
       final failure = await controller.processPending();
       expect(controller.phase, ShareImportPhase.idle);
-      expect(controller.errorMessage, isNotNull);
-      expect(controller.errorMessage, isNot(contains('/private/')));
-      expect(controller.errorMessage, isNot(contains('secret.pdf')));
+      expect(controller.error, ShareImportError.failed);
       expect(intake.discarded, isEmpty);
       intake.onPending = () async => [];
       await controller.processPending();
       expect(controller.lastSummary, same(failure));
-      expect(controller.errorMessage, isNotNull);
+      expect(controller.error, isNotNull);
     },
   );
   test(
@@ -689,7 +687,7 @@ void main() {
       final summary = await controller.processPending();
       expect(summary.staged, 0);
       expect(summary.rejected, 0);
-      expect(controller.errorMessage, isNotNull);
+      expect(controller.error, isNotNull);
       expect(await database.allUploads(), isEmpty);
       expect(await queue.shareBatchClaim(_batchId), owner);
       expect(intake.discarded, isEmpty);
@@ -713,8 +711,7 @@ void main() {
       addTearDown(intake.controller.close);
       await controller.pick('photos');
       expect(await queue.shareBatchClaim(intake.picks.single.$2), owner);
-      expect(controller.errorMessage, isNot(contains('/private/')));
-      expect(controller.errorMessage, isNot(contains('secret.pdf')));
+      expect(controller.error, ShareImportError.failed);
       expect(intake.discarded, isEmpty);
     },
   );
@@ -754,7 +751,7 @@ void main() {
       await controller.pick('files');
       final id = intake.picks.single.$2;
       expect(controller.lastSummary?.rejected, 2);
-      expect(controller.errorMessage, isNotNull);
+      expect(controller.error, isNotNull);
       expect(await queue.shareBatchClaim(id), owner);
       expect(await database.allUploads(), hasLength(1));
       expect(intake.discarded, isEmpty);
@@ -813,7 +810,7 @@ void main() {
     expect(summary.rejected, 0);
     expect(await database.allUploads(), isEmpty);
     expect(intake.discarded, isEmpty);
-    expect(controller.errorMessage, isNotNull);
+    expect(controller.error, isNotNull);
   });
 }
 

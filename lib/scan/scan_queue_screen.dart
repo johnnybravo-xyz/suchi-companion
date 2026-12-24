@@ -8,6 +8,7 @@ import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../more/app_settings_controller.dart';
 import '../share/share_import_controller.dart';
 import '../theme/suchi_theme.dart';
@@ -75,7 +76,7 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
       minimumSize: const Size(48, 48),
     );
     return Tooltip(
-      message: 'Import from $label',
+      message: context.l10n.scanImportFrom(label),
       child: compact
           ? TextButton(onPressed: onPressed, style: style, child: Text(label))
           : TextButton.icon(
@@ -198,6 +199,7 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
               widget.settings,
             ]),
             builder: (context, _) {
+              final l10n = context.l10n;
               final identity = session.identity;
               final items = visibleQueueUploads(
                 snapshot.data ?? const [],
@@ -215,20 +217,20 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            'Scan',
+                            l10n.scan,
                             style: Theme.of(context).textTheme.headlineMedium,
                           ),
                           Wrap(
                             children: [
                               _importAction(
                                 source: 'files',
-                                label: 'Files',
+                                label: l10n.scanFiles,
                                 icon: Icons.folder_open_outlined,
                                 compact: compactImportActions,
                               ),
                               _importAction(
                                 source: 'photos',
-                                label: 'Photos',
+                                label: l10n.scanPhotos,
                                 icon: Icons.photo_library_outlined,
                                 compact: compactImportActions,
                               ),
@@ -248,7 +250,7 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
                       ),
                     ),
                   ),
-                  if (shareImport.errorMessage != null ||
+                  if (shareImport.error != null ||
                       (shareImport.lastSummary?.rejected ?? 0) > 0 ||
                       (shareImport.lastSummary?.failed ?? 0) > 0)
                     SliverPadding(
@@ -258,9 +260,7 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             InlineError(
-                              message:
-                                  shareImport.errorMessage ??
-                                  '${shareImport.lastSummary!.failed} shared ${shareImport.lastSummary!.failed == 1 ? 'item' : 'items'} failed and ${shareImport.lastSummary!.rejected} ${shareImport.lastSummary!.rejected == 1 ? 'was' : 'were'} unsupported.',
+                              message: l10n.importIssue(shareImport),
                               onRetry: shareImport.processPending,
                             ),
                             Align(
@@ -270,7 +270,7 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
                                 style: TextButton.styleFrom(
                                   minimumSize: const Size(48, 48),
                                 ),
-                                child: const Text('Dismiss'),
+                                child: Text(l10n.dismiss),
                               ),
                             ),
                           ],
@@ -284,12 +284,12 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Uploads',
+                              l10n.scanUploads,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
                           Text(
-                            '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                            l10n.scanItemCount(items.length),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -301,7 +301,7 @@ class _ScanQueueScreenState extends State<ScanQueueScreen> {
                       padding: const EdgeInsets.fromLTRB(19, 8, 19, 28),
                       sliver: SliverToBoxAdapter(
                         child: Text(
-                          'Captured and shared documents appear here.',
+                          l10n.scanEmpty,
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(color: SuchiColors.of(context).muted),
                         ),
@@ -409,7 +409,7 @@ class _SplitDocumentsPicker extends StatefulWidget {
 
 class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
   List<DocumentSummary> _documents = const [];
-  ApiException? _error;
+  Object? _error;
   bool _loading = false;
   bool _loaded = false;
 
@@ -445,17 +445,8 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
         _documents = documents;
         _loaded = true;
       });
-    } on ApiException catch (error) {
+    } catch (error) {
       if (mounted && widget.isCurrent()) setState(() => _error = error);
-    } catch (_) {
-      if (mounted && widget.isCurrent()) {
-        setState(() {
-          _error = const ApiException(
-            kind: ApiFailureKind.network,
-            message: 'The documents could not be loaded. Try again.',
-          );
-        });
-      }
     } finally {
       if (mounted && widget.isCurrent()) setState(() => _loading = false);
     }
@@ -464,6 +455,7 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
   @override
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
+    final l10n = context.l10n;
     return LayoutBuilder(
       builder: (context, constraints) => ConstrainedBox(
         constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.85),
@@ -478,7 +470,7 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Documents from this upload',
+                        l10n.scanSplitTitle,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
@@ -487,7 +479,7 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
                         minimumSize: const Size(48, 48),
                       ),
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
+                      child: Text(l10n.close),
                     ),
                   ],
                 ),
@@ -504,19 +496,21 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!_identified)
-                        const Text(
-                          'Documents from this upload could not be identified.',
-                        )
+                        Text(l10n.scanSplitUnidentified)
                       else ...[
-                        if (_error != null)
+                        if (_error case final error?)
                           InlineError(
-                            message: _error!.message,
-                            requestId: _error!.requestId,
+                            message: error is ApiException
+                                ? l10n.apiMessage(error)
+                                : l10n.scanSplitFailed,
+                            requestId: error is ApiException
+                                ? error.requestId
+                                : null,
                             onRetry: _loading ? null : _load,
                           ),
                         if (_loading && !_loaded)
                           Semantics(
-                            label: 'Loading documents from this upload',
+                            label: l10n.scanSplitLoading,
                             child: ExcludeSemantics(
                               child: Column(
                                 children: [
@@ -551,16 +545,12 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
                             ),
                           ),
                         if (_loaded && _documents.isEmpty)
-                          const Text(
-                            'These split documents are no longer available.',
-                          ),
+                          Text(l10n.scanSplitUnavailable),
                         if (_documents.isNotEmpty &&
                             _documents.length < widget.ids!.length)
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              'Some documents from this upload are no longer available.',
-                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(l10n.scanSplitIncomplete),
                           ),
                         for (final (index, document) in _documents.indexed)
                           ListTile(
@@ -583,7 +573,9 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
                             title: Text(document.title),
                             subtitle: Text(
                               [
-                                'Part ${(document.splitIndex ?? index) + 1}',
+                                l10n.scanSplitPart(
+                                  (document.splitIndex ?? index) + 1,
+                                ),
                                 if (document.jdCategoryName
                                         ?.trim()
                                         .isNotEmpty ??
@@ -610,7 +602,7 @@ class _SplitDocumentsPickerState extends State<_SplitDocumentsPicker> {
                                   )
                                 : const Icon(Icons.refresh),
                             label: Text(
-                              _loading ? 'Refreshing documents' : 'Refresh',
+                              _loading ? l10n.scanRefreshing : l10n.refresh,
                             ),
                           ),
                       ],
@@ -639,33 +631,35 @@ class _CaptureHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final photo = settings.captureMode == CaptureMode.photo;
     final title = switch (capture.state) {
       ScanCaptureState.capturing =>
-        photo ? 'Opening camera' : 'Opening scanner',
-      ScanCaptureState.processingPages => 'Reading captured pages',
-      ScanCaptureState.composingPdf => 'Composing document',
-      ScanCaptureState.staging => 'Protecting capture',
-      ScanCaptureState.complete => 'Capture safely queued',
-      ScanCaptureState.failed => 'Capture needs attention',
-      ScanCaptureState.idle => photo ? 'Ready for a photo' : 'Ready to scan',
+        photo ? l10n.scanOpeningCamera : l10n.scanOpeningScanner,
+      ScanCaptureState.processingPages => l10n.scanReadingPages,
+      ScanCaptureState.composingPdf => l10n.scanComposingDocument,
+      ScanCaptureState.staging => l10n.scanProtectingCapture,
+      ScanCaptureState.complete => l10n.scanQueuedCapture,
+      ScanCaptureState.failed => l10n.scanCaptureNeedsAttention,
+      ScanCaptureState.idle =>
+        photo ? l10n.scanReadyForPhoto : l10n.scanReadyToScan,
     };
     final message = switch (capture.state) {
-      ScanCaptureState.capturing =>
-        'Finish or cancel in the system-owned camera.',
-      ScanCaptureState.processingPages =>
-        'On-device text recognition is preparing optional upload metadata.',
-      ScanCaptureState.composingPdf =>
-        'The captured pages are becoming one PDF.',
-      ScanCaptureState.staging =>
-        'Files and checksums are being committed to the durable queue.',
-      ScanCaptureState.complete => capture.warningMessage ?? 'Saved safely. Upload continues in the background when the system allows and resumes when you return.',
-      ScanCaptureState.failed =>
-        capture.errorMessage ?? 'The scan could not be prepared.',
+      ScanCaptureState.capturing => l10n.scanCaptureHint,
+      ScanCaptureState.processingPages => l10n.scanReadingPagesHint,
+      ScanCaptureState.composingPdf => l10n.scanComposingDocumentHint,
+      ScanCaptureState.staging => l10n.scanProtectingCaptureHint,
+      ScanCaptureState.complete => switch (capture.warning) {
+        CaptureWarning.cleanup => l10n.scanCleanupWarning,
+        CaptureWarning.recoveredCleanup => l10n.scanRecoverCleanupWarning,
+        null => l10n.scanQueuedCaptureHint,
+      },
+      ScanCaptureState.failed => l10n.captureFailure(
+        capture.errorCode,
+        photo: photo,
+      ),
       ScanCaptureState.idle =>
-        photo
-            ? 'Keep the full photo without document cropping or cleanup. Saved as a one-page PDF.'
-            : 'Find edges, straighten pages and improve lighting. Review your scan before saving.',
+        photo ? l10n.scanPhotoHint : l10n.scanScannerHint,
     };
     const cameraForeground = Color(0xFFA8B0B4);
     return Container(
@@ -708,7 +702,7 @@ class _CaptureHero extends StatelessWidget {
                     onPressed: capture.hasPendingCapture
                         ? capture.retryPending
                         : onScan,
-                    child: const Text('Retry'),
+                    child: Text(l10n.retry),
                   ),
                 if (capture.hasPendingCapture)
                   TextButton(
@@ -716,15 +710,26 @@ class _CaptureHero extends StatelessWidget {
                       foregroundColor: cameraForeground,
                     ),
                     onPressed: capture.discardPending,
-                    child: const Text('Discard capture'),
+                    child: Text(l10n.scanDiscardCapture),
                   ),
                 if (capture.canOpenSettings)
                   TextButton(
                     style: TextButton.styleFrom(
                       foregroundColor: cameraForeground,
                     ),
-                    onPressed: capture.openSettings,
-                    child: const Text('Open Settings'),
+                    onPressed: () async {
+                      try {
+                        await capture.openSettings();
+                      } on ScannerFailure {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(context.l10n.scanSettingsUnavailable),
+                          ),
+                        );
+                      }
+                    },
+                    child: Text(l10n.scanOpenSettings),
                   ),
               ],
             )
@@ -738,15 +743,15 @@ class _CaptureHero extends StatelessWidget {
               ),
               label: Text(
                 photo
-                    ? 'Take a photo'
+                    ? l10n.scanTakePhoto
                     : capture.state == ScanCaptureState.complete
-                    ? 'Scan another document'
-                    : 'Scan a document',
+                    ? l10n.scanAnotherDocument
+                    : l10n.scanStartDocument,
               ),
             ),
           const SizedBox(height: 12),
           Text(
-            'Hold the centre camera button to switch modes, or use More → Camera mode.',
+            l10n.scanSwitchModesHint,
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: cameraForeground),
           ),
@@ -798,23 +803,24 @@ class _QueueRowState extends State<_QueueRow> {
   Future<void> _discard() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Discard queued document?'),
-        content: const Text(
-          'The local queued copy will be removed permanently.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
+      builder: (context) {
+        final l10n = context.l10n;
+        return AlertDialog(
+          scrollable: true,
+          title: Text(l10n.scanDiscardTitle),
+          content: Text(l10n.scanDiscardBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l10n.scanDiscard),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
     await _act(() => widget.queue.removeUpload(widget.upload.id));
@@ -827,8 +833,14 @@ class _QueueRowState extends State<_QueueRow> {
       await action();
     } on QueueStageException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
+      final l10n = context.l10n;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.stageFailure(error.code) ?? l10n.scanQueueActionFailed,
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _acting = false);
     }
@@ -928,12 +940,13 @@ class _QueueRowState extends State<_QueueRow> {
   }
 
   Widget _actions(ScanUpload upload, bool belongsHere) {
+    final l10n = context.l10n;
     if (upload.state == 'unassigned') {
       return Wrap(
         spacing: 4,
         children: [
-          TextButton(onPressed: _assign, child: const Text('Upload here')),
-          TextButton(onPressed: _discard, child: const Text('Discard')),
+          TextButton(onPressed: _assign, child: Text(l10n.scanUploadHere)),
+          TextButton(onPressed: _discard, child: Text(l10n.scanDiscard)),
         ],
       );
     }
@@ -943,103 +956,101 @@ class _QueueRowState extends State<_QueueRow> {
         spacing: 4,
         children: [
           if (upload.lastErrorCode == 'idempotency_conflict')
-            TextButton(onPressed: _restage, child: const Text('Stage again'))
+            TextButton(onPressed: _restage, child: Text(l10n.scanStageAgain))
           else
-            TextButton(onPressed: _retry, child: const Text('Retry')),
-          TextButton(onPressed: _discard, child: const Text('Discard')),
+            TextButton(onPressed: _retry, child: Text(l10n.retry)),
+          TextButton(onPressed: _discard, child: Text(l10n.scanDiscard)),
         ],
       );
     }
     if (upload.state == 'processingFailed') {
-      return TextButton(onPressed: _retry, child: const Text('Check again'));
+      return TextButton(onPressed: _retry, child: Text(l10n.scanCheckAgain));
     }
     return const SizedBox.shrink();
   }
 
   _QueueStatus _status(ScanUpload upload, {required bool belongsHere}) {
     final colors = SuchiColors.of(context);
+    final l10n = context.l10n;
     if (!belongsHere && upload.state != 'unassigned') {
       return _QueueStatus(
-        'OTHER',
-        'This item belongs to another paired account.',
+        l10n.scanOtherAccount,
+        l10n.scanOtherAccountHint,
         colors.warning,
       );
     }
+    final failure = l10n.uploadFailure(upload);
     return switch (upload.state) {
       'unassigned' => _QueueStatus(
-        'Choose account',
-        'Choose whether to upload this item to the paired account.',
+        l10n.scanChooseAccount,
+        l10n.scanChooseAccountHint,
         colors.warning,
       ),
       'queued' => _QueueStatus(
-        upload.lastErrorMessage == null ? 'Queued' : 'Waiting to retry',
-        upload.lastErrorMessage ?? 'Protected locally and waiting to upload.',
+        failure == null ? l10n.queued : l10n.scanWaitingToRetry,
+        failure ?? l10n.scanQueuedHint,
         colors.muted,
       ),
       'uploading' => _QueueStatus(
-        'Sending',
-        '${upload.bytesSent} of ${upload.byteSize} bytes sent.',
+        l10n.scanSending,
+        l10n.scanBytesSent(upload.bytesSent, upload.byteSize),
         colors.accent,
       ),
       'processingServer' => switch (widget.uploads.processingFor(upload)) {
         UploadProcessing.reading => _QueueStatus(
-          'Reading',
-          'Suchi is extracting text.',
+          l10n.reading,
+          l10n.scanReadingHint,
           colors.accent,
         ),
         UploadProcessing.classifying => _QueueStatus(
-          'Classifying',
-          'Suchi is working out where to file this document.',
+          l10n.classifying,
+          l10n.scanClassifyingHint,
           colors.accent,
         ),
         UploadProcessing.waiting => _QueueStatus(
-          'Waiting for Suchi',
-          'Uploaded and queued for processing.',
+          l10n.scanWaitingForServer,
+          l10n.scanProcessingWaitHint,
           colors.muted,
         ),
         UploadProcessing.paused => _QueueStatus(
-          'Processing paused',
-          'Uploaded. Suchi will continue when processing resumes.',
+          l10n.processingPaused,
+          l10n.scanProcessingPausedHint,
           colors.warning,
         ),
-        null when upload.lastErrorMessage != null => _QueueStatus(
-          'Waiting to check status',
-          'Uploaded. ${upload.lastErrorMessage}',
+        null when failure != null => _QueueStatus(
+          l10n.scanWaitingToCheck,
+          l10n.scanUploadedWithError(failure),
           colors.muted,
         ),
         null => _QueueStatus(
-          'Processing',
-          'Uploaded. Waiting for Suchi to finish.',
+          l10n.processing,
+          l10n.scanProcessingHint,
           colors.accent,
         ),
       },
       'filed' => _QueueStatus(
-        'Filed',
+        l10n.filed,
         upload.restored
-            ? 'Filed by restoring an existing document.'
-            : 'Filed successfully.',
+            ? l10n.scanFiledByRestoring
+            : l10n.scanFiledSuccessfully,
         colors.success,
       ),
       'duplicate' => _QueueStatus(
-        'Duplicate',
-        'Already present in this archive.',
+        l10n.duplicate,
+        l10n.scanDuplicateHint,
         colors.success,
       ),
       'uploadFailed' => _QueueStatus(
-        'Needs attention',
-        upload.lastErrorMessage ?? 'Upload needs attention.',
+        l10n.needsAttention,
+        failure ?? l10n.scanUploadFailed,
         colors.warning,
       ),
       'processingFailed' => _QueueStatus(
-        'Needs attention',
-        upload.lastErrorMessage ?? 'Server processing needs attention.',
+        l10n.needsAttention,
+        failure ?? l10n.scanProcessingFailed,
         colors.warning,
       ),
-      _ => _QueueStatus(
-        'UNKNOWN',
-        'This queue state is not recognized.',
-        colors.danger,
-      ),
+      _ => _QueueStatus(l10n.scanUnknown, l10n.scanUnknownHint, colors.danger),
     };
   }
 }
@@ -1050,4 +1061,102 @@ final class _QueueStatus {
   final String label;
   final String message;
   final Color color;
+}
+
+extension _ScanMessages on AppLocalizations {
+  String importIssue(ShareImportController importer) =>
+      switch (importer.error) {
+        ShareImportError.unavailable => scanShareUnavailable,
+        ShareImportError.pickerBusy => scanSharePickerBusy,
+        ShareImportError.pickerFailed => scanSharePickerFailed,
+        ShareImportError.selectionTooLarge => scanShareSelectionTooLarge,
+        ShareImportError.storageFull => storageFull,
+        ShareImportError.failed => scanShareImportFailed,
+        null => scanImportSummary(
+          importer.lastSummary!.failed,
+          importer.lastSummary!.rejected,
+        ),
+      };
+
+  String captureFailure(String? code, {required bool photo}) => switch (code) {
+    'scan_unavailable' when photo => scanPhotoUnavailable,
+    'capture_recovery_failed' => scanCaptureRecoveryFailed,
+    'capture_read_failed' => scanCaptureReadFailed,
+    'capture_prepare_failed' => scanCapturePrepareFailed,
+    'capture_restore_failed' => scanCaptureRestoreFailed,
+    'scan_storage_failed' => scanStorageFailed,
+    'scan_prepare_failed' => scanPrepareFailed,
+    'scan_store_failed' => scanStoreFailed,
+    'scan_unavailable' => scanUnavailable,
+    'bad_capture_mode' => scanBadCaptureMode,
+    'scan_busy' => scanBusy,
+    'storage_unavailable' => scanStorageUnavailable,
+    'camera_denied' => scanCameraDenied,
+    'camera_permission_denied' => scanCameraPermissionDenied,
+    'ocr_busy' => scanOcrBusy,
+    'bad_page_path' => scanBadPagePath,
+    'bad_capture_paths' => scanBadCapturePaths,
+    'capture_cleanup_failed' => scanCaptureCleanupFailed,
+    'capture_too_large' => scanCaptureTooLarge,
+    'scan_failed' => scanFailed,
+    'capture_failed' => scanCaptureFailed,
+    'invalid_native_result' => scanInvalidNativeResult,
+    'camera_unavailable' => scanCameraUnavailable,
+    'scan_temporarily_unavailable' => scanTemporarilyUnavailable,
+    'settings_unavailable' => scanSettingsUnavailable,
+    _ => stageFailure(code) ?? scanCaptureFailedHint,
+  };
+
+  String? stageFailure(String? code) => switch (code) {
+    'storage_full' => storageFull,
+    'bad_share_receipt' => scanQueueBadShareReceipt,
+    'share_already_staged' => scanQueueShareAlreadyStaged,
+    'capture_already_staged' => scanQueueCaptureAlreadyStaged,
+    'bad_queue_id' => scanQueueBadQueueId,
+    'queue_id_conflict' => scanQueueIdConflict,
+    'empty_payload' => scanQueueEmptyPayload,
+    'payload_changed' => scanQueuePayloadChanged,
+    'mime_mismatch' => scanQueueMimeMismatch,
+    'storage_failed' => scanQueueStorageFailed,
+    'ocr_changed' => scanQueueOcrChanged,
+    'cannot_restage' => scanQueueCannotRestage,
+    'bad_identity' => scanQueueBadIdentity,
+    'not_unassigned' => scanQueueNotUnassigned,
+    'unsupported_mime' => scanQueueUnsupportedMime,
+    'bad_filename' => scanQueueBadFilename,
+    'payload_too_large' => payloadLimit,
+    'bad_metadata' => scanQueueBadMetadata,
+    'bad_capture_receipt' => scanQueueBadCaptureReceipt,
+    'bad_device_content' => scanQueueBadDeviceContent,
+    'bad_storage_path' => scanQueueBadStoragePath,
+    'bad_source_file' => scanQueueBadSourceFile,
+    'signed_out' => scanRetrySignedOut,
+    _ => null,
+  };
+
+  // Old rows can contain a previous app's wording. Resolve known codes here,
+  // retaining verbatim server detail for task failures and unfamiliar codes.
+  String? uploadFailure(ScanUpload upload) {
+    final detail = upload.lastErrorMessage;
+    return switch (upload.lastErrorCode) {
+      null => detail,
+      'payload_missing_or_changed' => scanPayloadMissing,
+      'unexpected_upload_failure' => scanUploadInterrupted,
+      'missing_server_document' => scanMissingServerDocument,
+      'server_processing_failed' => detail ?? scanServerProcessingFailed,
+      'split_processing_failed' => detail ?? scanSplitProcessingFailed,
+      'split_documents_missing' => scanSplitMissing,
+      'unexpected_processing_failure' => scanStatusInterrupted,
+      'unauthorized' => scanUnauthorized,
+      'conflict' || 'idempotency_conflict' => scanKeyConflict,
+      'network' || 'timeout' => apiNetwork,
+      'forbidden' => apiForbidden,
+      'redirect' => apiRedirect,
+      'malformedResponse' => apiMalformed,
+      'server' => detail ?? apiServer,
+      'too_large' || 'payload_too_large' => apiTooLarge,
+      'invalid_local_upload' => scanInvalidUpload,
+      final code => stageFailure(code) ?? detail ?? scanUploadFailed,
+    };
+  }
 }

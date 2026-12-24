@@ -249,7 +249,6 @@ final class UploadCoordinator extends ChangeNotifier {
         upload,
         state: 'uploadFailed',
         code: 'payload_missing_or_changed',
-        message: 'The staged document is missing or changed.',
       );
       return;
     }
@@ -259,12 +258,7 @@ final class UploadCoordinator extends ChangeNotifier {
       try {
         storedOcr = await _store.readOcr(upload);
       } on QueueStageException catch (error) {
-        await _terminalFailure(
-          upload,
-          state: 'uploadFailed',
-          code: error.code,
-          message: error.message,
-        );
+        await _terminalFailure(upload, state: 'uploadFailed', code: error.code);
         return;
       }
     }
@@ -323,7 +317,6 @@ final class UploadCoordinator extends ChangeNotifier {
         upload,
         uploadAttempt: attempt,
         code: 'unexpected_upload_failure',
-        message: 'The upload stopped unexpectedly and will be tried again.',
       );
     } finally {
       if (identical(_abortUpload, abort)) _abortUpload = null;
@@ -424,7 +417,6 @@ final class UploadCoordinator extends ChangeNotifier {
         upload,
         state: 'processingFailed',
         code: 'missing_server_document',
-        message: 'The accepted upload is missing its Suchi document id.',
       );
       return;
     }
@@ -441,11 +433,7 @@ final class UploadCoordinator extends ChangeNotifier {
           code: id == documentId
               ? 'server_processing_failed'
               : 'split_processing_failed',
-          message:
-              task.lastError ??
-              (id == documentId
-                  ? 'Suchi could not process the document.'
-                  : 'Suchi could not process a split document.'),
+          message: task.lastError,
           serverTaskId: task.id,
         );
         return false;
@@ -485,7 +473,6 @@ final class UploadCoordinator extends ChangeNotifier {
           upload,
           state: 'processingFailed',
           code: 'split_documents_missing',
-          message: 'The split documents are no longer available.',
         );
         return;
       }
@@ -510,7 +497,6 @@ final class UploadCoordinator extends ChangeNotifier {
         upload,
         uploadAttempt: upload.attemptCount,
         code: 'unexpected_processing_failure',
-        message: 'The server status check stopped unexpectedly and will retry.',
       );
     }
   }
@@ -603,7 +589,7 @@ final class UploadCoordinator extends ChangeNotifier {
           bytesSent: const Value(0),
           nextAttemptAtMs: const Value(null),
           lastErrorCode: const Value('unauthorized'),
-          lastErrorMessage: const Value('Pair this device to continue.'),
+          lastErrorMessage: const Value(null),
           requestId: Value(error.requestId),
           updatedAtMs: Value(nowMs),
         ),
@@ -613,12 +599,25 @@ final class UploadCoordinator extends ChangeNotifier {
       unawaited(_onUnauthorized(error).onError((_, _) {}));
       return;
     }
+    // Only server detail is user-facing. A later session (or locale) can
+    // render local failures from the code without retaining English copy.
+    final code =
+        error.code ??
+        switch (error.statusCode) {
+          413 => 'too_large',
+          null when error.kind == ApiFailureKind.rejected =>
+            'invalid_local_upload',
+          _ => error.kind.name,
+        };
+    final detail = error.statusCode != null || error.code != null
+        ? error.message
+        : null;
     if (_isRetryable(error)) {
       await _scheduleRetry(
         upload,
         uploadAttempt: uploadAttempt,
-        code: error.code ?? error.kind.name,
-        message: error.message,
+        code: code,
+        message: detail,
         requestId: error.requestId,
         retryAfter: error.retryAfter,
       );
@@ -629,10 +628,8 @@ final class UploadCoordinator extends ChangeNotifier {
       state: upload.state == 'processingServer'
           ? 'processingFailed'
           : 'uploadFailed',
-      code: error.code ?? error.kind.name,
-      message: error.kind == ApiFailureKind.conflict
-          ? 'This request key conflicts with an earlier upload. Stage it again to create a new key.'
-          : error.message,
+      code: code,
+      message: detail,
       requestId: error.requestId,
     );
   }
@@ -641,7 +638,7 @@ final class UploadCoordinator extends ChangeNotifier {
     ScanUpload upload, {
     required int uploadAttempt,
     required String code,
-    required String message,
+    String? message,
     String? requestId,
     Duration? retryAfter,
   }) async {
@@ -676,7 +673,7 @@ final class UploadCoordinator extends ChangeNotifier {
     ScanUpload upload, {
     required String state,
     required String code,
-    required String message,
+    String? message,
     String? requestId,
     int? serverTaskId,
   }) async {

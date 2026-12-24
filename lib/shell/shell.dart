@@ -19,6 +19,7 @@ import '../documents/documents_screen.dart';
 import '../documents/jd_category_store.dart';
 import '../folders/folders_screen.dart';
 import '../inbox/inbox_screen.dart';
+import '../l10n/l10n.dart';
 import '../more/more_screen.dart';
 import '../offline/offline_document_store.dart';
 import '../scan/capture_mode_picker.dart';
@@ -408,18 +409,16 @@ class _SuchiShellState extends State<SuchiShell> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Open sensitive document?'),
-          content: const Text(
-            'The document will be handed to another app and may remain visible there.',
-          ),
+          title: Text(context.l10n.shellOpenSensitive),
+          content: Text(context.l10n.shellHandoffWarning),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Open'),
+              child: Text(context.l10n.open),
             ),
           ],
         ),
@@ -435,11 +434,8 @@ class _SuchiShellState extends State<SuchiShell> {
       );
     } catch (_) {
       if (!mounted || _currentIdentity != identity) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('The offline document could not be opened.'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.shellOpenFailed)));
     }
   }
 
@@ -946,13 +942,13 @@ class _EmptyDocumentPane extends StatelessWidget {
               Icon(Icons.description_outlined, size: 40, color: colors.muted),
               const SizedBox(height: 12),
               Text(
-                'Select a document',
+                context.l10n.selectDocument,
                 style: Theme.of(context).textTheme.titleMedium,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 4),
               Text(
-                'Its preview and details will stay beside the list.',
+                context.l10n.shellPreviewHint,
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: colors.muted),
                 textAlign: TextAlign.center,
@@ -1005,7 +1001,7 @@ class _ActivityBar extends StatelessWidget {
   final bool unavailable;
   final VoidCallback onView;
 
-  _Activity? _activity() {
+  _Activity? _activity(AppLocalizations l10n) {
     ScanUpload? uploading;
     var queued = 0;
     var processing = 0;
@@ -1043,11 +1039,9 @@ class _ActivityBar extends StatelessWidget {
     }
     final summary = importer.lastSummary;
     final importIssues = (summary?.failed ?? 0) + (summary?.rejected ?? 0);
-    final importAttention = importIssues > 0 || importer.errorMessage != null;
+    final importAttention = importIssues > 0 || importer.error != null;
     final attentionCount =
         failed + (importIssues > 0 ? importIssues : (importAttention ? 1 : 0));
-    String documents(int count) =>
-        '$count ${count == 1 ? 'document' : 'documents'}';
     _Activity describe(
       String phase,
       String title,
@@ -1061,10 +1055,11 @@ class _ActivityBar extends StatelessWidget {
       bool includeAttention = true,
     }) {
       final extras = <String>[
-        if (includeQueued && queued > 0) '$queued queued',
-        if (includeProcessing && processing > 0) '$processing processing',
+        if (includeQueued && queued > 0) l10n.activityQueuedCount(queued),
+        if (includeProcessing && processing > 0)
+          l10n.activityProcessingCount(processing),
         if (includeAttention && attentionCount > 0)
-          '$attentionCount ${attentionCount == 1 ? 'item needs' : 'items need'} attention',
+          l10n.activityAttentionCount(attentionCount),
       ];
       return _Activity(
         phase: phase,
@@ -1081,16 +1076,16 @@ class _ActivityBar extends StatelessWidget {
       if (offlineDocuments.savingFinishing) {
         return describe(
           'finishingOffline',
-          'Finishing offline copy',
-          'Verifying the protected file',
+          l10n.activityFinishingCopy,
+          l10n.activityVerifyingCopy,
           Icons.download_for_offline_outlined,
           working: true,
         );
       }
       return describe(
         'savingOffline',
-        'Saving offline copy',
-        'Keep Suchi Companion open',
+        l10n.activitySavingCopy,
+        l10n.activityKeepOpen,
         Icons.download_for_offline_outlined,
         working: true,
         progress: offlineDocuments.savingProgress,
@@ -1100,8 +1095,8 @@ class _ActivityBar extends StatelessWidget {
     if (unavailable) {
       return describe(
         'unavailable',
-        'Upload activity unavailable',
-        'Open the queue to review saved documents',
+        l10n.activityUnavailable,
+        l10n.activityOpenQueue,
         Icons.error_outline,
         attention: true,
       );
@@ -1111,16 +1106,16 @@ class _ActivityBar extends StatelessWidget {
       if (row.byteSize > 0 && row.bytesSent >= row.byteSize) {
         return describe(
           'finishing',
-          'Finishing upload',
-          'Waiting for Suchi to accept the file',
+          l10n.activityFinishingUpload,
+          l10n.activityWaitingForServer,
           Icons.cloud_upload_outlined,
           working: true,
         );
       }
       return describe(
         'uploading',
-        'Uploading 1 document',
-        'Keep Suchi Companion open',
+        l10n.activityUploading,
+        l10n.activityKeepOpen,
         Icons.cloud_upload_outlined,
         working: true,
         progress: row.byteSize > 0
@@ -1131,8 +1126,8 @@ class _ActivityBar extends StatelessWidget {
     if (importer.phase == ShareImportPhase.staging) {
       return describe(
         'staging',
-        'Preparing shared documents',
-        'Saving securely on this device',
+        l10n.activityImporting,
+        l10n.activitySavingShare,
         Icons.save_alt,
         working: true,
       );
@@ -1141,8 +1136,8 @@ class _ActivityBar extends StatelessWidget {
       final pending = queued + processing + (uploading == null ? 0 : 1);
       return describe(
         'paused',
-        'Uploads paused',
-        '${documents(pending)} pending',
+        l10n.activityPaused,
+        l10n.activityPending(pending),
         Icons.pause_circle_outline,
         includeQueued: false,
         includeProcessing: false,
@@ -1151,16 +1146,16 @@ class _ActivityBar extends StatelessWidget {
     if (processing > 0 && processingRetry) {
       return describe(
         'processingRetry',
-        'Waiting to check processing',
-        'File uploaded; status check will retry',
+        l10n.activityChecking,
+        l10n.activityRetryStatus,
         Icons.schedule,
       );
     }
     if (processing > 0 && processing == paused) {
       return describe(
         'paused',
-        'Processing paused',
-        '${documents(processing)} uploaded · Waiting for Suchi',
+        l10n.processingPaused,
+        l10n.activityUploaded(processing),
         Icons.pause_circle_outline,
         includeProcessing: false,
       );
@@ -1168,12 +1163,12 @@ class _ActivityBar extends StatelessWidget {
     if (processing > 0) {
       return describe(
         'processing',
-        'Processing ${documents(processing)}',
+        l10n.activityProcessing(processing),
         switch (processing == 1 ? stage : null) {
-          UploadProcessing.reading => 'Uploaded · Reading document',
-          UploadProcessing.classifying => 'Uploaded · Classifying document',
-          UploadProcessing.waiting => 'Uploaded · Waiting for Suchi',
-          _ => 'Uploaded · Processing in Suchi',
+          UploadProcessing.reading => l10n.activityReading,
+          UploadProcessing.classifying => l10n.activityClassifying,
+          UploadProcessing.waiting => l10n.activityWaiting,
+          _ => l10n.activityProcessingStatus,
         },
         Icons.hourglass_top,
         working: true,
@@ -1183,8 +1178,8 @@ class _ActivityBar extends StatelessWidget {
     if (importer.phase == ShareImportPhase.checking) {
       return describe(
         'checking',
-        'Checking for shared documents',
-        'Reading shared files from this device',
+        l10n.activityCheckingShare,
+        l10n.activityReadingShare,
         Icons.file_download_outlined,
         working: true,
       );
@@ -1192,8 +1187,8 @@ class _ActivityBar extends StatelessWidget {
     if (failed > 0) {
       return describe(
         'failed',
-        'Uploads need attention',
-        '$attentionCount ${attentionCount == 1 ? 'item needs' : 'items need'} attention',
+        l10n.activityAttention,
+        l10n.activityAttentionCount(attentionCount),
         Icons.error_outline,
         attention: true,
         includeAttention: false,
@@ -1202,8 +1197,8 @@ class _ActivityBar extends StatelessWidget {
     if (importAttention) {
       return describe(
         'importAttention',
-        'Shared import needs attention',
-        'Some shared files could not be prepared',
+        l10n.activityImportAttention,
+        l10n.activityImportFailed,
         Icons.warning_amber_rounded,
         attention: true,
         includeAttention: false,
@@ -1212,8 +1207,8 @@ class _ActivityBar extends StatelessWidget {
     if (unassigned > 0) {
       return describe(
         'unassigned',
-        '${documents(unassigned)} ${unassigned == 1 ? 'needs' : 'need'} an account',
-        'Choose Upload here in the queue',
+        l10n.activityUnassigned(unassigned),
+        l10n.activityChooseAccount,
         Icons.person_add_alt,
         attention: true,
       );
@@ -1221,16 +1216,16 @@ class _ActivityBar extends StatelessWidget {
     if (queued > 0 && queuedRetry) {
       return describe(
         'queuedRetry',
-        'Waiting to retry',
-        'Saved on this device',
+        l10n.scanWaitingToRetry,
+        l10n.activitySaved,
         Icons.schedule,
       );
     }
     if (queued > 0) {
       return describe(
         'queued',
-        '${documents(queued)} queued',
-        'Saved on this device',
+        l10n.activityQueued(queued),
+        l10n.activitySaved,
         Icons.cloud_upload_outlined,
         includeQueued: false,
       );
@@ -1241,7 +1236,8 @@ class _ActivityBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
-    final activity = _activity();
+    final l10n = context.l10n;
+    final activity = _activity(l10n);
     final duration = SuchiMotion.standard(context);
     final reverseDuration = duration == Duration.zero
         ? Duration.zero
@@ -1257,14 +1253,18 @@ class _ActivityBar extends StatelessWidget {
         activity?.phase == 'finishingOffline';
     final detail = activity?.progress == null
         ? activity?.detail
-        : '${(activity!.progress! * 100).floor()}% '
-              '${offlineSaving ? 'downloaded' : 'sent'} · ${activity.detail}';
+        : (offlineSaving ? l10n.activityDownloaded : l10n.activitySent)(
+            (activity!.progress! * 100).floor(),
+            activity.detail,
+          );
     final view = activity == null
         ? null
         : TextButton(
             onPressed: offlineSaving ? offlineDocuments.cancelPending : onView,
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: Text(offlineSaving ? 'Cancel' : 'View'),
+            child: Text(
+              offlineSaving ? context.l10n.cancel : context.l10n.shellView,
+            ),
           );
     final child = AnimatedSwitcher(
       duration: duration,
@@ -1459,9 +1459,9 @@ class _SuchiRail extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (!offlineOnly)
-                item('Inbox', const Icon(Icons.inbox_outlined), 0),
+                item(context.l10n.inbox, const Icon(Icons.inbox_outlined), 0),
               item(
-                'Documents',
+                context.l10n.documents,
                 const Icon(Icons.folder_outlined),
                 offlineOnly ? 0 : 1,
               ),
@@ -1478,8 +1478,9 @@ class _SuchiRail extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!offlineOnly) item('Search', const _DocumentSearchIcon(), 3),
-              item('More', const Icon(Icons.more_horiz), 4),
+              if (!offlineOnly)
+                item(context.l10n.search, const _DocumentSearchIcon(), 3),
+              item(context.l10n.more, const Icon(Icons.more_horiz), 4),
             ],
           ),
         ),
@@ -1530,7 +1531,7 @@ class _SuchiDock extends StatelessWidget {
                       if (!offlineOnly)
                         Expanded(
                           child: _DockItem(
-                            label: 'Inbox',
+                            label: context.l10n.inbox,
                             icon: const Icon(Icons.inbox_outlined),
                             selected: selected == 0,
                             onTap: () => onSelected(0),
@@ -1538,7 +1539,7 @@ class _SuchiDock extends StatelessWidget {
                         ),
                       Expanded(
                         child: _DockItem(
-                          label: 'Documents',
+                          label: context.l10n.documents,
                           icon: const Icon(Icons.folder_outlined),
                           selected: selected == (offlineOnly ? 0 : 1),
                           onTap: () => onSelected(offlineOnly ? 0 : 1),
@@ -1548,7 +1549,7 @@ class _SuchiDock extends StatelessWidget {
                       if (!offlineOnly)
                         Expanded(
                           child: _DockItem(
-                            label: 'Search',
+                            label: context.l10n.search,
                             icon: const _DocumentSearchIcon(),
                             selected: selected == 3,
                             onTap: () => onSelected(3),
@@ -1556,7 +1557,7 @@ class _SuchiDock extends StatelessWidget {
                         ),
                       Expanded(
                         child: _DockItem(
-                          label: 'More',
+                          label: context.l10n.more,
                           icon: const Icon(Icons.more_horiz),
                           selected: selected == 4,
                           onTap: () => onSelected(4),
@@ -1697,16 +1698,26 @@ class _DockItem extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              AnimatedDefaultTextStyle(
-                duration: duration,
-                curve: Curves.easeOutCubic,
-                style: TextStyle(
-                  fontFamily: Theme.of(context).textTheme.bodySmall?.fontFamily,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+              Flexible(
+                child: AnimatedDefaultTextStyle(
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  style: TextStyle(
+                    fontFamily: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.fontFamily,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                child: Text(label, textAlign: TextAlign.center, maxLines: 2),
               ),
             ],
           ),
@@ -1748,15 +1759,19 @@ class _ScanDockButtonState extends State<ScanDockButton> {
   @override
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
+    final action = widget.mode == CaptureMode.photo
+        ? context.l10n.takePhoto
+        : context.l10n.scanDocument;
     return Semantics(
       button: true,
       excludeSemantics: true,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress == null ? null : _longPress,
-      hint: widget.onLongPress == null ? null : 'Touch and hold to choose Scanner or Photo, then tap a mode to capture',
+      hint: widget.onLongPress == null ? null : context.l10n.shellCameraHint,
       selected: widget.selected,
-      label:
-          '${widget.mode == CaptureMode.photo ? 'Take photo' : 'Scan document'}${widget.pendingCount == 0 ? '' : ', ${widget.pendingCount} queued'}',
+      label: widget.pendingCount == 0
+          ? action
+          : context.l10n.shellCaptureQueue(action, widget.pendingCount),
       child: InkWell(
         borderRadius: BorderRadius.circular(26),
         onTap: widget.onTap,

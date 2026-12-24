@@ -9,10 +9,11 @@ import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/account_identity.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../scan/storage_protection.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/suchi_widgets.dart';
 import 'calendar_export.dart';
+import 'document_export_labels.dart';
 import 'document_files.dart';
 
 class DocumentCalendarSheet extends StatefulWidget {
@@ -39,7 +40,7 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
   List<ReviewedDate> _dates = const [];
   ReviewedDate? _selected;
   CalendarReminder _reminder = CalendarReminder.none;
-  String? _error;
+  LocalizedMessage? _error;
   bool _busy = true;
   bool _writing = false;
 
@@ -112,11 +113,8 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
     }
     _selected = null;
     _dates = const [];
-    _error = friendlyApiMessage(
-      error,
-      fallback:
-          'Could not verify these dates. Reopen the document and try again.',
-    );
+    _error = (l10n) =>
+        l10n.apiMessage(error, fallback: l10n.detailCalendarVerifyError);
   }
 
   Future<void> _export({required bool share}) async {
@@ -129,7 +127,7 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
     try {
       // The sheet may have stayed open across a permission or metadata change.
       final dates = await widget.client.reviewedDates(widget.document);
-      if (!_current) return;
+      if (!mounted || !_current) return;
       if (!dates.any(
         (item) =>
             item.id == date.id &&
@@ -140,11 +138,14 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
       )) {
         _selected = null;
         _dates = const [];
-        _error = 'This date or document changed. Reload the dates to continue.';
+        _error = (l10n) => l10n.detailCalendarChanged;
         return;
       }
+      final l10n = context.l10n;
       final calendar = CalendarFile(
         event: date,
+        summary: l10n.calendarEventTitle(date),
+        description: l10n.detailCalendarDescription,
         origin: widget.client.origin,
         systemCode: widget.session.user!.systemCode,
         reminder: _reminder,
@@ -157,13 +158,13 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
     } on ApiException catch (error) {
       if (_current) _failed(error);
     } on StorageCapacityException {
-      _error = StorageCapacityException.message;
+      _error = (l10n) => l10n.storageFull;
     } on FileSystemException {
-      _error = 'Could not save the calendar file. Check device storage and try again.';
+      _error = (l10n) => l10n.detailCalendarSaveError;
     } on PlatformException catch (error) {
-      _error = error.code == 'viewer_unavailable'
-          ? 'No app can open this event. Try sharing the file instead.'
-          : 'Could not open the calendar file. Try again.';
+      _error = (l10n) => error.code == 'viewer_unavailable'
+          ? l10n.detailCalendarViewerMissing
+          : l10n.detailCalendarOpenError;
     } finally {
       _writing = false;
       if (_current) setState(() => _busy = false);
@@ -174,11 +175,21 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme;
     final selected = _selected;
-    final format = DateFormat.yMMMd(
-      Localizations.localeOf(context).toLanguageTag(),
+    final l10n = context.l10n;
+    final format = DateFormat.yMMMd(l10n.localeName);
+    String label(ReviewedDate date) => l10n.detailCalendarDate(
+      l10n.dateRole(date.role),
+      format.format(date.date),
     );
-    String label(ReviewedDate date) =>
-        '${date.roleLabel} · ${format.format(date.date)}';
+    String reminderLabel(CalendarReminder reminder) => switch (reminder) {
+      CalendarReminder.none => l10n.detailCalendarNoReminder,
+      CalendarReminder.onDay => l10n.detailCalendarReminderOnDay,
+      CalendarReminder.day => l10n.detailCalendarReminderDays(1),
+      CalendarReminder.week => l10n.detailCalendarReminderDays(7),
+      CalendarReminder.thirtyDays => l10n.detailCalendarReminderDays(30),
+      CalendarReminder.sixtyDays => l10n.detailCalendarReminderDays(60),
+      CalendarReminder.ninetyDays => l10n.detailCalendarReminderDays(90),
+    };
     return PopScope<void>(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop && _writing) widget.files.cancelPending();
@@ -194,7 +205,7 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
                   children: [
                     Expanded(
                       child: Text(
-                        'Add to calendar',
+                        l10n.detailCalendarAdd,
                         style: style.headlineSmall,
                       ),
                     ),
@@ -204,16 +215,13 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
                 const SizedBox(height: 12),
                 if (_error case final error?) ...[
                   Text(
-                    error,
+                    error(l10n),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
                   if (selected == null)
-                    OutlinedButton(
-                      onPressed: _load,
-                      child: const Text('Retry'),
-                    ),
+                    OutlinedButton(onPressed: _load, child: Text(l10n.retry)),
                 ],
                 if (selected != null) ...[
                   Text(selected.title, style: style.titleMedium),
@@ -226,8 +234,8 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
                       isExpanded: true,
                       itemHeight: null,
                       borderRadius: BorderRadius.circular(14),
-                      decoration: const InputDecoration(
-                        labelText: 'Reviewed date',
+                      decoration: InputDecoration(
+                        labelText: l10n.detailCalendarReviewedDate,
                       ),
                       items: [
                         for (final date in _dates)
@@ -249,12 +257,14 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
                     isExpanded: true,
                     itemHeight: null,
                     borderRadius: BorderRadius.circular(14),
-                    decoration: const InputDecoration(labelText: 'Reminder'),
+                    decoration: InputDecoration(
+                      labelText: l10n.detailCalendarReminder,
+                    ),
                     items: [
                       for (final option in CalendarReminder.values)
                         DropdownMenuItem(
                           value: option,
-                          child: Text(option.label),
+                          child: Text(reminderLabel(option)),
                         ),
                     ],
                     onChanged: _busy
@@ -266,29 +276,23 @@ class _DocumentCalendarSheetState extends State<DocumentCalendarSheet>
                           },
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    'One all-day event with the title, date and private document link. '
-                    'Your calendar provider may keep a copy. Changes in Suchi won’t sync.',
-                    style: style.bodySmall,
-                  ),
+                  Text(l10n.detailCalendarPrivacy, style: style.bodySmall),
                   const SizedBox(height: 16),
                   if (Platform.isAndroid) ...[
                     FilledButton.icon(
                       onPressed: _busy ? null : () => _export(share: false),
                       icon: const Icon(Icons.event_outlined),
-                      label: const Text('Open .ics'),
+                      label: Text(l10n.detailCalendarOpen),
                     ),
                     const SizedBox(height: 8),
                   ],
                   FilledButton.tonalIcon(
                     onPressed: _busy ? null : () => _export(share: true),
                     icon: const Icon(Icons.ios_share_outlined),
-                    label: const Text('Share .ics'),
+                    label: Text(l10n.detailCalendarShare),
                   ),
                 ] else if (!_busy && _error == null)
-                  const Text(
-                    'No reviewed dates with an exact day on this document.',
-                  ),
+                  Text(l10n.detailCalendarEmpty),
                 if (_busy) const LinearProgressIndicator(),
               ],
             ),

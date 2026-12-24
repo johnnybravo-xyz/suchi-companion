@@ -3,104 +3,11 @@ import 'package:flutter/material.dart';
 import '../api/api_error.dart';
 import '../api/suchi_client.dart';
 import '../auth/session_controller.dart';
+import '../l10n/document_languages.dart';
+import '../l10n/l10n.dart';
 import '../theme/suchi_theme.dart';
 import 'adaptive_layout.dart';
 import 'suchi_widgets.dart';
-
-// Common document languages, not a whitelist. Only label exact ISO codes;
-// server plugins and OCR models can supply other identifiers.
-const _languages = {
-  'af': ('Afrikaans', 'afr'),
-  'sq': ('Albanian', 'sqi'),
-  'am': ('Amharic', 'amh'),
-  'ar': ('Arabic', 'ara'),
-  'hy': ('Armenian', 'hye'),
-  'as': ('Assamese', 'asm'),
-  'az': ('Azerbaijani', 'aze'),
-  'eu': ('Basque', 'eus'),
-  'be': ('Belarusian', 'bel'),
-  'bn': ('Bengali', 'ben'),
-  'bs': ('Bosnian', 'bos'),
-  'bg': ('Bulgarian', 'bul'),
-  'my': ('Burmese', 'mya'),
-  'ca': ('Catalan', 'cat'),
-  'zh': ('Chinese', 'zho'),
-  'hr': ('Croatian', 'hrv'),
-  'cs': ('Czech', 'ces'),
-  'da': ('Danish', 'dan'),
-  'nl': ('Dutch', 'nld'),
-  'en': ('English', 'eng'),
-  'et': ('Estonian', 'est'),
-  'fil': ('Filipino', 'fil'),
-  'fi': ('Finnish', 'fin'),
-  'fr': ('French', 'fra'),
-  'gl': ('Galician', 'glg'),
-  'ka': ('Georgian', 'kat'),
-  'de': ('German', 'deu'),
-  'el': ('Greek', 'ell'),
-  'gu': ('Gujarati', 'guj'),
-  'he': ('Hebrew', 'heb'),
-  'hi': ('Hindi', 'hin'),
-  'hu': ('Hungarian', 'hun'),
-  'is': ('Icelandic', 'isl'),
-  'id': ('Indonesian', 'ind'),
-  'ga': ('Irish', 'gle'),
-  'it': ('Italian', 'ita'),
-  'ja': ('Japanese', 'jpn'),
-  'kn': ('Kannada', 'kan'),
-  'ks': ('Kashmiri', 'kas'),
-  'kk': ('Kazakh', 'kaz'),
-  'km': ('Khmer', 'khm'),
-  'kok': ('Konkani', 'kok'),
-  'ko': ('Korean', 'kor'),
-  'lo': ('Lao', 'lao'),
-  'la': ('Latin', 'lat'),
-  'lv': ('Latvian', 'lav'),
-  'lt': ('Lithuanian', 'lit'),
-  'mk': ('Macedonian', 'mkd'),
-  'mai': ('Maithili', 'mai'),
-  'ms': ('Malay', 'msa'),
-  'ml': ('Malayalam', 'mal'),
-  'mr': ('Marathi', 'mar'),
-  'mn': ('Mongolian', 'mon'),
-  'ne': ('Nepali', 'nep'),
-  'no': ('Norwegian', 'nor'),
-  'or': ('Odia', 'ori'),
-  'fa': ('Persian', 'fas'),
-  'pl': ('Polish', 'pol'),
-  'pt': ('Portuguese', 'por'),
-  'pa': ('Punjabi', 'pan'),
-  'ro': ('Romanian', 'ron'),
-  'ru': ('Russian', 'rus'),
-  'sa': ('Sanskrit', 'san'),
-  'sr': ('Serbian', 'srp'),
-  'sd': ('Sindhi', 'snd'),
-  'si': ('Sinhala', 'sin'),
-  'sk': ('Slovak', 'slk'),
-  'sl': ('Slovenian', 'slv'),
-  'es': ('Spanish', 'spa'),
-  'sw': ('Swahili', 'swa'),
-  'sv': ('Swedish', 'swe'),
-  'ta': ('Tamil', 'tam'),
-  'te': ('Telugu', 'tel'),
-  'th': ('Thai', 'tha'),
-  'bo': ('Tibetan', 'bod'),
-  'tr': ('Turkish', 'tur'),
-  'uk': ('Ukrainian', 'ukr'),
-  'ur': ('Urdu', 'urd'),
-  'uz': ('Uzbek', 'uzb'),
-  'vi': ('Vietnamese', 'vie'),
-  'cy': ('Welsh', 'cym'),
-};
-
-final _shortCodes = {
-  for (final language in _languages.entries) language.value.$2: language.key,
-};
-
-String languageLabel(String code) {
-  final name = _languages[_shortCodes[code] ?? code]?.$1;
-  return name == null ? code : '$name ($code)';
-}
 
 Future<String?> showLanguagePicker(
   BuildContext context, {
@@ -196,9 +103,9 @@ class _LanguagePickerState extends State<_LanguagePicker> {
               children: [
                 Expanded(
                   child: TextField(
-                    decoration: const InputDecoration(
-                      labelText: 'Language name or code',
-                      prefixIcon: Icon(Icons.search),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.languageSearch,
+                      prefixIcon: const Icon(Icons.search),
                     ),
                     autocorrect: false,
                     enableSuggestions: false,
@@ -218,16 +125,14 @@ class _LanguagePickerState extends State<_LanguagePicker> {
   );
 
   Widget _choices() {
+    final l10n = context.l10n;
     if (_error case final error?) {
       return ListView(
         children: [
           InlineError(
             message: error.statusCode == 404
-                ? 'Language filters are unavailable on this server.'
-                : friendlyApiMessage(
-                    error,
-                    fallback: 'Could not load languages.',
-                  ),
+                ? l10n.languageUnavailable
+                : l10n.apiMessage(error, fallback: l10n.languageLoadFailed),
             onRetry: error.statusCode == 404 ? null : _load,
           ),
         ],
@@ -236,8 +141,8 @@ class _LanguagePickerState extends State<_LanguagePicker> {
     if (widget.archiveOnly && _counts == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    final codes = _counts?.keys ?? _languages.keys;
-    final exact = _shortCodes[_query] ?? _query;
+    final codes = _counts?.keys ?? documentLanguages.keys;
+    final exact = documentShortCodes[_query] ?? _query;
     final matches = <String>[
       if (codes.contains(exact) ||
           (!widget.archiveOnly && RegExp(r'^[a-z]{2,3}$').hasMatch(exact)))
@@ -246,7 +151,7 @@ class _LanguagePickerState extends State<_LanguagePicker> {
         if (code != exact &&
             (_query.isEmpty ||
                 code.startsWith(_query) ||
-                languageLabel(code).toLowerCase().contains(_query)))
+                l10n.languageLabel(code).toLowerCase().contains(_query)))
           code,
     ];
     if (matches.isEmpty) {
@@ -255,9 +160,9 @@ class _LanguagePickerState extends State<_LanguagePicker> {
           Text(
             widget.archiveOnly
                 ? codes.isEmpty
-                      ? 'No document languages found.'
-                      : 'No matching languages.'
-                : 'Search by name or enter a two- or three-letter language code.',
+                      ? l10n.languageEmpty
+                      : l10n.languageNoMatch
+                : l10n.languageHelp,
           ),
         ],
       );
@@ -272,13 +177,11 @@ class _LanguagePickerState extends State<_LanguagePicker> {
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           title: Text(
-            count == null && !_languages.containsKey(code)
-                ? 'Use code “$code”'
-                : languageLabel(code),
+            count == null && !documentLanguages.containsKey(code)
+                ? l10n.languageCode(code)
+                : l10n.languageLabel(code),
           ),
-          subtitle: count == null
-              ? null
-              : Text(count == 1 ? '1 document' : '$count documents'),
+          subtitle: count == null ? null : Text(l10n.documentCount(count)),
           trailing: selected ? const Icon(Icons.check) : null,
           selected: selected,
           onTap: selected && !widget.archiveOnly

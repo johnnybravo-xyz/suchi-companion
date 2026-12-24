@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,7 +11,9 @@ import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/server_origin.dart';
 import 'package:suchi_companion/detail/calendar_export.dart';
+import 'package:suchi_companion/detail/document_export_labels.dart';
 import 'package:suchi_companion/detail/document_files.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/scan/storage_protection.dart';
 
 class _Capacity implements StorageCapacity {
@@ -26,6 +29,10 @@ class _Capacity implements StorageCapacity {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late AppLocalizations l10n;
+  setUpAll(() async {
+    l10n = await AppLocalizations.delegate.load(const Locale('en'));
+  });
   final document = DocumentDetail.fromJson(
     jsonDecode(
       File('test/fixtures/api/v1/document-detail.json').readAsStringSync(),
@@ -51,6 +58,8 @@ void main() {
     CalendarReminder? reminder,
   }) => CalendarFile(
     event: event ?? date,
+    summary: l10n.calendarEventTitle(event ?? date),
+    description: l10n.detailCalendarDescription,
     origin: server ?? origin,
     systemCode: 'S02',
     reminder: reminder ?? CalendarReminder.forRole((event ?? date).role),

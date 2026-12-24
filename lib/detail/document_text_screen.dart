@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../api/api_error.dart';
 import '../api/suchi_client.dart';
 import '../auth/session_controller.dart';
+import '../l10n/l10n.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/suchi_widgets.dart';
 
@@ -108,20 +109,16 @@ class _DocumentTextScreenState extends State<DocumentTextScreen>
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
-          title: const Text('Read sensitive text?'),
-          content: Text(
-            'This document is $sensitivity. Its extracted text will be shown '
-            'on this device until you leave or background the app. '
-            'Text you choose to copy can remain in the system clipboard.',
-          ),
+          title: Text(context.l10n.detailReadSensitiveTitle),
+          content: Text(context.l10n.detailReadSensitiveWarning(sensitivity)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Reveal text'),
+              child: Text(context.l10n.detailRevealText),
             ),
           ],
         ),
@@ -165,16 +162,19 @@ class _DocumentTextScreenState extends State<DocumentTextScreen>
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Extracted text', overflow: TextOverflow.ellipsis),
+      title: Text(
+        context.l10n.detailExtractedText,
+        overflow: TextOverflow.ellipsis,
+      ),
     ),
     body: SafeArea(child: AdaptiveCenteredContent(child: _body())),
   );
 
   Widget _body() {
     if (!_sameAccount) {
-      return const Padding(
-        padding: EdgeInsets.all(20),
-        child: Text('The account changed. Reopen the document to read it.'),
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: Text(context.l10n.detailReaderAccountChanged),
       );
     }
     final text = _text;
@@ -195,9 +195,9 @@ class _DocumentTextScreenState extends State<DocumentTextScreen>
           const Center(child: CircularProgressIndicator())
         else if (error != null)
           InlineError(
-            message: friendlyApiMessage(
+            message: context.l10n.apiMessage(
               error,
-              fallback: 'Extracted text could not be loaded.',
+              fallback: context.l10n.detailTextLoadError,
             ),
             requestId: error.requestId,
             onRetry: _active ? _load : null,
@@ -205,18 +205,16 @@ class _DocumentTextScreenState extends State<DocumentTextScreen>
         else if (text == null) ...[
           Text(
             _active
-                ? 'Load text when you are ready to read it. Text is cleared when you leave or background the app.'
-                : 'Text is hidden while the app is inactive.',
+                ? context.l10n.detailTextLoadInfo
+                : context.l10n.detailTextInactive,
           ),
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _active ? _load : null,
-            child: const Text('Load text'),
+            child: Text(context.l10n.detailLoadText),
           ),
         ] else
-          const Text(
-            'No extracted text is available yet. Processing may still be running, or this document may not contain readable text.',
-          ),
+          Text(context.l10n.detailTextEmpty),
       ],
     );
   }
@@ -393,10 +391,10 @@ class _ReaderState extends State<_Reader> {
     final count = _matches?.count;
     final status = switch (count) {
       _ when query.isEmpty => null,
-      _ when query.length > _pageSize => 'Use a shorter phrase',
-      null => 'Finding…',
-      0 => 'No matches',
-      _ => '${_index + 1} of $count',
+      _ when query.length > _pageSize => context.l10n.detailFindShorter,
+      null => context.l10n.detailFinding,
+      0 => context.l10n.noMatches,
+      final int total => context.l10n.detailMatchPosition(_index + 1, total),
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -415,12 +413,12 @@ class _ReaderState extends State<_Reader> {
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     isDense: true,
-                    labelText: 'Find in text',
+                    labelText: context.l10n.detailFindInText,
                     prefixIcon: query.isEmpty ? const Icon(Icons.search) : null,
                     suffixIcon: query.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Clear find',
+                            tooltip: context.l10n.detailClearFind,
                             icon: const Icon(Icons.close),
                             onPressed: _clear,
                           ),
@@ -431,12 +429,12 @@ class _ReaderState extends State<_Reader> {
               ),
               if (query.isNotEmpty) ...[
                 IconButton(
-                  tooltip: 'Previous match',
+                  tooltip: context.l10n.detailPreviousMatch,
                   icon: const Icon(Icons.keyboard_arrow_up),
                   onPressed: _match == null ? null : () => _moveTo(_index - 1),
                 ),
                 IconButton(
-                  tooltip: 'Next match',
+                  tooltip: context.l10n.detailNextMatch,
                   icon: const Icon(Icons.keyboard_arrow_down),
                   onPressed: _match == null ? null : () => _moveTo(_index + 1),
                 ),
@@ -508,27 +506,27 @@ class _ReaderState extends State<_Reader> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Extracted text can contain recognition errors. Check the original document for accuracy.',
-                    ),
+                    Text(context.l10n.detailTextAccuracy),
                     if (pages > 1) ...[
                       const SizedBox(height: 12),
                       Wrap(
                         spacing: 12,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text('Part ${_page + 1} of $pages'),
+                          Text(
+                            context.l10n.detailPartPosition(_page + 1, pages),
+                          ),
                           OutlinedButton(
                             onPressed: _page > 0
                                 ? () => _changePage(_page - 1)
                                 : null,
-                            child: const Text('Previous'),
+                            child: Text(context.l10n.detailPrevious),
                           ),
                           OutlinedButton(
                             onPressed: _page + 1 < pages
                                 ? () => _changePage(_page + 1)
                                 : null,
-                            child: const Text('Next'),
+                            child: Text(context.l10n.next),
                           ),
                         ],
                       ),

@@ -144,13 +144,7 @@ final class DocumentFiles {
     }
   }
 
-  Future<void> shareLink({
-    required String title,
-    required Uri publicUrl,
-  }) async {
-    final normalizedTitle = title.replaceAll(RegExp(r'\s+'), ' ').trim();
-    final visibleTitle = normalizedTitle.isEmpty ? 'Document' : normalizedTitle;
-    final message = '$visibleTitle — shared with Suchi\n$publicUrl';
+  Future<void> shareLink({required String message}) async {
     if (_operation != null) {
       throw PlatformException(
         code: 'document_busy',

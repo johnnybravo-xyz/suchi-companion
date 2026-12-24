@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:suchi_companion/api/api_error.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
+import 'package:suchi_companion/detail/document_export_labels.dart';
 import 'package:suchi_companion/detail/document_files.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/scan/storage_protection.dart';
 
 void main() {
@@ -125,10 +128,13 @@ void main() {
   );
 
   test('shares a normalized Suchi link message without a file', () async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
     await files.shareLink(
-      title: '  March\n electricity\tbill  ',
-      publicUrl: Uri.parse(
-        'https://suchi.example.com/s/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      message: l10n.shareLinkText(
+        '  March\n electricity\tbill  ',
+        Uri.parse(
+          'https://suchi.example.com/s/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        ),
       ),
     );
 

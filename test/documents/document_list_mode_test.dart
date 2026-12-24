@@ -271,7 +271,10 @@ void main() {
         expect(find.textContaining('Private person'), findsNothing);
         expect(find.textContaining('Private tag'), findsNothing);
         final label = tester.getSemantics(find.byType(IndexRow)).label;
-        expect(label, contains(sensitivityLabel(sensitivity)));
+        expect(
+          label,
+          contains(sensitivity == 'restricted' ? 'Restricted' : 'Confidential'),
+        );
         expect(label, contains('Statements'));
         expect(label, isNot(contains('Private person')));
         expect(label, isNot(contains('Private tag')));

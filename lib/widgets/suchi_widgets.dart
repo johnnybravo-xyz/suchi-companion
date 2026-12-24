@@ -8,6 +8,7 @@ import '../api/suchi_client.dart';
 import '../auth/session_controller.dart';
 import '../documents/document_list_mode.dart';
 import '../documents/thumbnail_cache.dart';
+import '../l10n/l10n.dart';
 import '../more/account_sheet.dart';
 import '../theme/suchi_theme.dart';
 
@@ -26,7 +27,7 @@ void showDocumentNotice(
         content: Text(message),
         action: onUndo == null
             ? null
-            : SnackBarAction(label: 'Undo', onPressed: onUndo),
+            : SnackBarAction(label: context.l10n.undo, onPressed: onUndo),
       ),
     );
 }
@@ -239,7 +240,10 @@ class SuchiPageHeader extends StatelessWidget {
           const SizedBox(width: 12),
           if (session.user case final user?)
             IconButton(
-              tooltip: 'Account details: ${user.label} on ${user.instanceHost}',
+              tooltip: context.l10n.accountDetailsHint(
+                user.label,
+                user.instanceHost,
+              ),
               onPressed: () => showAccountDetails(context, session),
               icon: CircleAvatar(
                 radius: 15,
@@ -339,7 +343,7 @@ class InlineError extends StatelessWidget {
                   if (requestId != null) ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Request $requestId',
+                      context.l10n.requestNumber(requestId!),
                       style: SuchiTheme.monoLabel.copyWith(color: colors.muted),
                     ),
                   ],
@@ -347,7 +351,7 @@ class InlineError extends StatelessWidget {
               ),
             ),
             if (onRetry != null)
-              TextButton(onPressed: onRetry, child: const Text('Retry')),
+              TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
           ],
         ),
       ),
@@ -511,24 +515,27 @@ class IndexRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
+    final l10n = context.l10n;
     final compact = mode == DocumentListMode.compact;
     final detailed = mode == DocumentListMode.detailed;
     final metadata = detailed
-        ? _detailedMetadata(document)
+        ? _detailedMetadata(document, l10n)
         : [
             document.isSensitive
-                ? '${sensitivityLabel(document.sensitivity)} · preview hidden'
-                : documentMeta(document),
+                ? l10n.hiddenPreview(
+                    l10n.sensitivityLabel(document.sensitivity),
+                  )
+                : _documentMeta(document, l10n),
           ];
     final tags = detailed && !document.isSensitive
         ? _detailedTags(document)
         : const <String>[];
     final classification = switch (document.sensitivity) {
-      'public' => 'Public',
-      'internal' => 'Internal',
-      'confidential' => 'Confidential',
-      'restricted' => 'Restricted',
-      _ => 'Not set',
+      'public' ||
+      'internal' ||
+      'confidential' ||
+      'restricted' => l10n.sensitivityLabel(document.sensitivity),
+      _ => l10n.notSet,
     };
     final row = Semantics(
       button: true,
@@ -537,7 +544,10 @@ class IndexRow extends StatelessWidget {
       onTap: enabled ? onTap : null,
       label: [
         document.title,
-        'category ${document.jdCategoryCode ?? 'unfiled'}',
+        if (document.jdCategoryCode case final code?)
+          l10n.categoryWithCode(code)
+        else
+          l10n.unfiledCategory,
         if (document.jdCategoryName case final name?
             when name.trim().isNotEmpty)
           name,
@@ -675,14 +685,14 @@ class IndexRow extends StatelessWidget {
       enableHapticFeedback: true,
       actions: [
         _previewAction(
-          label: 'Open',
+          label: l10n.open,
           icon: CupertinoIcons.doc_text,
           isDefault: true,
           action: onTap,
         ),
         if (onFile case final file?)
           _previewAction(
-            label: 'File under…',
+            label: l10n.fileUnderMenu,
             icon: CupertinoIcons.folder,
             action: file,
           ),
@@ -721,9 +731,10 @@ class IndexRow extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final colors = SuchiColors.of(context);
+          final l10n = context.l10n;
           final details = document.isSensitive
-              ? '${sensitivityLabel(document.sensitivity)} · preview hidden'
-              : documentMeta(document);
+              ? l10n.hiddenPreview(l10n.sensitivityLabel(document.sensitivity))
+              : _documentMeta(document, l10n);
           return Material(
             color: colors.surface,
             clipBehavior: Clip.antiAlias,
@@ -791,7 +802,10 @@ class IndexRow extends StatelessWidget {
   );
 }
 
-List<String> _detailedMetadata(DocumentSummary document) {
+List<String> _detailedMetadata(
+  DocumentSummary document,
+  AppLocalizations l10n,
+) {
   final category = [
     if (document.jdAreaName case final area? when area.trim().isNotEmpty) area,
     if (document.jdCategoryName case final name? when name.trim().isNotEmpty)
@@ -803,14 +817,14 @@ List<String> _detailedMetadata(DocumentSummary document) {
       .join(', ');
   return [
     if (category.isNotEmpty) category,
-    DateFormat.yMMMd().format(
+    DateFormat.yMMMd(l10n.localeName).format(
       DateTime.fromMillisecondsSinceEpoch(
         document.createdAt * 1000,
         isUtc: true,
       ).toLocal(),
     ),
     if (document.isSensitive)
-      '${sensitivityLabel(document.sensitivity)} · preview hidden'
+      l10n.hiddenPreview(l10n.sensitivityLabel(document.sensitivity))
     else if (correspondents.isNotEmpty)
       correspondents,
   ];
@@ -947,11 +961,11 @@ String initialsFor(String value) {
   return letters.isEmpty ? 'S' : letters;
 }
 
-String documentMeta(DocumentSummary document) {
+String _documentMeta(DocumentSummary document, AppLocalizations l10n) {
   final pieces = <String>[
     ?document.jdCategoryName,
     if (document.correspondents.isNotEmpty) document.correspondents.first,
-    DateFormat.yMMMd().format(
+    DateFormat.yMMMd(l10n.localeName).format(
       DateTime.fromMillisecondsSinceEpoch(
         document.createdAt * 1000,
         isUtc: true,
@@ -961,28 +975,6 @@ String documentMeta(DocumentSummary document) {
   return pieces.join(' · ');
 }
 
-String sensitivityLabel(String value) => switch (value) {
-  'restricted' => 'Restricted',
-  'confidential' => 'Confidential',
-  _ => 'Sensitive',
-};
-
-String friendlyApiMessage(ApiException error, {required String fallback}) {
-  if (error.statusCode == 403) return 'Your token does not permit this action.';
-  if (error.statusCode == 404) return 'This document is no longer available.';
-  if (error.statusCode == 423) {
-    return 'This document is locked and cannot be changed.';
-  }
-  if (error.kind == ApiFailureKind.network ||
-      error.kind == ApiFailureKind.timeout) {
-    return 'Suchi could not be reached. Check your connection and try again.';
-  }
-  if (error.kind == ApiFailureKind.server) {
-    return 'The Suchi server is temporarily unavailable.';
-  }
-  return fallback;
-}
-
 class _SensitivePlaceholder extends StatelessWidget {
   const _SensitivePlaceholder();
 
@@ -990,7 +982,7 @@ class _SensitivePlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = SuchiColors.of(context);
     return Semantics(
-      label: 'Sensitive preview hidden',
+      label: context.l10n.sensitiveHidden,
       child: Center(
         child: Icon(Icons.lock_outline, size: 21, color: colors.ink),
       ),

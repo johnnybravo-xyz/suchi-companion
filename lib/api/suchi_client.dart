@@ -1511,7 +1511,7 @@ final class SuchiClient {
         json = null;
       }
     }
-    final error = parseApiError(json, response.statusCode);
+    final error = parseApiError(json);
     final kind = switch (response.statusCode) {
       401 => ApiFailureKind.unauthorized,
       403 => ApiFailureKind.forbidden,

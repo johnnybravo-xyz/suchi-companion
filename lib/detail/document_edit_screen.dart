@@ -5,9 +5,10 @@ import '../api/api_error.dart';
 import '../api/api_models.dart';
 import '../api/suchi_client.dart';
 import '../auth/session_controller.dart';
+import '../l10n/document_languages.dart';
+import '../l10n/l10n.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/language_picker.dart';
-import '../widgets/suchi_widgets.dart';
 
 class DocumentEditScreen extends StatefulWidget {
   const DocumentEditScreen({
@@ -40,8 +41,8 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
   bool _loadingTags = true;
   bool _saving = false;
   bool _needsReconcile = false;
-  String? _catalogError;
-  String? _error;
+  LocalizedMessage? _catalogError;
+  LocalizedMessage? _error;
 
   bool get _sameAccount =>
       widget.session.state == SessionState.signedIn &&
@@ -99,18 +100,14 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
             result.results.any(
               (tag) => !ids.add(tag.id) || !slugs.add(tag.slug),
             )) {
-          throw const ApiException(
-            kind: ApiFailureKind.malformedResponse,
-            message: 'Suchi returned an inconsistent tag catalog.',
-          );
+          _tagLoadFailed((l10n) => l10n.detailTagsInconsistent);
+          return;
         }
         tags.addAll(result.results);
         if (tags.length == count) break;
         if (tags.length > count || result.results.isEmpty) {
-          throw const ApiException(
-            kind: ApiFailureKind.malformedResponse,
-            message: 'Suchi returned an incomplete tag catalog.',
-          );
+          _tagLoadFailed((l10n) => l10n.detailTagsIncomplete);
+          return;
         }
         page++;
       }
@@ -123,11 +120,15 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
     } on ApiException catch (error) {
       if (!mounted || !_sameAccount) return;
       if (error.expiresSession) widget.session.expire(error);
-      setState(() {
-        _loadingTags = false;
-        _catalogError = friendlyApiMessage(error, fallback: error.message);
-      });
+      _tagLoadFailed((l10n) => l10n.apiMessage(error));
     }
+  }
+
+  void _tagLoadFailed(LocalizedMessage message) {
+    setState(() {
+      _loadingTags = false;
+      _catalogError = message;
+    });
   }
 
   Future<void> _reconcile() async {
@@ -182,10 +183,8 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
         if (!mounted || !_sameAccount) return;
         final tag = bySlug[slug];
         if (tag == null) {
-          throw const ApiException(
-            kind: ApiFailureKind.rejected,
-            message: 'A selected tag is no longer in the catalog. Reload tags.',
-          );
+          await _saveFailed((l10n) => l10n.detailTagUnavailable, writeStarted);
+          return;
         }
         writeStarted = true;
         await _client.changeDocumentTag(
@@ -200,10 +199,8 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
         if (!mounted || !_sameAccount) return;
         final tag = bySlug[slug];
         if (tag == null) {
-          throw const ApiException(
-            kind: ApiFailureKind.rejected,
-            message: 'A selected tag is no longer in the catalog. Reload tags.',
-          );
+          await _saveFailed((l10n) => l10n.detailTagUnavailable, writeStarted);
+          return;
         }
         writeStarted = true;
         await _client.changeDocumentTag(
@@ -222,31 +219,48 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
         widget.session.expire(error);
         return;
       }
-      var message = friendlyApiMessage(error, fallback: error.message);
-      if (writeStarted) {
-        _needsReconcile = true;
-        try {
-          await _reconcile();
-        } on ApiException catch (refreshError) {
-          if (!mounted || !_sameAccount) return;
-          if (refreshError.expiresSession) {
-            widget.session.expire(refreshError);
-            return;
-          }
-          message += ' Could not refresh current tags. Retry to reconcile before saving.';
-        }
-      }
-      if (!mounted || !_sameAccount) return;
-      setState(() => _error = message);
+      // A successful bulk request can still refuse the individual tag edit.
+      await _saveFailed(
+        (l10n) => switch (error) {
+          ApiException(statusCode: 200, code: final code?) =>
+            l10n.detailTagRefused(code),
+          _ => l10n.apiMessage(error),
+        },
+        writeStarted,
+      );
     } finally {
       if (mounted && _sameAccount) setState(() => _saving = false);
     }
   }
 
+  Future<void> _saveFailed(LocalizedMessage message, bool writeStarted) async {
+    if (writeStarted) {
+      _needsReconcile = true;
+      try {
+        await _reconcile();
+      } on ApiException catch (refreshError) {
+        if (!mounted || !_sameAccount) return;
+        if (refreshError.expiresSession) {
+          widget.session.expire(refreshError);
+          return;
+        }
+        setState(
+          () => _error = (l10n) => l10n.detailEditReconcileError(message(l10n)),
+        );
+        return;
+      }
+    }
+    if (!mounted || !_sameAccount) return;
+    setState(() => _error = message);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Edit document', overflow: TextOverflow.ellipsis),
+      title: Text(
+        context.l10n.detailEditDocument,
+        overflow: TextOverflow.ellipsis,
+      ),
     ),
     body: SafeArea(
       child: AdaptiveCenteredContent(
@@ -254,11 +268,9 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
           listenable: widget.session,
           builder: (context, _) {
             if (!_sameAccount) {
-              return const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text(
-                  'The account changed. Reopen the document to edit it.',
-                ),
+              return Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(context.l10n.detailEditAccountChanged),
               );
             }
             final bySlug = {for (final tag in _tags) tag.slug: tag};
@@ -282,18 +294,21 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                   TextFormField(
                     controller: _title,
                     enabled: !_saving,
-                    decoration: const InputDecoration(labelText: 'Title'),
+                    decoration: InputDecoration(labelText: context.l10n.title),
                     textCapitalization: TextCapitalization.sentences,
                     minLines: 1,
                     maxLines: 3,
                     validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Enter a document title.'
+                        ? context.l10n.detailTitleRequired
                         : null,
                   ),
                   const SizedBox(height: 20),
-                  Text('Tags', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    context.l10n.tags,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 8),
-                  if (_selectedTags.isEmpty) const Text('No tags assigned.'),
+                  if (_selectedTags.isEmpty) Text(context.l10n.detailTagsEmpty),
                   if (_selectedTags.isNotEmpty)
                     Wrap(
                       spacing: 8,
@@ -302,8 +317,8 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                           InputChip(
                             label: Text(bySlug[slug]?.name ?? slug),
                             deleteIcon: const Icon(Icons.close),
-                            deleteButtonTooltipMessage:
-                                'Remove ${bySlug[slug]?.name ?? slug}',
+                            deleteButtonTooltipMessage: context.l10n
+                                .detailRemoveTag(bySlug[slug]?.name ?? slug),
                             onDeleted:
                                 _saving ||
                                     _loadingTags ||
@@ -317,27 +332,27 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                       ],
                     ),
                   if (_loadingTags)
-                    const Text('Loading available tags…')
+                    Text(context.l10n.detailTagsLoading)
                   else if (_catalogError != null) ...[
-                    Text(_catalogError!),
+                    Text(_catalogError!(context.l10n)),
                     TextButton(
                       onPressed: _loadTags,
-                      child: const Text('Retry tags'),
+                      child: Text(context.l10n.detailTagsRetry),
                     ),
                   ] else ...[
                     TextField(
                       controller: _tagSearch,
                       enabled: !_saving,
                       onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Find existing tags',
-                        hintText: 'Search by name or slug',
+                      decoration: InputDecoration(
+                        labelText: context.l10n.detailTagsFind,
+                        hintText: context.l10n.detailTagsSearchHint,
                       ),
                     ),
                     if (search.isEmpty)
-                      const Text('Type to find existing tags.')
+                      Text(context.l10n.detailTagsPrompt)
                     else if (matches.isEmpty)
-                      const Text('No matching tags.'),
+                      Text(context.l10n.detailTagsNoMatches),
                     for (final tag in matches.take(20))
                       ListTile(
                         dense: true,
@@ -348,24 +363,22 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                             : () => setState(() => _selectedTags.add(tag.slug)),
                       ),
                     if (matches.length > 20)
-                      Text(
-                        'Showing 20 of ${matches.length} matches. Refine your search.',
-                      ),
+                      Text(context.l10n.detailTagMatches(matches.length)),
                   ],
                   const SizedBox(height: 20),
                   Text(
-                    'Languages',
+                    context.l10n.languages,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
                   Text(
                     setEquals(_languages, _savedLanguages)
                         ? _languagesLocked
-                              ? 'These languages were set manually.'
-                              : 'Languages are detected automatically.'
+                              ? context.l10n.detailLanguagesManual
+                              : context.l10n.detailLanguagesAuto
                         : _languages.isEmpty
-                        ? 'Save to restore automatic detection.'
-                        : 'Processing will keep your selection.',
+                        ? context.l10n.detailLanguagesRestore
+                        : context.l10n.detailLanguagesKeep,
                   ),
                   const SizedBox(height: 6),
                   Wrap(
@@ -373,16 +386,18 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                     children: [
                       for (final code in _languages)
                         InputChip(
-                          label: Text(languageLabel(code)),
-                          deleteButtonTooltipMessage:
-                              'Remove ${languageLabel(code)}',
+                          label: Text(context.l10n.languageLabel(code)),
+                          deleteButtonTooltipMessage: context.l10n
+                              .detailRemoveLanguage(
+                                context.l10n.languageLabel(code),
+                              ),
                           onDeleted: _saving
                               ? null
                               : () => setState(() => _languages.remove(code)),
                         ),
                       ActionChip(
                         avatar: const Icon(Icons.add, size: 18),
-                        label: const Text('Add language'),
+                        label: Text(context.l10n.detailAddLanguage),
                         onPressed: _saving ? null : _addLanguage,
                       ),
                     ],
@@ -394,7 +409,7 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                         onPressed: _saving
                             ? null
                             : () => setState(_languages.clear),
-                        child: const Text('Use automatic detection'),
+                        child: Text(context.l10n.detailUseAuto),
                       ),
                     ),
                   if (_error != null) ...[
@@ -402,7 +417,7 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        _error!,
+                        _error!(context.l10n),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
@@ -418,7 +433,11 @@ class _DocumentEditScreenState extends State<DocumentEditScreen> {
                                 (_loadingTags || _catalogError != null))
                         ? null
                         : _save,
-                    child: Text(_saving ? 'Saving…' : 'Save changes'),
+                    child: Text(
+                      _saving
+                          ? context.l10n.detailSaving
+                          : context.l10n.detailSaveChanges,
+                    ),
                   ),
                 ],
               ),

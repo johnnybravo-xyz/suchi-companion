@@ -11,24 +11,27 @@ import '../auth/session_controller.dart';
 import '../documents/jd_category_store.dart';
 import '../documents/jd_index.dart';
 import '../documents/thumbnail_cache.dart';
+import '../l10n/document_languages.dart';
+import '../l10n/l10n.dart';
 import '../offline/offline_document_store.dart';
+import '../scan/storage_protection.dart';
 import '../theme/suchi_theme.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/language_picker.dart';
 import '../widgets/suchi_widgets.dart';
 import 'document_calendar_sheet.dart';
+import 'document_export_labels.dart';
 import 'document_files.dart';
 import 'email_preview.dart';
 import 'document_edit_screen.dart';
 import 'document_text_screen.dart';
 
-const _documentSensitivityOptions = <String, String>{
-  '': 'Not set',
-  'public': 'Public',
-  'internal': 'Internal',
-  'confidential': 'Confidential',
-  'restricted': 'Restricted',
-};
+const _documentSensitivityOptions = [
+  '',
+  'public',
+  'internal',
+  'confidential',
+  'restricted',
+];
 
 enum _OfflineCopyAction { update, remove }
 
@@ -69,17 +72,18 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
   String? _emailHtml;
   OfflineDocument? _offlineFallback;
   ApiException? _error;
-  String? _previewMessage;
+  LocalizedMessage? _previewMessage;
   bool _loading = true;
   bool _previewLoading = false;
   bool _revealed = false;
   bool _mutating = false;
   bool _fileLoading = false;
-  bool _offlineMutating = false;
-  String _offlineProgressLabel = 'Saving offline copy…';
+  LocalizedMessage? _offlineProgressLabel;
   int _generation = 0;
   int _previewGeneration = 0;
   int _sensitivePreviewEpoch = 0;
+
+  bool get _offlineMutating => _offlineProgressLabel != null;
 
   bool get _sameAccount =>
       widget.session.state == SessionState.signedIn &&
@@ -160,20 +164,29 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
               builder: (context) => AlertDialog(
                 scrollable: true,
                 title: Text(
-                  share ? 'Share this document?' : 'Open this document?',
+                  share
+                      ? context.l10n.detailConfirmShare
+                      : context.l10n.detailConfirmOpen,
                 ),
                 content: Text(
-                  '${document.isSensitive ? 'This document is ${sensitivityLabel(document.sensitivity).toLowerCase()}. ' : ''}'
-                  '${_offlineFallback != null || share || Platform.isAndroid ? 'A copy will be available to the app you choose. That app may retain it.' : 'The full document will download to this device. The viewer also lets you save or share a copy.'}',
+                  _offlineFallback != null || share || Platform.isAndroid
+                      ? context.l10n.detailHandoffWarning(document.sensitivity)
+                      : context.l10n.detailDownloadWarning(
+                          document.sensitivity,
+                        ),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Cancel'),
+                    child: Text(context.l10n.cancel),
                   ),
                   FilledButton(
                     onPressed: () => Navigator.pop(context, true),
-                    child: Text(share ? 'Share document' : 'Open document'),
+                    child: Text(
+                      share
+                          ? context.l10n.shareDocument
+                          : context.l10n.openDocument,
+                    ),
                   ),
                 ],
               ),
@@ -214,24 +227,44 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         return;
       }
       _showFileError(
-        friendlyApiMessage(
+        context.l10n.apiMessage(
           error,
-          fallback: 'The document could not be downloaded.',
+          fallback: context.l10n.detailDownloadError,
         ),
       );
+    } on OfflineDocumentException catch (error) {
+      if (mounted &&
+          generation == _generation &&
+          widget.session.identity == identity) {
+        _showFileError(context.l10n.offlineMessage(error));
+      }
+    } on StorageCapacityException {
+      if (mounted &&
+          generation == _generation &&
+          widget.session.identity == identity) {
+        _showFileError(context.l10n.storageFull);
+      }
     } on PlatformException catch (error) {
       if (mounted &&
           generation == _generation &&
           widget.session.identity == identity) {
-        _showFileError(error.message ?? 'The document could not be opened.');
+        _showFileError(switch (error.code) {
+          'viewer_unavailable' =>
+            Platform.isAndroid
+                ? context.l10n.detailAndroidViewerMissing
+                : context.l10n.detailViewerMissing,
+          'document_busy' => context.l10n.detailBusy,
+          'share_unavailable' => context.l10n.detailShareUnavailable,
+          'document_unavailable' => context.l10n.detailHandoffError,
+          'bad_document' => context.l10n.detailHandoffInvalid,
+          _ => context.l10n.detailOpenError,
+        });
       }
     } on FileSystemException {
       if (mounted &&
           generation == _generation &&
           widget.session.identity == identity) {
-        _showFileError(
-          'The document could not be saved temporarily. Check available device storage and try again.',
-        );
+        _showFileError(context.l10n.detailTempSaveError);
       }
     } finally {
       if (mounted) setState(() => _fileLoading = false);
@@ -296,22 +329,30 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       }
       try {
         await widget.files.shareLink(
-          title: document.title,
-          publicUrl: link.publicUrl,
+          message: context.l10n.shareLinkText(document.title, link.publicUrl),
         );
       } on PlatformException {
+        if (!mounted ||
+            generation != _generation ||
+            widget.session.identity != identity) {
+          return;
+        }
         try {
           await Clipboard.setData(
             ClipboardData(text: link.publicUrl.toString()),
           );
         } on PlatformException {
-          _showFileError('The share sheet is unavailable.');
+          if (mounted &&
+              generation == _generation &&
+              widget.session.identity == identity) {
+            _showFileError(context.l10n.detailShareUnavailable);
+          }
           return;
         }
         if (mounted &&
             generation == _generation &&
             widget.session.identity == identity) {
-          _showFileError('Share sheet unavailable. Link copied instead.');
+          _showFileError(context.l10n.detailLinkCopied);
         }
       }
     } on ApiException catch (error) {
@@ -322,14 +363,12 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       }
       if (error.expiresSession) widget.session.expire(error);
       _showFileError(switch (error.code) {
-        'public_sharing_unavailable' =>
-          'Public sharing is off. Choose Network or share the original file.',
-        'bad_expiry' => 'Choose an expiry for this link and try again.',
-        'not_found' =>
-          'Only the owner or an administrator can share an available document.',
-        _ => friendlyApiMessage(
+        'public_sharing_unavailable' => context.l10n.detailPublicOff,
+        'bad_expiry' => context.l10n.detailChooseExpiry,
+        'not_found' => context.l10n.detailShareOwnerOnly,
+        _ => context.l10n.apiMessage(
           error,
-          fallback: 'The share link could not be created.',
+          fallback: context.l10n.detailLinkCreateError,
         ),
       });
     } finally {
@@ -361,18 +400,16 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Keep sensitive document offline?'),
-          content: const Text(
-            'A protected full copy will remain on this device until you remove it or sign out.',
-          ),
+          title: Text(context.l10n.keepSensitiveOffline),
+          content: Text(context.l10n.keepSensitiveOfflineDescription),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Keep offline'),
+              child: Text(context.l10n.keepOffline),
             ),
           ],
         ),
@@ -381,10 +418,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     }
     final updating = store.find(identity, document.id) != null;
     setState(() {
-      _offlineProgressLabel = updating
-          ? 'Updating offline copy…'
-          : 'Saving offline copy…';
-      _offlineMutating = true;
+      _offlineProgressLabel = (l10n) =>
+          updating ? l10n.detailOfflineUpdating : l10n.detailOfflineSaving;
     });
     try {
       await store.save(
@@ -394,30 +429,24 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         reveal: document.isSensitive,
       );
       if (!mounted || !_sameAccount) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Document is available offline.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.nowOffline)));
     } on ApiException catch (error) {
       if (error.expiresSession) widget.session.expire(error);
       if (!mounted || error.kind == ApiFailureKind.cancelled) return;
       _showFileError(
-        friendlyApiMessage(
-          error,
-          fallback: 'The offline copy could not be saved.',
-        ),
+        context.l10n.apiMessage(error, fallback: context.l10n.saveCopyFailed),
       );
     } on OfflineDocumentException catch (error) {
       if (mounted && error.code != 'offline_cancelled') {
-        _showFileError(error.message);
+        _showFileError(context.l10n.offlineMessage(error));
       }
     } on FileSystemException {
       if (mounted) {
-        _showFileError(
-          'The offline copy could not be saved. Check available device storage and try again.',
-        );
+        _showFileError(context.l10n.checkDeviceStorage);
       }
     } finally {
-      if (mounted) setState(() => _offlineMutating = false);
+      if (mounted) setState(() => _offlineProgressLabel = null);
     }
   }
 
@@ -435,18 +464,16 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove offline copy?'),
-        content: const Text(
-          'The document will remain in Suchi but will no longer be available without a connection.',
-        ),
+        title: Text(context.l10n.removeCopy),
+        content: Text(context.l10n.removeCopyDescription),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            child: Text(context.l10n.remove),
           ),
         ],
       ),
@@ -458,8 +485,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       return;
     }
     setState(() {
-      _offlineProgressLabel = 'Removing offline copy…';
-      _offlineMutating = true;
+      _offlineProgressLabel = (l10n) => l10n.detailOfflineRemoving;
     });
     try {
       await store.remove(identity, entry.document.id);
@@ -467,16 +493,15 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       if (_offlineFallback != null) {
         Navigator.pop(context);
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Offline copy removed.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(context.l10n.copyRemoved)));
       }
     } on FileSystemException {
       if (mounted && widget.session.identity == identity) {
-        _showFileError('The offline copy could not be removed.');
+        _showFileError(context.l10n.detailOfflineRemoveError);
       }
     } finally {
-      if (mounted) setState(() => _offlineMutating = false);
+      if (mounted) setState(() => _offlineProgressLabel = null);
     }
   }
 
@@ -525,7 +550,6 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           _error = null;
           _preview = null;
           _emailHtml = null;
-          _previewMessage = 'Preview is unavailable while offline.';
           _previewLoading = false;
         });
         return;
@@ -583,10 +607,10 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
               _preview = bytes;
             case ThumbnailGated():
               _preview = null;
-              _previewMessage = 'Reveal is required to load this preview.';
+              _previewMessage = (l10n) => l10n.detailPreviewRevealRequired;
             case ThumbnailUnavailable():
               _preview = null;
-              _previewMessage = 'Preview is still being prepared.';
+              _previewMessage = (l10n) => l10n.detailPreviewPreparing;
           }
         });
       }
@@ -596,17 +620,15 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       }
       if (error.expiresSession) widget.session.expire(error);
       setState(() {
-        _previewMessage = friendlyApiMessage(
-          error,
-          fallback: 'The preview could not be loaded.',
-        );
+        _previewMessage = (l10n) =>
+            l10n.apiMessage(error, fallback: l10n.detailPreviewLoadError);
       });
     } on FormatException {
       if (!mounted || generation != _previewGeneration || !_sameAccount) {
         return;
       }
       setState(() {
-        _previewMessage = 'Suchi returned an unsafe email preview.';
+        _previewMessage = (l10n) => l10n.detailEmailUnsafe;
       });
     } finally {
       if (mounted && generation == _previewGeneration) {
@@ -653,7 +675,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     _previewGeneration++;
     setState(() {
       _emailHtml = null;
-      _previewMessage = 'Preview hidden after leaving Suchi Companion.';
+      _previewMessage = (l10n) => l10n.detailPreviewHiddenAfterLeaving;
       _previewLoading = false;
     });
   }
@@ -715,18 +737,18 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Sensitivity',
+                  sheetContext.l10n.sensitivity,
                   style: Theme.of(sheetContext).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 10),
-                for (final entry in _documentSensitivityOptions.entries)
+                for (final value in _documentSensitivityOptions)
                   ListTile(
-                    title: Text(entry.value),
-                    selected: entry.key == document.sensitivity,
-                    trailing: entry.key == document.sensitivity
+                    title: Text(_classification(sheetContext.l10n, value)),
+                    selected: value == document.sensitivity,
+                    trailing: value == document.sensitivity
                         ? Icon(Icons.check, color: colors.accent)
                         : null,
-                    onTap: () => Navigator.pop(sheetContext, entry.key),
+                    onTap: () => Navigator.pop(sheetContext, value),
                   ),
               ],
             ),
@@ -760,9 +782,9 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            friendlyApiMessage(
+            context.l10n.apiMessage(
               error,
-              fallback: 'The sensitivity could not be changed.',
+              fallback: context.l10n.detailSensitivityError,
             ),
           ),
         ),
@@ -849,19 +871,17 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           useRootNavigator: false,
           builder: (context) => StatefulBuilder(
             builder: (context, update) => AlertDialog(
-              title: const Text('Rescan document?'),
+              title: Text(context.l10n.detailRescanTitle),
               scrollable: true,
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Choose OCR languages for this run, or leave all unchecked to use archive settings.',
-                  ),
+                  Text(context.l10n.detailRescanInfo),
                   for (final code in choices)
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: Text(languageLabel(code)),
+                      title: Text(context.l10n.languageLabel(code)),
                       value: selected.contains(code),
                       onChanged: (checked) => update(() {
                         if (checked == true) {
@@ -876,11 +896,11 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                  child: Text(context.l10n.cancel),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Queue rescan'),
+                  child: Text(context.l10n.detailQueueRescan),
                 ),
               ],
             ),
@@ -892,8 +912,9 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       await widget.client.rescanDocument(document.id, ocrLanguages: languages);
       if (!current() || !mounted) return;
       widget.onChanged?.call();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Rescan queued.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.detailRescanQueued)));
       await _load();
     } on ApiException catch (error) {
       if (!current() || !mounted) return;
@@ -904,7 +925,10 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            friendlyApiMessage(error, fallback: 'Could not queue the rescan.'),
+            context.l10n.apiMessage(
+              error,
+              fallback: context.l10n.detailRescanError,
+            ),
           ),
         ),
       );
@@ -926,7 +950,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     final category = await showJdCategorySheet(
       context,
       store: widget.categories,
-      title: 'File “${document.title}” under',
+      title: context.l10n.jdFileDocumentUnder(document.title),
     );
     if (!mounted ||
         generation != _generation ||
@@ -938,7 +962,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     await _setCategory(
       document,
       category.id,
-      'Filed under ${category.label}.',
+      (l10n) => l10n.jdFiledUnder(category.label),
       undo: document.jdCategoryId,
     );
   }
@@ -946,7 +970,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
   Future<void> _setCategory(
     DocumentDetail document,
     int id,
-    String notice, {
+    LocalizedMessage notice, {
     int? undo,
   }) async {
     final generation = _generation;
@@ -960,7 +984,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       final filed = _document;
       showDocumentNotice(
         context,
-        notice,
+        notice(context.l10n),
         onUndo: undo != null && filed != null && filed.jdCategoryId == id
             ? () {
                 if (mounted &&
@@ -968,7 +992,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                     _document == filed &&
                     !_mutating &&
                     _offlineFallback == null) {
-                  _setCategory(filed, undo, 'Filing undone.');
+                  _setCategory(filed, undo, (l10n) => l10n.detailFilingUndone);
                 }
               }
             : null,
@@ -979,9 +1003,9 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            friendlyApiMessage(
+            context.l10n.apiMessage(
               error,
-              fallback: 'The document could not be filed.',
+              fallback: context.l10n.jdFilingFailed,
             ),
           ),
         ),
@@ -1007,19 +1031,16 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text('Move to Trash?'),
-        content: const Text(
-          'You can restore this document immediately with Undo, or from '
-          'More → Trash for up to 30 days, subject to server availability.',
-        ),
+        title: Text(context.l10n.detailTrashTitle),
+        content: Text(context.l10n.detailTrashInfo),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Move to Trash'),
+            child: Text(context.l10n.moveToTrash),
           ),
         ],
       ),
@@ -1038,7 +1059,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       onChanged?.call();
       showDocumentNotice(
         context,
-        'Moved to Trash',
+        context.l10n.movedToTrash,
         onUndo: () async {
           if (!identical(session.client, client)) return;
           try {
@@ -1048,12 +1069,15 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           } on ApiException catch (error) {
             if (!identical(session.client, client)) return;
             if (error.expiresSession) session.expire(error);
+            if (!messenger.mounted) return;
             messenger.showSnackBar(
               SnackBar(
-                content: Text(
-                  friendlyApiMessage(
-                    error,
-                    fallback: 'The document could not be restored.',
+                content: Builder(
+                  builder: (context) => Text(
+                    context.l10n.apiMessage(
+                      error,
+                      fallback: context.l10n.restoreFailed,
+                    ),
                   ),
                 ),
               ),
@@ -1068,10 +1092,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            friendlyApiMessage(
-              error,
-              fallback: 'The document could not be moved to Trash.',
-            ),
+            context.l10n.apiMessage(error, fallback: context.l10n.trashFailed),
           ),
         ),
       );
@@ -1098,18 +1119,18 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
             actions: [
               if (widget.onPrevious != null || widget.onNext != null) ...[
                 IconButton(
-                  tooltip: 'Previous document',
+                  tooltip: context.l10n.detailPreviousDocument,
                   onPressed: previous,
                   icon: const Icon(Icons.chevron_left),
                 ),
                 IconButton(
-                  tooltip: 'Next document',
+                  tooltip: context.l10n.detailNextDocument,
                   onPressed: next,
                   icon: const Icon(Icons.chevron_right),
                 ),
               ],
               IconButton(
-                tooltip: 'Share document',
+                tooltip: context.l10n.shareDocument,
                 onPressed:
                     _mutating ||
                         _fileLoading ||
@@ -1120,7 +1141,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                 icon: const Icon(Icons.ios_share_outlined),
               ),
               IconButton(
-                tooltip: 'Edit document',
+                tooltip: context.l10n.detailEditDocument,
                 onPressed:
                     _mutating ||
                         _fileLoading ||
@@ -1132,7 +1153,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                 icon: const Icon(Icons.edit_outlined),
               ),
               IconButton(
-                tooltip: 'Move to Trash',
+                tooltip: context.l10n.moveToTrash,
                 onPressed:
                     _mutating ||
                         _fileLoading ||
@@ -1209,31 +1230,29 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           const SizedBox(height: 12),
           _detailError(error),
           const SizedBox(height: 6),
-          Text('Showing last loaded information.', style: textTheme.bodySmall),
+          Text(context.l10n.detailShowingStale, style: textTheme.bodySmall),
         ],
         if (_offlineFallback != null) ...[
           const SizedBox(height: 12),
-          const SuchiCard(
+          SuchiCard(
             elevated: false,
             child: ListTile(
-              leading: Icon(Icons.cloud_off_outlined),
-              title: Text('Showing offline copy'),
-              subtitle: Text(
-                'Document details are read-only until Suchi is reachable.',
-              ),
+              leading: const Icon(Icons.cloud_off_outlined),
+              title: Text(context.l10n.detailShowingOffline),
+              subtitle: Text(context.l10n.detailOfflineReadOnly),
             ),
           ),
         ],
         if (_loading) ...[
           const SizedBox(height: 12),
-          const Row(
+          Row(
             children: [
-              SizedBox.square(
+              const SizedBox.square(
                 dimension: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              SizedBox(width: 10),
-              Expanded(child: Text('Refreshing document information…')),
+              const SizedBox(width: 10),
+              Expanded(child: Text(context.l10n.detailRefreshing)),
             ],
           ),
         ],
@@ -1246,14 +1265,14 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           const SizedBox(height: 8),
           _bodyAction(
             icon: Icons.event_outlined,
-            label: 'Calendar dates',
+            label: context.l10n.detailCalendarDates,
             onPressed: _mutating || _fileLoading || _offlineMutating || _loading
                 ? null
                 : _calendarDates,
           ),
         ],
         const SizedBox(height: 20),
-        const SectionLabel('Details'),
+        SectionLabel(context.l10n.details),
         const SizedBox(height: 8),
         _metadataCard(document),
         if (_offlineFallback == null &&
@@ -1265,8 +1284,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                 ? Icons.refresh
                 : Icons.document_scanner_outlined,
             label: document.processing
-                ? 'Processing · Refresh status'
-                : 'Rescan document',
+                ? context.l10n.detailProcessingRefresh
+                : context.l10n.detailRescan,
             onPressed: _mutating || _fileLoading || _offlineMutating || _loading
                 ? null
                 : document.processing
@@ -1279,54 +1298,58 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
   }
 
   Widget _metadataCard(DocumentDetail document) {
-    final rows = <MapEntry<String, String>>[
-      MapEntry('Filed', _filedUnder(document)),
-      MapEntry('From', _sender(document) ?? 'None'),
-      MapEntry(
-        'Tags',
-        document.tags.isEmpty ? 'None' : document.tagLabels.join(' · '),
-      ),
-      MapEntry('Sensitivity', _classification(document.sensitivity)),
-      if (document.languages.trim().isNotEmpty)
-        MapEntry('Languages', document.languages.trim()),
-      MapEntry('Added', _formatDate(document.addedAt)),
-      MapEntry(
-        'Source',
-        document.sources.isEmpty ? 'None' : document.sources.first.displayName,
-      ),
-    ];
+    final l10n = context.l10n;
+    final source = document.sources.firstOrNull?.displayName ?? '';
+    final canEditSensitivity =
+        !_mutating &&
+        !_loading &&
+        !_fileLoading &&
+        !_offlineMutating &&
+        _offlineFallback == null &&
+        widget.session.state == SessionState.signedIn &&
+        _sameAccount;
     return SuchiCard(
       key: const ValueKey('document-metadata'),
       elevated: false,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: [
-          for (var index = 0; index < rows.length; index++)
-            _MetaRow(
-              label: rows[index].key,
-              value: rows[index].value,
-              showDivider: index != rows.length - 1,
-              onTap:
-                  rows[index].key == 'Sensitivity' &&
-                      !_mutating &&
-                      !_loading &&
-                      !_fileLoading &&
-                      !_offlineMutating &&
-                      _offlineFallback == null &&
-                      widget.session.state == SessionState.signedIn &&
-                      _sameAccount
-                  ? _changeSensitivity
-                  : null,
-            ),
+          _MetaRow(label: l10n.filed, value: _filedUnder(document)),
+          _MetaRow(
+            label: l10n.from,
+            value: _sender(document) ?? l10n.detailNone,
+          ),
+          _MetaRow(
+            label: l10n.tags,
+            value: document.tags.isEmpty
+                ? l10n.detailNone
+                : document.tagLabels.join(' · '),
+          ),
+          _MetaRow(
+            label: l10n.sensitivity,
+            value: _classification(l10n, document.sensitivity),
+            onTap: canEditSensitivity ? _changeSensitivity : null,
+          ),
+          if (document.languages.trim().isNotEmpty)
+            _MetaRow(label: l10n.languages, value: document.languages.trim()),
+          _MetaRow(
+            label: l10n.detailAdded,
+            value: _formatDate(document.addedAt),
+          ),
+          _MetaRow(
+            label: l10n.detailSource,
+            value: source.isEmpty ? l10n.detailNone : source,
+            showDivider: false,
+          ),
         ],
       ),
     );
   }
 
   Widget _detailError(ApiException error) => InlineError(
-    message: friendlyApiMessage(
+    message: context.l10n.apiMessage(
       error,
-      fallback: 'Document details could not be loaded.',
+      fallback: context.l10n.detailLoadError,
     ),
     requestId: error.requestId,
     onRetry: _load,
@@ -1341,12 +1364,12 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         final stacked = constraints.maxWidth < 340 || scale > 1.3;
         final read = _bodyAction(
           icon: Icons.article_outlined,
-          label: 'Read text',
+          label: context.l10n.detailReadText,
           onPressed: enabled && online ? _readText : null,
         );
         final file = _bodyAction(
           icon: Icons.drive_file_move_outline,
-          label: 'File under…',
+          label: context.l10n.detailFileUnder,
           onPressed: enabled && online ? _fileUnder : null,
         );
         if (stacked) {
@@ -1417,7 +1440,9 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
         children: [
           Semantics(
             button: true,
-            label: concealed ? 'Reveal document preview' : 'Open document',
+            label: concealed
+                ? context.l10n.detailRevealPreviewAction
+                : context.l10n.openDocument,
             child: InkWell(
               onTap: activate,
               child: Stack(
@@ -1443,7 +1468,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                           Icons.visibility_off_outlined,
                           size: 18,
                         ),
-                        label: const Text('Hide'),
+                        label: Text(context.l10n.detailHide),
                       ),
                     ),
                 ],
@@ -1482,8 +1507,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                       Flexible(
                         child: Text(
                           offlineOutdated
-                              ? 'Update needed'
-                              : 'Available offline',
+                              ? context.l10n.detailOfflineStale
+                              : context.l10n.availableOffline,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: offlineOutdated
@@ -1494,7 +1519,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                       ),
                       const SizedBox(width: 4),
                       PopupMenuButton<_OfflineCopyAction>(
-                        tooltip: 'Offline copy options',
+                        tooltip: context.l10n.detailOfflineOptions,
                         enabled:
                             !_mutating && !_fileLoading && !_offlineMutating,
                         icon: const Icon(Icons.more_vert),
@@ -1512,13 +1537,13 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                         },
                         itemBuilder: (context) => [
                           if (offlineOutdated && _offlineFallback == null)
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: _OfflineCopyAction.update,
-                              child: Text('Update offline copy'),
+                              child: Text(context.l10n.detailUpdateOffline),
                             ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: _OfflineCopyAction.remove,
-                            child: Text('Remove offline copy'),
+                            child: Text(context.l10n.removeOfflineCopy),
                           ),
                         ],
                       ),
@@ -1548,13 +1573,13 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           Icon(Icons.cloud_off_outlined, size: 38, color: colors.muted),
           const SizedBox(height: 12),
           Text(
-            'Preview unavailable offline',
+            context.l10n.detailPreviewOffline,
             style: Theme.of(context).textTheme.titleMedium,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
-            'Open the protected full copy to view this document.',
+            context.l10n.detailPreviewOfflineInfo,
             style: Theme.of(context).textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -1578,7 +1603,9 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final open = Tooltip(
-            message: _fileLoading ? 'Cancel document handoff' : 'Open document',
+            message: _fileLoading
+                ? context.l10n.detailCancelHandoff
+                : context.l10n.openDocument,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, 52),
@@ -1592,7 +1619,9 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.open_in_new, size: 18),
-              label: Text(_fileLoading ? 'Cancel' : 'Open'),
+              label: Text(
+                _fileLoading ? context.l10n.cancel : context.l10n.open,
+              ),
             ),
           );
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -1622,7 +1651,8 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
   Widget? _offlineControl(OfflineDocument? offlineEntry) {
     final store = widget.offlineDocuments;
     if (store == null) return null;
-    if (_offlineMutating) {
+    if (_offlineProgressLabel case final label?) {
+      final status = label(context.l10n);
       final saving =
           store.savingIdentity == widget.session.identity &&
           store.activeDocumentId == widget.documentId;
@@ -1640,19 +1670,23 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
                   dimension: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    semanticsLabel: _offlineProgressLabel,
+                    semanticsLabel: status,
                   ),
                 ),
               Text(
                 store.savingFinishing && saving
-                    ? 'Finishing offline copy…'
+                    ? context.l10n.detailOfflineFinishing
                     : progress == null
-                    ? _offlineProgressLabel
-                    : '$_offlineProgressLabel ${(progress * 100).floor()}% downloaded',
+                    ? status
+                    : context.l10n.detailOfflineDownloading(
+                        status,
+                        NumberFormat.percentPattern(context.l10n.localeName)
+                            .format((progress * 100).floor() / 100),
+                      ),
               ),
               TextButton(
                 onPressed: store.cancelPending,
-                child: const Text('Cancel'),
+                child: Text(context.l10n.cancel),
               ),
             ],
           ),
@@ -1660,7 +1694,7 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: progress,
-              semanticsLabel: 'Offline copy progress',
+              semanticsLabel: context.l10n.detailOfflineProgress,
             ),
           ],
         ],
@@ -1668,11 +1702,11 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     }
     if (offlineEntry != null) return null;
     return Tooltip(
-      message: 'Make available offline',
+      message: context.l10n.detailMakeOffline,
       child: OutlinedButton.icon(
         onPressed: !_mutating && !_fileLoading ? _saveOffline : null,
         icon: const Icon(Icons.download_for_offline_outlined),
-        label: const Text('Save offline'),
+        label: Text(context.l10n.saveOffline),
       ),
     );
   }
@@ -1715,20 +1749,20 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           bytes,
           height: 270,
           fit: BoxFit.contain,
-          semanticLabel: 'First page preview',
+          semanticLabel: context.l10n.detailFirstPagePreview,
         ),
       );
     }
     if (_previewLoading) {
-      return const SizedBox(
-        key: ValueKey('loading'),
+      return SizedBox(
+        key: const ValueKey('loading'),
         height: 265,
         child: Center(
           child: SizedBox.square(
             dimension: 24,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              semanticsLabel: 'Loading preview',
+              semanticsLabel: context.l10n.detailPreviewLoading,
             ),
           ),
         ),
@@ -1747,13 +1781,14 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           ),
           const SizedBox(height: 12),
           Text(
-            'No preview available',
+            context.l10n.detailNoPreview,
             style: Theme.of(context).textTheme.titleMedium,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
-            _previewMessage ?? 'Suchi may still be preparing this document.',
+            _previewMessage?.call(context.l10n) ??
+                context.l10n.detailPreviewPending,
             style: Theme.of(context).textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -1761,22 +1796,32 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
           TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: _mutating ? null : () => _loadPreview(reveal: _revealed),
-            child: const Text('Retry'),
+            child: Text(context.l10n.retry),
           ),
         ],
       ),
     );
   }
 
-  static String _formatBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  String _formatBytes(int bytes) {
+    final l10n = context.l10n;
+    if (bytes < 1024) {
+      return l10n.detailBytes(NumberFormat('0', l10n.localeName).format(bytes));
+    }
+    final format = NumberFormat('0.0', l10n.localeName);
+    if (bytes < 1024 * 1024) {
+      return l10n.detailKilobytes(format.format(bytes / 1024));
+    }
+    return l10n.detailMegabytes(format.format(bytes / (1024 * 1024)));
   }
 
-  static String _formatDate(int seconds) => DateFormat.yMMMd().format(
-    DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true).toLocal(),
-  );
+  String _formatDate(int seconds) => DateFormat.yMMMd(context.l10n.localeName)
+      .format(
+        DateTime.fromMillisecondsSinceEpoch(
+          seconds * 1000,
+          isUtc: true,
+        ).toLocal(),
+      );
 
   static String? _sender(DocumentDetail document) {
     for (final correspondent in document.correspondents) {
@@ -1790,26 +1835,28 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
     return name.isEmpty ? null : name;
   }
 
-  static String _filedUnder(DocumentDetail document) {
+  String _filedUnder(DocumentDetail document) {
     final path = <String>[
       if (document.jdAreaName?.trim().isNotEmpty == true)
         document.jdAreaName!.trim(),
       if (document.jdCategoryName?.trim().isNotEmpty == true)
         document.jdCategoryName!.trim(),
     ];
-    if (path.isEmpty) return document.jdCategoryCode?.toString() ?? 'None';
+    if (path.isEmpty) {
+      return document.jdCategoryCode?.toString() ?? context.l10n.detailNone;
+    }
     final label = path.join(' / ');
     return document.jdCategoryCode == null
         ? label
         : '${document.jdCategoryCode} · $label';
   }
 
-  static String _friendlyType(String mimeType) {
+  String _friendlyType(String mimeType) {
     final normalized = mimeType.split(';').first.trim().toLowerCase();
     return switch (normalized) {
       'application/pdf' => 'PDF',
-      'message/rfc822' => 'EMAIL',
-      'text/plain' => 'TEXT',
+      'message/rfc822' => context.l10n.detailTypeEmail,
+      'text/plain' => context.l10n.detailTypeText,
       'text/html' => 'HTML',
       'image/jpeg' => 'JPEG',
       'image/png' => 'PNG',
@@ -1824,10 +1871,10 @@ class _DocumentDetailScreenState extends State<DocumentDetailScreen>
       'application/vnd.openxmlformats-officedocument.presentationml.presentation' =>
         'POWERPOINT',
       'application/zip' => 'ZIP',
-      _ when normalized.startsWith('image/') => 'IMAGE',
-      _ when normalized.startsWith('audio/') => 'AUDIO',
-      _ when normalized.startsWith('video/') => 'VIDEO',
-      _ => 'FILE',
+      _ when normalized.startsWith('image/') => context.l10n.detailTypeImage,
+      _ when normalized.startsWith('audio/') => context.l10n.detailTypeAudio,
+      _ when normalized.startsWith('video/') => context.l10n.detailTypeVideo,
+      _ => context.l10n.detailTypeFile,
     };
   }
 
@@ -1850,13 +1897,15 @@ class _SensitiveGate extends StatelessWidget {
         Icon(Icons.lock_outline, size: 38, color: SuchiColors.of(context).ink),
         const SizedBox(height: 12),
         Text(
-          '${_classification(document.sensitivity)} preview hidden',
+          context.l10n.detailPreviewHidden(
+            context.l10n.sensitivityLabel(document.sensitivity),
+          ),
           style: Theme.of(context).textTheme.titleMedium,
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 7),
         Text(
-          'The preview will load only after you choose Reveal.',
+          context.l10n.detailRevealInfo,
           style: Theme.of(context).textTheme.bodySmall,
           textAlign: TextAlign.center,
         ),
@@ -1864,7 +1913,7 @@ class _SensitiveGate extends StatelessWidget {
         FilledButton.icon(
           onPressed: onReveal,
           icon: const Icon(Icons.visibility_outlined),
-          label: const Text('Reveal preview'),
+          label: Text(context.l10n.detailRevealPreview),
         ),
       ],
     ),
@@ -1875,7 +1924,7 @@ class _MetaRow extends StatelessWidget {
   const _MetaRow({
     required this.label,
     required this.value,
-    required this.showDivider,
+    this.showDivider = true,
     this.onTap,
   });
 
@@ -1891,7 +1940,7 @@ class _MetaRow extends StatelessWidget {
         ?.copyWith(color: SuchiColors.of(context).ink);
     return Semantics(
       container: true,
-      label: '$label: $value',
+      label: context.l10n.detailMetadataRow(label, value),
       button: onTap != null,
       onTap: onTap,
       child: ExcludeSemantics(
@@ -1960,8 +2009,10 @@ class _MetaRow extends StatelessWidget {
   }
 }
 
-String _classification(String sensitivity) =>
-    _documentSensitivityOptions[sensitivity] ?? 'Not set';
+String _classification(AppLocalizations l10n, String sensitivity) =>
+    sensitivity.isNotEmpty && _documentSensitivityOptions.contains(sensitivity)
+    ? l10n.sensitivityLabel(sensitivity)
+    : l10n.notSet;
 
 class _DetailSkeleton extends StatelessWidget {
   const _DetailSkeleton();
@@ -1981,7 +2032,7 @@ class _DetailSkeleton extends StatelessWidget {
       ),
     );
     return Semantics(
-      label: 'Loading document',
+      label: context.l10n.detailLoadingDocument,
       liveRegion: true,
       child: ExcludeSemantics(
         child: ListView(
@@ -2095,21 +2146,21 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Share document',
+          context.l10n.shareDocument,
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 8),
         if (widget.publicAvailable) ...[
           SegmentedButton<ShareVisibility>(
             showSelectedIcon: false,
-            segments: const [
+            segments: [
               ButtonSegment(
                 value: ShareVisibility.network,
-                label: Text('Network'),
+                label: Text(context.l10n.detailNetwork),
               ),
               ButtonSegment(
                 value: ShareVisibility.public,
-                label: Text('Public'),
+                label: Text(context.l10n.publicLabel),
               ),
             ],
             selected: {_visibility},
@@ -2117,7 +2168,7 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
               _visibility = selection.single;
               if (_visibility == ShareVisibility.public &&
                   _expiresInSeconds == 0) {
-                _expiresInSeconds = 604800;
+                _expiresInSeconds = 7 * Duration.secondsPerDay;
               }
             }),
           ),
@@ -2125,21 +2176,25 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
         ],
         Text(
           _visibility == ShareVisibility.public
-              ? 'Anyone on the internet with this link can view and download the document without signing in.'
-              : 'Anyone with this link who can reach your Suchi server can view and download the document without signing in.',
+              ? context.l10n.detailPublicAccess
+              : context.l10n.detailNetworkAccess,
         ),
         const SizedBox(height: 12),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           childrenPadding: EdgeInsets.zero,
-          title: const Text('Link options'),
+          title: Text(context.l10n.detailLinkOptions),
           subtitle: Text(
-            '${switch (_expiresInSeconds) {
-              86400 => '1 day',
-              604800 => '7 days',
-              2592000 => '30 days',
-              _ => 'Never expires',
-            }} · ${_password.text.isEmpty ? 'No password' : 'Password protected'}',
+            context.l10n.detailLinkStatus(
+              _expiresInSeconds == 0
+                  ? context.l10n.detailLinkNeverExpires
+                  : context.l10n.detailLinkDays(
+                      _expiresInSeconds ~/ Duration.secondsPerDay,
+                    ),
+              _password.text.isEmpty
+                  ? context.l10n.detailPasswordNotSet
+                  : context.l10n.detailPasswordProtected,
+            ),
           ),
           children: [
             Align(
@@ -2154,19 +2209,15 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
                   decoration: const InputDecoration(),
                   items: [
                     if (_visibility == ShareVisibility.network)
-                      const DropdownMenuItem(
+                      DropdownMenuItem(
                         value: 0,
-                        child: Text('Never expires'),
+                        child: Text(context.l10n.detailLinkNeverExpires),
                       ),
-                    const DropdownMenuItem(value: 86400, child: Text('1 day')),
-                    const DropdownMenuItem(
-                      value: 604800,
-                      child: Text('7 days'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 2592000,
-                      child: Text('30 days'),
-                    ),
+                    for (final days in const [1, 7, 30])
+                      DropdownMenuItem(
+                        value: days * Duration.secondsPerDay,
+                        child: Text(context.l10n.detailLinkDays(days)),
+                      ),
                   ],
                   onChanged: (value) {
                     if (value != null) {
@@ -2183,9 +2234,11 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
               maxLength: 1024,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                labelText: 'Password (optional)',
+                labelText: context.l10n.detailPasswordOptional,
                 suffixIcon: IconButton(
-                  tooltip: _passwordVisible ? 'Hide password' : 'Show password',
+                  tooltip: _passwordVisible
+                      ? context.l10n.detailHidePassword
+                      : context.l10n.detailShowPassword,
                   onPressed: () =>
                       setState(() => _passwordVisible = !_passwordVisible),
                   icon: Icon(
@@ -2209,13 +2262,13 @@ final class _ShareDocumentSheetState extends State<_ShareDocumentSheet> {
             ),
           ),
           icon: const Icon(Icons.link),
-          label: const Text('Create and share link'),
+          label: Text(context.l10n.detailCreateShareLink),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () => Navigator.pop(context, const _ShareChoice.file()),
           icon: const Icon(Icons.attach_file),
-          label: const Text('Share original file'),
+          label: Text(context.l10n.detailShareOriginal),
         ),
       ],
     ),

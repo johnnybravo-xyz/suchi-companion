@@ -49,7 +49,7 @@ void main() {
         _fixture('intelligence-pending-dates.json'),
         PendingDateReview.fromJson,
       );
-      final error = parseApiError(_fixture('error.json'), 409);
+      final error = parseApiError(_fixture('error.json'));
 
       expect(handshake.product, 'suchi');
       expect(handshake.mobileContracts, [

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../l10n/l10n.dart';
+
 const _contentSecurityPolicy =
     "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
     "script-src 'none'; connect-src 'none'; font-src 'none'; "
@@ -138,20 +140,20 @@ final class _SandboxedEmailPreviewState extends State<SandboxedEmailPreview> {
   @override
   Widget build(BuildContext context) {
     if (_failed) {
-      return const SizedBox(
+      return SizedBox(
         height: 265,
-        child: Center(child: Text('Email preview could not be displayed.')),
+        child: Center(child: Text(context.l10n.detailEmailDisplayError)),
       );
     }
     if (!_ready) {
-      return const SizedBox(
+      return SizedBox(
         height: 265,
         child: Center(
           child: SizedBox.square(
             dimension: 24,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              semanticsLabel: 'Loading email preview',
+              semanticsLabel: context.l10n.detailEmailLoading,
             ),
           ),
         ),
@@ -159,7 +161,7 @@ final class _SandboxedEmailPreviewState extends State<SandboxedEmailPreview> {
     }
     return Semantics(
       button: true,
-      label: 'Open email document',
+      label: context.l10n.detailEmailOpen,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onOpen,

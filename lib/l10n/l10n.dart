@@ -51,7 +51,19 @@ extension ArchiveLabels on AppLocalizations {
       ApiFailureKind.forbidden => apiForbidden,
       ApiFailureKind.cancelled => apiRequestPaused,
       ApiFailureKind.server when fallback != null => apiServer,
-      _ => fallback ?? error.message,
+      _ when fallback != null => fallback,
+      _ when error.statusCode == null => apiRejected,
+      _ =>
+        error.message ??
+            switch (error.statusCode) {
+              400 => apiBadRequest,
+              401 => apiUnauthorized,
+              404 => apiItemMissing,
+              409 => apiConflict,
+              429 => apiRateLimited,
+              _ =>
+                error.kind == ApiFailureKind.server ? apiServer : apiRejected,
+            },
     };
   }
 }

@@ -5,17 +5,16 @@ import '../api/api_models.dart';
 import '../auth/server_origin.dart';
 
 enum CalendarReminder {
-  none(null, 'No reminder'),
-  onDay('PT0S', 'On the day'),
-  day('-P1D', '1 day before'),
-  week('-P7D', '7 days before'),
-  thirtyDays('-P30D', '30 days before'),
-  sixtyDays('-P60D', '60 days before'),
-  ninetyDays('-P90D', '90 days before');
+  none(null),
+  onDay('PT0S'),
+  day('-P1D'),
+  week('-P7D'),
+  thirtyDays('-P30D'),
+  sixtyDays('-P60D'),
+  ninetyDays('-P90D');
 
-  const CalendarReminder(this.trigger, this.label);
+  const CalendarReminder(this.trigger);
   final String? trigger;
-  final String label;
 
   static CalendarReminder forRole(String role) => switch (role) {
     'due' => day,
@@ -32,6 +31,8 @@ final class CalendarFile {
 
   factory CalendarFile({
     required ReviewedDate event,
+    required String summary,
+    required String description,
     required Uri origin,
     required String systemCode,
     required CalendarReminder reminder,
@@ -42,10 +43,7 @@ final class CalendarFile {
         ? ''
         : '?system=${Uri.encodeComponent(systemCode)}';
     final link = '$root#/doc/${event.documentId}$system';
-    final title = event.title.isEmpty
-        ? 'Document #${event.documentId}'
-        : event.title;
-    final summary = _escape('${event.roleLabel}: $title');
+    final escapedSummary = _escape(summary);
     final date = event.date.toIso8601String().substring(0, 10);
     final end = event.date.add(const Duration(days: 1));
     final stamp = now.toUtc().toIso8601String().substring(0, 19);
@@ -58,8 +56,8 @@ final class CalendarFile {
       'DTSTAMP:${stamp.replaceAll('-', '').replaceAll(':', '')}Z',
       'DTSTART;VALUE=DATE:${date.replaceAll('-', '')}',
       'DTEND;VALUE=DATE:${end.toIso8601String().substring(0, 10).replaceAll('-', '')}',
-      'SUMMARY:$summary',
-      'DESCRIPTION:Reviewed document date from Suchi.\\n${_escape(link)}',
+      'SUMMARY:$escapedSummary',
+      'DESCRIPTION:${_escape(description)}\\n${_escape(link)}',
       'URL:$link',
       'CLASS:PRIVATE',
       'TRANSP:TRANSPARENT',
@@ -67,7 +65,7 @@ final class CalendarFile {
         'BEGIN:VALARM',
         'ACTION:DISPLAY',
         'TRIGGER:$trigger',
-        'DESCRIPTION:$summary',
+        'DESCRIPTION:$escapedSummary',
         'END:VALARM',
       ],
       'END:VEVENT',

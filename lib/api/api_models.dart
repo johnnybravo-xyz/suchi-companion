@@ -628,7 +628,7 @@ final class DocumentSource {
     if (client == 'companion_app') {
       return name.isEmpty ? 'Suchi Companion' : 'Suchi Companion · $name';
     }
-    if (name.isEmpty) return channel.isEmpty ? 'None' : channel;
+    if (name.isEmpty) return channel;
     if (channel.isEmpty || name.toLowerCase() == channel.toLowerCase()) {
       return name;
     }
@@ -1230,8 +1230,6 @@ final class ReviewedDate {
   final String role;
   final DateTime date;
   final int reviewedAt;
-
-  String get roleLabel => '${role[0].toUpperCase()}${role.substring(1)}';
 }
 
 final class PendingDateReview {

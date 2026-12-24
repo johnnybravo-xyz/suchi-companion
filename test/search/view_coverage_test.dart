@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/search/view_coverage.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 
@@ -61,7 +62,12 @@ void main() {
       token: 'a' * 64,
     );
     await tester.pumpWidget(
-      MaterialApp(theme: SuchiTheme.light, home: const Scaffold()),
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: SuchiTheme.light,
+        home: const Scaffold(),
+      ),
     );
     unawaited(
       showViewCoverage(

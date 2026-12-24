@@ -15,6 +15,7 @@ import 'package:suchi_companion/documents/document_list_mode.dart';
 import 'package:suchi_companion/documents/jd_category_store.dart';
 import 'package:suchi_companion/documents/documents_screen.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/offline/offline_document_store.dart';
 import 'package:suchi_companion/scan/network_monitor.dart';
 import 'package:suchi_companion/scan/storage_protection.dart';
@@ -356,6 +357,8 @@ Future<void> _pumpDocuments(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       builder: textScaler == null
           ? null
           : (context, child) => MediaQuery(

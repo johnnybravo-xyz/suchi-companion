@@ -11,6 +11,7 @@ import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
 import 'package:suchi_companion/detail/document_text_screen.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 
 void main() {
@@ -466,6 +467,8 @@ Future<SessionController> _show(
   addTearDown(session.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: SuchiTheme.light.copyWith(platform: platform),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

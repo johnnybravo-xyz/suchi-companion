@@ -9,6 +9,7 @@ import 'app/lifecycle_privacy_shield.dart';
 import 'app/display_environment.dart';
 import 'auth/pair_screen.dart';
 import 'auth/session_controller.dart';
+import 'l10n/l10n.dart';
 import 'scan/background_upload.dart';
 import 'scan/scan_database.dart';
 import 'shell/shell.dart';
@@ -49,6 +50,8 @@ class _BootstrapState extends State<_Bootstrap> {
       }
       return MaterialApp(
         title: 'Suchi Companion',
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         debugShowCheckedModeBanner: false,
         theme: SuchiTheme.light,
         darkTheme: SuchiTheme.dark,
@@ -60,32 +63,25 @@ class _BootstrapState extends State<_Bootstrap> {
         themeAnimationCurve: Curves.easeOutCubic,
         builder: _themedSystemChrome,
         scrollBehavior: const SuchiScrollBehavior(),
-        home: Scaffold(
-          body: SafeArea(
-            child: snapshot.hasError
-                ? EmptyState(
-                    title: 'Suchi Companion could not start',
-                    message: isUnsupportedLocalStorageError(snapshot.error)
-                        ? UnsupportedLocalStorageException.message
-                        : 'Protected local storage could not be opened. Check available device storage and try again.',
-                    icon: Icons.error_outline,
-                    action: FilledButton(
-                      onPressed: _retry,
-                      child: const Text('Try again'),
-                    ),
-                  )
-                : const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        BrandMark(size: 58),
-                        SizedBox(height: 18),
-                        CircularProgressIndicator(),
-                      ],
+        home: snapshot.hasError
+            ? Builder(
+                builder: (context) => Scaffold(
+                  body: SafeArea(
+                    child: EmptyState(
+                      title: context.l10n.startFailed,
+                      message: isUnsupportedLocalStorageError(snapshot.error)
+                          ? context.l10n.storageUnsupported
+                          : context.l10n.storageOpenFailed,
+                      icon: Icons.error_outline,
+                      action: FilledButton(
+                        onPressed: _retry,
+                        child: Text(context.l10n.tryAgain),
+                      ),
                     ),
                   ),
-          ),
-        ),
+                ),
+              )
+            : const _SessionLoadingScreen(),
       );
     },
   );
@@ -124,6 +120,8 @@ class _SuchiMobileAppState extends State<SuchiMobileApp> {
       listenable: widget.services.settings,
       builder: (context, _) => MaterialApp(
         title: 'Suchi Companion',
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         debugShowCheckedModeBanner: false,
         theme: SuchiTheme.light,
         darkTheme: SuchiTheme.dark,

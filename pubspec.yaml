@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   connectivity_plus: 7.3.2
   crypto: 3.0.8
   drift: 2.35.4
@@ -38,6 +40,7 @@ dev_dependencies:
   webview_flutter_platform_interface: 2.15.1
 
 flutter:
+  generate: true
   uses-material-design: true
   assets:
     - assets/brand/suchi-tile.png

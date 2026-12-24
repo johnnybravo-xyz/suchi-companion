@@ -15,6 +15,7 @@
 # Application source must remain visible even with a global lib/ ignore rule.
 !/lib/
 !/lib/**
+/lib/l10n/generated/
 
 # Generated test output
 /test/goldens/

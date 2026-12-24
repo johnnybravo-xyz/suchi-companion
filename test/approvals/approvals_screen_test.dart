@@ -11,6 +11,7 @@ import 'package:suchi_companion/approvals/approvals_controller.dart';
 import 'package:suchi_companion/approvals/approvals_screen.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
 import 'package:suchi_companion/detail/document_detail_screen.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/shell/shell.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 import 'package:suchi_companion/widgets/suchi_widgets.dart';
@@ -210,6 +211,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
@@ -739,6 +742,8 @@ Future<void> _pumpShell(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: SuchiTheme.light,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

@@ -13,6 +13,7 @@ import 'package:suchi_companion/auth/account_identity.dart';
 import 'package:suchi_companion/auth/pair_screen.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/more/app_settings_controller.dart';
 import 'package:suchi_companion/detail/document_files.dart';
 import 'package:suchi_companion/more/more_screen.dart';
@@ -99,6 +100,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: Scaffold(
           body: MoreScreen(
@@ -227,6 +230,8 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: PairScreen(session: session, offlineDocuments: offlineDocuments),
       ),

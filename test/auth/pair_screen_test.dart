@@ -9,6 +9,7 @@ import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/pair_screen.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 
 String _fixture(String name) =>
@@ -36,6 +37,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: PairScreen(session: controller),
       ),
@@ -116,6 +119,8 @@ void main() {
       addTearDown(controller.dispose);
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: SuchiTheme.light,
           home: PairScreen(session: controller),
         ),
@@ -231,6 +236,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: SuchiTheme.light,
           home: MediaQuery(
             data: const MediaQueryData(
@@ -268,6 +275,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: PairScreen(session: controller),
       ),

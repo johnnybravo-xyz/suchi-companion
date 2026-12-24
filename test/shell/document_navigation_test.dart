@@ -26,6 +26,7 @@ import 'package:suchi_companion/documents/document_list_mode.dart';
 import 'package:suchi_companion/documents/documents_screen.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
 import 'package:suchi_companion/inbox/inbox_screen.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/more/app_settings_controller.dart';
 import 'package:suchi_companion/more/more_screen.dart';
 import 'package:suchi_companion/offline/offline_document_store.dart';
@@ -206,6 +207,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light.copyWith(platform: platform),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
@@ -319,6 +322,8 @@ void main() {
       await tester.pumpWidget(
         DisplayEnvironmentScope(
           child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             theme: SuchiTheme.dark.copyWith(platform: TargetPlatform.iOS),
             home: SuchiShell(services: services),
           ),

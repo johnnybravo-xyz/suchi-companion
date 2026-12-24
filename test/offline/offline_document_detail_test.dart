@@ -15,6 +15,7 @@ import 'package:suchi_companion/detail/document_detail_screen.dart';
 import 'package:suchi_companion/detail/document_files.dart';
 import 'package:suchi_companion/documents/jd_category_store.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/offline/offline_document_store.dart';
 import 'package:suchi_companion/scan/storage_protection.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
@@ -485,6 +486,8 @@ Future<void> _pumpDetail(
   addTearDown(categories.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: dark ? SuchiTheme.dark : SuchiTheme.light,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

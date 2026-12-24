@@ -21,6 +21,8 @@ format:
 	dart format lib test tool
 
 check:
+	python3 tool/check_locales.py
+	flutter gen-l10n
 	dart format --output=none --set-exit-if-changed lib test tool
 	flutter analyze --fatal-infos
 	flutter test

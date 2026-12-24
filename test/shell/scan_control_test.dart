@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/main.dart';
 import 'package:suchi_companion/scan/scanner_bridge.dart';
 import 'package:suchi_companion/share/share_bridge.dart';
@@ -18,6 +19,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: SuchiTheme.light,
           home: Scaffold(
             body: Center(

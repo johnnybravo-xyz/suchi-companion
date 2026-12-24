@@ -14,6 +14,7 @@ import 'package:suchi_companion/auth/account_identity.dart';
 import 'package:suchi_companion/folders/folder_bridge.dart';
 import 'package:suchi_companion/folders/folder_import_controller.dart';
 import 'package:suchi_companion/folders/folders_screen.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 import 'package:suchi_companion/scan/scan_database.dart';
 import 'package:suchi_companion/scan/scan_queue_store.dart';
@@ -703,6 +704,8 @@ void main() {
     await tester.runAsync(watch);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light.copyWith(platform: TargetPlatform.iOS),
         home: MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
@@ -734,6 +737,8 @@ void main() {
     folder.files['bill.pdf'] = utf8.encode('%PDF-1.4 bill');
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: FoldersScreen(controller: controller),
       ),

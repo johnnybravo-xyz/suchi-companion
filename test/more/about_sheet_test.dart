@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:suchi_companion/app/app_licenses.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/more/about_sheet.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 
@@ -48,6 +49,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: const Scaffold(
           body: SingleChildScrollView(

@@ -12,6 +12,7 @@ import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/documents/document_list_mode.dart';
 import 'package:suchi_companion/documents/jd_index.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 import 'package:suchi_companion/widgets/suchi_widgets.dart';
 
@@ -128,6 +129,8 @@ void main() {
     var files = 0;
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light.copyWith(platform: TargetPlatform.android),
         home: Scaffold(
           body: FilingRow(
@@ -405,6 +408,8 @@ Future<void> _showRow(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: SuchiTheme.light.copyWith(platform: platform),
       home: Scaffold(
         body: MediaQuery(

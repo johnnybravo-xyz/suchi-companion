@@ -16,6 +16,7 @@ import 'package:suchi_companion/documents/documents_screen.dart';
 import 'package:suchi_companion/documents/jd_category_store.dart';
 import 'package:suchi_companion/documents/jd_index.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 
 void main() {
@@ -366,6 +367,8 @@ void main() {
           'File the very long household insurance document with all supporting pages under a category';
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: SuchiTheme.light,
           home: Scaffold(
             body: Builder(
@@ -456,6 +459,8 @@ Future<void> _showDocuments(
   final cache = ThumbnailMemoryCache();
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: SuchiTheme.light.copyWith(platform: platform),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

@@ -11,6 +11,7 @@ import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/credential_vault.dart';
 import 'package:suchi_companion/auth/session_controller.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/search/search_screen.dart';
 import 'package:suchi_companion/search/saved_views.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
@@ -71,6 +72,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: Scaffold(
           body: SearchScreen(
@@ -613,6 +616,8 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: SuchiTheme.light,
         home: Scaffold(
           body: SearchScreen(
@@ -781,6 +786,8 @@ Future<void> _showSearch(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: SuchiTheme.light,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)

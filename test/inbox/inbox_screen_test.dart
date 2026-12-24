@@ -12,6 +12,7 @@ import 'package:suchi_companion/documents/document_list_mode.dart';
 import 'package:suchi_companion/documents/jd_category_store.dart';
 import 'package:suchi_companion/documents/thumbnail_cache.dart';
 import 'package:suchi_companion/inbox/inbox_screen.dart';
+import 'package:suchi_companion/l10n/l10n.dart';
 import 'package:suchi_companion/theme/suchi_theme.dart';
 
 const _token =
@@ -80,6 +81,8 @@ void main() {
         List<int>? opened;
         await tester.pumpWidget(
           MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             theme: SuchiTheme.light,
             home: Scaffold(
               body: InboxScreen(
@@ -207,6 +210,8 @@ void main() {
       final cache = ThumbnailMemoryCache();
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: SuchiTheme.light,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)

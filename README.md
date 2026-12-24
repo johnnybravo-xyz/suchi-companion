@@ -220,3 +220,9 @@ licenses:
 - **[GNU Affero General Public License v3.0](LICENSE)** — free for everyone.
 - **Commercial license** — for distributors who cannot accept the AGPL terms.
   Write to <contact@suchi.page>.
+
+Suchi Companion follows the same licensing and contribution terms as
+[Suchi](https://github.com/johnnybravo-xyz/suchi). Before we merge your first
+contribution, please sign the [Contributor License Agreement](https://github.com/johnnybravo-xyz/suchi/blob/main/CLA.md#how-to-sign)
+by adding your name to [Suchi’s contributor list](https://github.com/johnnybravo-xyz/suchi/blob/main/CONTRIBUTORS.md).
+One signature covers both projects, including translations.

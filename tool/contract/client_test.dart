@@ -78,6 +78,27 @@ void main() {
   );
 
   test(
+    'a TLS interruption before the certificate still allows offline access',
+    () async {
+      final stored = vault.saved!;
+      // The plain HTTP listener can't complete a TLS handshake.
+      final interrupted = _Vault()
+        ..saved = StoredCredentials(
+          origin: origin.replace(scheme: 'https'),
+          token: stored.token,
+          certificateSha256: stored.certificateSha256,
+          userSnapshot: stored.userSnapshot,
+        );
+      final offline = SessionController(vault: interrupted);
+      addTearDown(offline.dispose);
+      await offline.initialize();
+      expect(offline.state, SessionState.offline);
+      expect(offline.client, isNull);
+      expect(offline.user?.userId, stored.userSnapshot!.userId);
+    },
+  );
+
+  test(
     'paired token identifies its archive and pairing is single use',
     () async {
       final user = await client.whoAmI();

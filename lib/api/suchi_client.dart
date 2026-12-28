@@ -53,13 +53,11 @@ final class SuchiClient {
   SuchiClient({required this.origin, this.token, http.Client? httpClient})
     : assert(origin.path.isEmpty),
       _http = httpClient ?? http.Client(),
-      _ownsClient = httpClient == null,
-      _pinned = false;
+      _ownsClient = httpClient == null;
 
   SuchiClient._pinned(this.origin, this.token, String pin)
     : _http = _pinnedTransport(origin, pin),
-      _ownsClient = true,
-      _pinned = true;
+      _ownsClient = true;
 
   static SuchiClientFactory forPairing(
     String? pin,
@@ -77,20 +75,26 @@ final class SuchiClient {
     );
     client.badCertificateCallback = (certificate, host, port) {
       final now = DateTime.now();
-      return host == origin.host &&
-          port == origin.port &&
-          !now.isBefore(certificate.startValidity) &&
-          now.isBefore(certificate.endValidity) &&
-          crypto.sha256.convert(certificate.der).toString() == pin;
+      if (host != origin.host ||
+          port != origin.port ||
+          now.isBefore(certificate.startValidity) ||
+          !now.isBefore(certificate.endValidity) ||
+          crypto.sha256.convert(certificate.der).toString() != pin) {
+        // Only an observed certificate mismatch warrants re-pairing. A
+        // handshake interrupted before this callback is a network failure.
+        throw const ApiException(
+          kind: ApiFailureKind.rejected,
+          code: 'pairing_certificate',
+          message: 'Could not verify the paired server certificate.',
+        );
+      }
+      return true;
     };
     return IOClient(client);
   }
 
-  final bool _pinned;
-
-  ApiException get _tlsError => ApiException(
-    kind: _pinned ? ApiFailureKind.rejected : ApiFailureKind.network,
-    code: _pinned ? 'pairing_certificate' : null,
+  static const _tlsError = ApiException(
+    kind: ApiFailureKind.network,
     message: 'Could not establish a secure connection to Suchi.',
   );
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Suchi Companion</string>
+    <string name="app_name">Suchi Pairing Test</string>
     <string name="document_clip_label">Document</string>
     <string name="share_link_title">Share Suchi link</string>
     <string name="share_sheet_unavailable">The share sheet is unavailable.</string>

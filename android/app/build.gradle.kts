@@ -67,6 +67,10 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".pairingtest"
+            versionNameSuffix = "-pairing-test"
+        }
         getByName("release") {
             if (keystorePropertiesFile.isFile && !allowUnsignedRelease) {
                 signingConfig = signingConfigs.getByName("release")

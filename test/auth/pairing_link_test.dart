@@ -14,6 +14,17 @@ void main() {
     expect(pairing.toString(), isNot(contains(_code)));
   });
 
+  final version2 = _link.replaceFirst('v=1', 'v=2');
+  final pin = 'ab' * 32;
+  final pinned = '$version2&cert_sha256=$pin';
+  test('requires a distinct certificate fingerprint for HTTPS v2 links', () {
+    final link = PairingLink.parse(pinned);
+    expect(link.origin, Uri.parse('https://suchi.example.com'));
+    expect(link.certificateSha256, pin);
+    expect(link.code, _code);
+    expect(PairingLink.parse(_link).certificateSha256, isNull);
+  });
+
   test('applies the existing local HTTP origin rules', () {
     final pairing = PairingLink.parse(
       _link.replaceFirst(
@@ -32,7 +43,16 @@ void main() {
     'empty userinfo': _link.replaceFirst('pair?', '@pair?'),
     'port': _link.replaceFirst('pair?', 'pair:123?'),
     'fragment': '$_link#',
-    'unknown version': _link.replaceFirst('v=1', 'v=2'),
+    'unknown version': _link.replaceFirst('v=1', 'v=3'),
+    'missing fingerprint': version2,
+    'short fingerprint': '$version2&cert_sha256=00',
+    'invalid fingerprint': '$version2&cert_sha256=${'z' * 64}',
+    'duplicate fingerprint': '$pinned&cert_sha256=$pin',
+    'unexpected fingerprint on v1': '$_link&cert_sha256=$pin',
+    'pinned HTTP': pinned.replaceFirst(
+      'https%3A%2F%2Fsuchi.example.com',
+      'http%3A%2F%2F192.168.1.4',
+    ),
     'duplicate version': '$_link&v=1',
     'duplicate server': '$_link&server=https%3A%2F%2Fevil.example',
     'duplicate code': '$_link&code=$_code',

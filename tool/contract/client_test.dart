@@ -5,27 +5,77 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:suchi_companion/api/api_error.dart';
 import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
+import 'package:suchi_companion/auth/credential_vault.dart';
+import 'package:suchi_companion/auth/pairing_link.dart';
+import 'package:suchi_companion/auth/session_controller.dart';
 
 // Run by make api-check against an ephemeral Suchi instance, not a mock client.
 void main() {
   final origin = Uri.parse(Platform.environment['SUCHI_TEST_ORIGIN']!);
   final pairing = Platform.environment['SUCHI_TEST_PAIRING']!;
   final anonymous = SuchiClient(origin: origin);
+  final https = Platform.environment['SUCHI_TEST_HTTPS']!;
+  final certificate = Platform.environment['SUCHI_TEST_CERT']!;
+  final vault = _Vault();
+  final session = SessionController(vault: vault, allowDevelopmentHttp: false);
   late SuchiClient client;
   late Directory tmp;
 
   setUpAll(() async {
     addTearDown(anonymous.close);
     await anonymous.handshake();
-    final token = await anonymous.exchangePairingCode(
-      pairing,
+    addTearDown(session.dispose);
+    final link =
+        'suchi://pair?v=2&server=${Uri.encodeComponent(https)}&code=$pairing';
+    // A rejected certificate must not consume the one-time code.
+    await session.pairWithLink(
+      PairingLink.parse('$link&cert_sha256=${'0' * 64}'),
+      deviceName: 'Wrong certificate',
+    );
+    expect(session.state, SessionState.signedOut);
+    expect(vault.saved, isNull);
+    await session.pairWithLink(
+      PairingLink.parse('$link&cert_sha256=$certificate'),
       deviceName: 'Contract test',
     );
-    client = SuchiClient(origin: origin, token: token);
-    addTearDown(client.close);
+    expect(session.state, SessionState.signedIn);
+    expect(vault.saved?.certificateSha256, certificate);
+    client = session.client!;
     tmp = await Directory.systemTemp.createTemp('suchi-contract-');
     addTearDown(() => tmp.delete(recursive: true));
   });
+
+  test(
+    'restores the pinned session but rejects a different or absent pin',
+    () async {
+      final stored = vault.saved!;
+      final restored = SessionController(
+        vault: vault,
+        allowDevelopmentHttp: false,
+      );
+      addTearDown(restored.dispose);
+      await restored.initialize();
+      expect(restored.state, SessionState.signedIn);
+      expect((await restored.client!.whoAmI()).userId, 1);
+
+      final wrong = _Vault()
+        ..saved = StoredCredentials(
+          origin: stored.origin,
+          token: stored.token,
+          certificateSha256: '0' * 64,
+          userSnapshot: stored.userSnapshot,
+        );
+      final mismatch = SessionController(vault: wrong);
+      addTearDown(mismatch.dispose);
+      await mismatch.initialize();
+      expect(mismatch.state, SessionState.signedOut);
+      expect(mismatch.client, isNull);
+
+      final unpinned = SuchiClient(origin: stored.origin);
+      addTearDown(unpinned.close);
+      await expectLater(unpinned.handshake(), throwsA(isA<ApiException>()));
+    },
+  );
 
   test(
     'paired token identifies its archive and pairing is single use',
@@ -228,4 +278,20 @@ void main() {
       expect((await client.document(created.id)).originalBlob, hash);
     },
   );
+}
+
+final class _Vault implements CredentialVault {
+  StoredCredentials? saved;
+
+  @override
+  Future<StoredCredentials?> read() async => saved;
+  @override
+  Future<void> save(StoredCredentials credentials) async {
+    saved = credentials;
+  }
+
+  @override
+  Future<void> clear() async {
+    saved = null;
+  }
 }

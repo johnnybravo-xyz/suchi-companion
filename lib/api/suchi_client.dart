@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http_parser/http_parser.dart';
 
 import 'api_error.dart';
@@ -46,11 +47,52 @@ final class DocumentDownload {
 
 enum ReviewDecision { accept, dismiss }
 
+typedef SuchiClientFactory = SuchiClient Function(Uri origin, String? token);
+
 final class SuchiClient {
   SuchiClient({required this.origin, this.token, http.Client? httpClient})
     : assert(origin.path.isEmpty),
       _http = httpClient ?? http.Client(),
-      _ownsClient = httpClient == null;
+      _ownsClient = httpClient == null,
+      _pinned = false;
+
+  SuchiClient._pinned(this.origin, this.token, String pin)
+    : _http = _pinnedTransport(origin, pin),
+      _ownsClient = true,
+      _pinned = true;
+
+  static SuchiClientFactory forPairing(
+    String? pin,
+    SuchiClientFactory standard,
+  ) => pin == null
+      ? standard
+      : (origin, token) => SuchiClient._pinned(origin, token, pin);
+
+  static http.Client _pinnedTransport(Uri origin, String pin) {
+    if (origin.scheme != 'https') throw const FormatException();
+    // An empty trust store forces even a publicly trusted replacement to
+    // pass the pairing check before the HTTP request can leave the device.
+    final client = HttpClient(
+      context: SecurityContext(withTrustedRoots: false),
+    );
+    client.badCertificateCallback = (certificate, host, port) {
+      final now = DateTime.now();
+      return host == origin.host &&
+          port == origin.port &&
+          !now.isBefore(certificate.startValidity) &&
+          now.isBefore(certificate.endValidity) &&
+          crypto.sha256.convert(certificate.der).toString() == pin;
+    };
+    return IOClient(client);
+  }
+
+  final bool _pinned;
+
+  ApiException get _tlsError => ApiException(
+    kind: _pinned ? ApiFailureKind.rejected : ApiFailureKind.network,
+    code: _pinned ? 'pairing_certificate' : null,
+    message: 'Could not establish a secure connection to Suchi.',
+  );
 
   static const _jsonBodyLimit = 8 * 1024 * 1024;
   static const _mobileContract = 'suchi-companion-v1';
@@ -1127,10 +1169,7 @@ final class SuchiClient {
         message: 'Could not reach the Suchi server.',
       );
     } on TlsException {
-      throw const ApiException(
-        kind: ApiFailureKind.network,
-        message: 'Could not establish a secure connection to Suchi.',
-      );
+      throw _tlsError;
     } on http.ClientException {
       throw const ApiException(
         kind: ApiFailureKind.network,
@@ -1428,10 +1467,7 @@ final class SuchiClient {
         message: 'Could not reach the Suchi server.',
       );
     } on TlsException catch (_) {
-      throw const ApiException(
-        kind: ApiFailureKind.network,
-        message: 'Could not establish a secure connection to Suchi.',
-      );
+      throw _tlsError;
     } on http.ClientException catch (_) {
       throw const ApiException(
         kind: ApiFailureKind.network,

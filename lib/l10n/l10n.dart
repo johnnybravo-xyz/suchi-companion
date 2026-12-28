@@ -40,6 +40,7 @@ extension ArchiveLabels on AppLocalizations {
   };
 
   String apiMessage(ApiException error, {String? fallback}) {
+    if (error.code == 'pairing_certificate') return apiPairingCertificate;
     if (error.statusCode == 423) return apiLocked;
     if (error.statusCode == 413) return apiTooLarge;
     if (error.statusCode == 404 && fallback != null) return apiNotFound;

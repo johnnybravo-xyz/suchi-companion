@@ -108,11 +108,20 @@ Queued uploads are never deleted as a side effect of sign-out.
 
 ### Pairing inputs
 
-`PairingLink.parse` accepts only
-`suchi://pair?v=1&server=<encoded-origin>&code=<one-time-code>`. It rejects
-unexpected or repeated parameters, outer userinfo, ports, paths, and fragments,
-then applies the standard origin policy. The user confirms the normalized server
-and an editable device name before token exchange.
+`PairingLink.parse` accepts `suchi://pair?v=1&server=<encoded-origin>&code=<one-time-code>`
+or HTTPS-only `v=2` with one additional `cert_sha256` parameter (64 lowercase
+hex digits). It rejects unexpected or repeated parameters, outer userinfo,
+ports, paths, and fragments. The user confirms the normalized server, any
+certificate fingerprint and the device name before the first request.
+
+`SuchiClient.forPairing` uses platform trust for v1 and manual sign-in. For
+v2, an isolated TLS context with no trusted roots accepts only the paired
+origin's exact, in-date leaf certificate (SHA-256 of DER). The fingerprint
+comes from the trusted link, not a network probe. Secure storage keeps it
+with the token. Session restore and background uploads use the same check;
+a mismatch blocks the connection rather than falling back to system trust.
+Renewal requires a new pairing. `make api-check` exercises both paths against
+local Suchi handlers, including a self-signed TLS server.
 
 Android uses Google Play services Code Scanner with auto-zoom and install-time
 `barcode_ui` delivery. iOS uses AVFoundation. QR contents are returned as text;

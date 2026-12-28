@@ -175,8 +175,7 @@ class _PairScreenState extends State<PairScreen> {
       final deviceName = await showDialog<String>(
         context: context,
         builder: (context) => _ConfirmPairingDialog(
-          server: pairing.origin.toString(),
-          insecure: pairing.origin.scheme == 'http',
+          pairing: pairing,
           initialDeviceName:
               initialDeviceName ??
               (Theme.of(context).platform == TargetPlatform.iOS
@@ -616,13 +615,11 @@ class _PairScreenState extends State<PairScreen> {
 
 class _ConfirmPairingDialog extends StatefulWidget {
   const _ConfirmPairingDialog({
-    required this.server,
-    required this.insecure,
+    required this.pairing,
     required this.initialDeviceName,
   });
 
-  final String server;
-  final bool insecure;
+  final PairingLink pairing;
   final String initialDeviceName;
 
   @override
@@ -657,9 +654,20 @@ class _ConfirmPairingDialogState extends State<_ConfirmPairingDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SelectableText(widget.server),
+          SelectableText(widget.pairing.origin.toString()),
           const SizedBox(height: 14),
-          Text(context.l10n.authConfirmServerWarning),
+          if (widget.pairing.certificateSha256 case final pin?) ...[
+            Text(context.l10n.authConfirmCertificate),
+            const SizedBox(height: 8),
+            SelectableText(
+              [for (var i = 0; i < pin.length; i += 8) pin.substring(i, i + 8)]
+                  .join(' '),
+              textDirection: TextDirection.ltr,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(fontFamily: SuchiTheme.monoFont),
+            ),
+          ] else
+            Text(context.l10n.authConfirmServerWarning),
           const SizedBox(height: 14),
           TextFormField(
             key: const ValueKey('pair-device-name'),
@@ -683,7 +691,7 @@ class _ConfirmPairingDialogState extends State<_ConfirmPairingDialog> {
           ),
           const SizedBox(height: 6),
           Text(context.l10n.authDeviceNameHint),
-          if (widget.insecure) ...[
+          if (widget.pairing.origin.scheme == 'http') ...[
             const SizedBox(height: 10),
             Text(context.l10n.authHttpWarning),
           ],

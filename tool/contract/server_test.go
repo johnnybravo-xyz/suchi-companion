@@ -5,6 +5,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -73,10 +75,13 @@ func TestCompanionWire(t *testing.T) {
 	chain := &auth.Chain{Authenticators: []pluginapi.Authenticator{local}}
 	server := httptest.NewServer(httpx.Authenticate(chain, s.Log)(httpx.SecFetchSite(mux)))
 	defer server.Close()
+	https := httptest.NewTLSServer(server.Config.Handler)
+	defer https.Close()
 
 	cmd := exec.CommandContext(t.Context(), "flutter", "test", "--no-pub", "-r", "expanded", "tool/contract/client_test.dart")
 	cmd.Dir = os.Getenv("COMPANION_ROOT")
-	cmd.Env = append(cmd.Environ(), "SUCHI_TEST_ORIGIN="+server.URL, "SUCHI_TEST_PAIRING="+pair.Code)
+	cmd.Env = append(cmd.Environ(), "SUCHI_TEST_ORIGIN="+server.URL, "SUCHI_TEST_PAIRING="+pair.Code,
+		"SUCHI_TEST_HTTPS="+https.URL, fmt.Sprintf("SUCHI_TEST_CERT=%x", sha256.Sum256(https.Certificate().Raw)))
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)

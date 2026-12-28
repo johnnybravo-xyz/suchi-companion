@@ -27,8 +27,6 @@ extension ServerOriginFeedback on ServerOriginException {
   };
 }
 
-typedef SuchiClientFactory = SuchiClient Function(Uri origin, String? token);
-
 final class SessionController extends ChangeNotifier {
   SessionController({
     required this.vault,
@@ -268,6 +266,7 @@ final class SessionController extends ChangeNotifier {
     required String deviceName,
   }) => _pair(
     serverAddress: pairing.origin.toString(),
+    certificateSha256: pairing.certificateSha256,
     reuseVerifiedOrigin: false,
     obtainToken: (probe) =>
         probe.exchangePairingCode(pairing.code, deviceName: deviceName),
@@ -396,6 +395,7 @@ final class SessionController extends ChangeNotifier {
   Future<void> _pair({
     required String serverAddress,
     required Future<String> Function(SuchiClient probe) obtainToken,
+    String? certificateSha256,
     void Function(ApiException)? onExchangeError,
     bool reuseVerifiedOrigin = true,
   }) async {
@@ -421,7 +421,8 @@ final class SessionController extends ChangeNotifier {
           onExchangeError != null &&
           _requiresTwoFactorCode,
     );
-    final probe = _clientFactory(origin, null);
+    final open = SuchiClient.forPairing(certificateSha256, _clientFactory);
+    final probe = open(origin, null);
     try {
       if (!handshakeComplete) await probe.handshake();
       if (generation != _generation) return;
@@ -441,7 +442,11 @@ final class SessionController extends ChangeNotifier {
         );
         return;
       }
-      final credentials = StoredCredentials(origin: origin, token: token);
+      final credentials = StoredCredentials(
+        origin: origin,
+        token: token,
+        certificateSha256: certificateSha256,
+      );
       await _verifyCredentials(
         credentials,
         generation: generation,
@@ -487,8 +492,12 @@ final class SessionController extends ChangeNotifier {
       return;
     }
     try {
+      final open = SuchiClient.forPairing(
+        credentials.certificateSha256,
+        _clientFactory,
+      );
       if (!handshakeComplete) {
-        final probe = _clientFactory(origin, null);
+        final probe = open(origin, null);
         try {
           await probe.handshake();
         } finally {
@@ -496,7 +505,7 @@ final class SessionController extends ChangeNotifier {
         }
       }
       if (generation != _generation) return;
-      client = _clientFactory(origin, credentials.token);
+      client = open(origin, credentials.token);
       final user = await client.whoAmI();
       if (generation != _generation) return;
       if (!user.hasMobileScopes) {

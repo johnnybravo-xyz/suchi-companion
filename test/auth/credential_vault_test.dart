@@ -25,6 +25,7 @@ void main() {
       StoredCredentials(
         origin: Uri.parse('https://suchi.example.com'),
         token: _token,
+        certificateSha256: 'ab' * 32,
         userSnapshot: snapshot,
       ),
     );
@@ -32,6 +33,7 @@ void main() {
 
     expect(restored?.origin, Uri.parse('https://suchi.example.com'));
     expect(restored?.token, _token);
+    expect(restored?.certificateSha256, 'ab' * 32);
     expect(restored?.userSnapshot?.userId, 7);
     expect(restored?.userSnapshot?.systemId, 1);
     expect(restored?.userSnapshot?.scopes, [
@@ -116,6 +118,19 @@ void main() {
       expect(await SecureCredentialVault().read(), isNull);
     },
   );
+
+  test('never downgrades a broken pin to ordinary HTTPS', () async {
+    for (final pin in [null, '', 'not a hash', 42]) {
+      FlutterSecureStorage.setMockInitialValues({
+        _key: jsonEncode({
+          'origin': 'https://suchi.example.com',
+          'token': _token,
+          'cert_sha256': pin,
+        }),
+      });
+      expect(await SecureCredentialVault().read(), isNull);
+    }
+  });
 
   test('deletes an oversized credential record before decoding it', () async {
     FlutterSecureStorage.setMockInitialValues({

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pair with a private HTTPS server by scanning or pasting a pairing link
+  that includes its certificate fingerprint. Verify it before pairing.
+  A new server certificate requires a new pairing.
+
 - Companion now uses the device’s app language for its interface and native
   prompts. English is the first supported language and the fallback.
 

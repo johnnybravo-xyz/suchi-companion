@@ -9,15 +9,21 @@ final class StoredCredentials {
   const StoredCredentials({
     required this.origin,
     required this.token,
+    this.certificateSha256,
     this.userSnapshot,
   });
 
   final Uri origin;
   final String token;
+  final String? certificateSha256;
   final UserSelf? userSnapshot;
 
-  StoredCredentials withUserSnapshot(UserSelf snapshot) =>
-      StoredCredentials(origin: origin, token: token, userSnapshot: snapshot);
+  StoredCredentials withUserSnapshot(UserSelf snapshot) => StoredCredentials(
+    origin: origin,
+    token: token,
+    certificateSha256: certificateSha256,
+    userSnapshot: snapshot,
+  );
 }
 
 abstract interface class CredentialVault {
@@ -73,7 +79,12 @@ final class SecureCredentialVault implements CredentialVault {
       final value = jsonDecode(encoded);
       if (value is! Map<String, dynamic> ||
           value.keys.any(
-            (key) => !const {'origin', 'token', 'user_snapshot'}.contains(key),
+            (key) => !const {
+              'origin',
+              'token',
+              'cert_sha256',
+              'user_snapshot',
+            }.contains(key),
           )) {
         throw const FormatException();
       }
@@ -101,9 +112,17 @@ final class SecureCredentialVault implements CredentialVault {
         throw const FormatException();
       }
       final uri = ServerOrigin.canonicalizeStoredIdentity(origin);
+      final pin = value['cert_sha256'];
+      if (value.containsKey('cert_sha256') &&
+          (uri.scheme != 'https' ||
+              pin is! String ||
+              !RegExp(r'^[0-9a-f]{64}$').hasMatch(pin))) {
+        throw const FormatException();
+      }
       return StoredCredentials(
         origin: uri,
         token: token,
+        certificateSha256: pin as String?,
         userSnapshot: snapshot,
       );
     } on ApiFormatException catch (_) {
@@ -123,6 +142,7 @@ final class SecureCredentialVault implements CredentialVault {
     final encoded = jsonEncode({
       'origin': credentials.origin.toString(),
       'token': credentials.token,
+      'cert_sha256': ?credentials.certificateSha256,
       if (credentials.userSnapshot case final snapshot?)
         'user_snapshot': snapshot.toJson(),
     });

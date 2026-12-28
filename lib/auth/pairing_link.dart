@@ -8,7 +8,11 @@ final class PairingLinkException extends FormatException {
 }
 
 final class PairingLink {
-  const PairingLink._({required this.origin, required this.code});
+  const PairingLink._({
+    required this.origin,
+    required this.code,
+    this.certificateSha256,
+  });
 
   factory PairingLink.parse(String input) {
     const invalid = PairingLinkException();
@@ -33,23 +37,33 @@ final class PairingLink {
     } on FormatException {
       throw invalid;
     }
-    if (parameters.length != 3 ||
-        parameters['v']?.singleOrNull != '1' ||
-        parameters['server']?.length != 1 ||
-        parameters['code']?.length != 1) {
+    final version = parameters['v']?.singleOrNull;
+    final code = parameters['code']?.singleOrNull;
+    final pin = parameters['cert_sha256']?.singleOrNull;
+    final hex = RegExp(r'^[0-9a-f]{64}$');
+    if (code == null ||
+        !hex.hasMatch(code) ||
+        parameters['server']?.length != 1) {
       throw invalid;
     }
-    final code = parameters['code']!.single;
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(code)) throw invalid;
+    if (version == '2') {
+      if (parameters.length != 4 || pin == null || !hex.hasMatch(pin)) {
+        throw invalid;
+      }
+    } else if (version != '1' || parameters.length != 3) {
+      throw invalid;
+    }
     final Uri origin;
     try {
       origin = ServerOrigin.parse(parameters['server']!.single);
     } on ServerOriginException catch (error) {
       throw PairingLinkException(error);
     }
-    return PairingLink._(origin: origin, code: code);
+    if (pin != null && origin.scheme != 'https') throw invalid;
+    return PairingLink._(origin: origin, code: code, certificateSha256: pin);
   }
 
   final Uri origin;
   final String code;
+  final String? certificateSha256;
 }

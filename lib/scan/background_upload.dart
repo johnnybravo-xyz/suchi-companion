@@ -466,12 +466,16 @@ final class BackgroundUploadRunner {
         return true;
       }
 
-      probe = _clientFactory(credentials.origin, null);
+      final open = SuchiClient.forPairing(
+        credentials.certificateSha256,
+        _clientFactory,
+      );
+      probe = open(credentials.origin, null);
       final handshake = await probe.handshake();
       probe.close();
       probe = null;
 
-      client = _clientFactory(credentials.origin, credentials.token);
+      client = open(credentials.origin, credentials.token);
       final verified = await client.whoAmI();
       if (!verified.hasMobileScopes ||
           verified.userId != storedIdentity.userId ||

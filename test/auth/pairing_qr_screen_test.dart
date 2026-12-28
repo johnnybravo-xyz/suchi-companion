@@ -61,6 +61,34 @@ void main() {
     },
   );
 
+  testWidgets('shows the full certificate fingerprint before pairing', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final requests = <http.Request>[];
+    final pin = '0123456789abcdef' * 4;
+    await _showPairing(
+      tester,
+      requests: requests,
+      scan: () async => '${_link.replaceFirst('v=1', 'v=2')}&cert_sha256=$pin',
+    );
+    await tester.tap(find.text('Scan QR code'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('SHA-256'), findsOneWidget);
+    expect(
+      find.widgetWithText(
+        SelectableText,
+        List.filled(4, '01234567 89abcdef').join(' '),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining(_code), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+  });
+
   testWidgets('uses the native device name without requiring an edit', (
     tester,
   ) async {

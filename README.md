@@ -137,10 +137,11 @@ Documents tab.
 
 ## Find, file and reprocess
 
-Tap a highlighted search excerpt to find the passage in extracted text, or
-filter by language without typing a query. Use the arrows in detail to move
-between loaded results. Long-press a document to refile it. With a keyboard,
-use **J/K** to move, **Enter** to open and **F** to file.
+Tap a search result, including its highlighted excerpt, to open the document.
+Tap **Find in text** at the end of the excerpt to jump to the matching passage.
+You can also filter by language without typing a query. Use the arrows in
+detail to move between loaded results. Long-press a document to refile it.
+With a keyboard, use **J/K** to move, **Enter** to open and **F** to file.
 
 **Rescan document** queues another processing pass. If the archive offers
 multiple OCR languages, choose languages for this run or leave all unchecked

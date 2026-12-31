@@ -817,26 +817,21 @@ class _SearchScreenState extends State<SearchScreen> {
         final resultIndex = index - 1;
         if (resultIndex < _results.length) {
           final hit = _results[resultIndex];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: SuchiCard(
-              child: _SearchRow(
-                hit: hit,
-                client: widget.client,
-                cache: widget.cache,
-                onTap: () => _openResult(hit, generation),
-                onPassage: openPassage == null
-                    ? null
-                    : (term) {
-                        if (_sameAccount &&
-                            !_loading &&
-                            generation == _generation) {
-                          openPassage(hit, term);
-                        }
-                      },
-                onUnauthorized: widget.session.expire,
-              ),
-            ),
+          return _SearchRow(
+            hit: hit,
+            client: widget.client,
+            cache: widget.cache,
+            onTap: () => _openResult(hit, generation),
+            onPassage: openPassage == null
+                ? null
+                : (term) {
+                    if (_sameAccount &&
+                        !_loading &&
+                        generation == _generation) {
+                      openPassage(hit, term);
+                    }
+                  },
+            onUnauthorized: widget.session.expire,
           );
         }
         if (_loadingMore) {
@@ -987,51 +982,63 @@ class _SearchRow extends StatelessWidget {
   Widget _excerpt(BuildContext context) {
     final colors = SuchiColors.of(context);
     final spans = sanitizedHighlightSpans(
-      hit.snippet,
+      hit.snippet.trim(),
       highlightStyle: TextStyle(
         color: colors.ink,
         backgroundColor: colors.manila,
         fontWeight: FontWeight.w700,
       ),
     );
-    final text = Text.rich(
-      TextSpan(children: spans),
-      maxLines: 3,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.bodySmall,
-    );
-    if (onPassage != null) {
-      for (final span in spans) {
-        if (span is! TextSpan || span.style == null) continue;
-        final term = span.text!.trim();
-        if (term.isEmpty) continue;
-        return Semantics(
-          button: true,
-          hint: context.l10n.searchShowMatch,
-          child: InkWell(
-            onTap: () => onPassage!(term),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: text,
-              ),
+    final open = onPassage;
+    final term = spans
+        .whereType<TextSpan>()
+        .where((span) => span.style != null && span.text!.trim().isNotEmpty)
+        .firstOrNull
+        ?.text
+        ?.trim();
+    if (open != null && term != null) {
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          // WidgetSpan already scales its child with the surrounding text.
+          child: TextButton.icon(
+            onPressed: () => open(term),
+            style: TextButton.styleFrom(
+              textStyle: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontSize: 13),
+              iconAlignment: IconAlignment.end,
+              padding: const EdgeInsets.fromLTRB(6, 2, 4, 22),
+              minimumSize: const Size(44, 44),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.north_east, size: 14),
+            label: Text(
+              context.l10n.detailFindInText,
+              textScaler: TextScaler.noScaling,
             ),
           ),
-        );
-      }
+        ),
+      );
     }
-    return text;
+    return Text.rich(
+      TextSpan(children: spans),
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(fontSize: 13, height: 1.5),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 82),
+  Widget build(BuildContext context) => Ink(
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: SuchiColors.of(context).line)),
+    ),
+    child: InkWell(
+      onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        padding: const EdgeInsets.only(top: 16, bottom: 12),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DocumentThumb(
               client: client,
@@ -1046,11 +1053,23 @@ class _SearchRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    hit.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          hit.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: SuchiColors.of(context).muted,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 5),
                   if (hit.isSensitive)
@@ -1077,7 +1096,6 @@ class _SearchRow extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: SuchiColors.of(context).muted),
           ],
         ),
       ),

@@ -683,7 +683,6 @@
   "searchLoadMoreFailed": "More results could not be loaded.",
   "searchTrackGaps": "Track monthly gaps",
   "searchTrackGapsHelp": "Check for at least one match in each finished month.",
-  "searchShowMatch": "Show match in document text",
   "searchPreviousYear": "Previous year",
   "searchNextYear": "Next year",
   "searchDateBasis": "Date basis",

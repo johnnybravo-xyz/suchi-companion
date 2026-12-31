@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tap anywhere on a search result to open the document, including the highlighted
+  excerpt. Use **Find in text** to jump to the matching passage instead.
+
 - Pair with a private HTTPS server by scanning or pasting a pairing link
   that includes its certificate fingerprint. Verify it before pairing.
   A new server certificate requires a new pairing.

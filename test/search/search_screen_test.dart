@@ -109,7 +109,7 @@ void main() {
   });
 
   testWidgets(
-    'marked passages open literally, and composing or pending rows stay inert',
+    'only Find in text opens a passage, and pending rows stay inert',
     (tester) async {
       final pending = Completer<http.Response>();
       final page =
@@ -137,13 +137,22 @@ void main() {
       await tester.enterText(field, 'electric');
       await tester.pump(const Duration(milliseconds: 321));
       await tester.pumpAndSettle();
-      final excerpt = find.text('March Electricity bill', findRichText: true);
+      final excerpt = find.textContaining(
+        'March Electricity bill',
+        findRichText: true,
+      );
       final title = find.text('March electricity bill');
-      await tester.tap(excerpt);
+      final findInText = find.text('Find in text');
+      expect(findInText, findsOneWidget);
+      expect(find.text('Restricted excerpt hidden'), findsOneWidget);
+      await tester.tapAt(tester.getTopLeft(excerpt) + const Offset(100, 8));
       await tester.tap(title);
       await tester.tap(find.text('Restricted statement'));
+      expect(opened, [91, 91, 92]);
+      expect(passages, isEmpty);
+      await tester.tap(findInText);
       expect(passages, [(91, 'Electricity')]);
-      expect(opened, [91, 92]);
+      expect(opened, [91, 91, 92]);
 
       await tester.showKeyboard(field);
       tester.testTextInput.updateEditingValue(
@@ -168,18 +177,84 @@ void main() {
       );
       await tester.pump();
       await tester.tap(excerpt, warnIfMissed: false);
+      await tester.tap(findInText, warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 321));
       expect(server.requests.last.url.queryParameters['q'], '税金');
       expect(title, findsOneWidget);
       await tester.tap(title, warnIfMissed: false);
       expect(passages, hasLength(1));
-      expect(opened, [91, 92]);
+      expect(opened, [91, 91, 92]);
       pending.complete(_searchResponse(title: 'Tax bill'));
       await tester.pumpAndSettle();
       expect(title, findsNothing);
       expect(find.text('Tax bill'), findsOneWidget);
     },
   );
+
+  testWidgets('Find in text stays reachable after a wrapped excerpt', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final page =
+        jsonDecode(_fixture('search-page.json')) as Map<String, dynamic>;
+    page['results'][0]['snippet'] =
+        'Connection agreement for the supply of low tension '
+        '<mark>electrical</mark> energy at the address given above.';
+    final server = _SavedViewServer()
+      ..search = (_) async => _jsonResponse(page);
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final passages = <String>[];
+    await _showSearch(
+      tester,
+      session,
+      scale: 1.5,
+      onOpenPassage: (_, term) => passages.add(term),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('archive-search')),
+      'electric',
+    );
+    await tester.pump(const Duration(milliseconds: 321));
+    await tester.pumpAndSettle();
+    final link = find.text('Find in text');
+    await tester.ensureVisible(link);
+    await tester.pumpAndSettle();
+    await tester.tap(link);
+    expect(passages, ['electrical']);
+  });
+
+  testWidgets('plain excerpts open only the document at large text sizes', (
+    tester,
+  ) async {
+    final page =
+        jsonDecode(_fixture('search-page.json')) as Map<String, dynamic>;
+    page['results'][0]['snippet'] = 'Meter reading for March';
+    final server = _SavedViewServer()
+      ..search = (_) async => _jsonResponse(page);
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final opened = <int>[];
+    await _showSearch(
+      tester,
+      session,
+      scale: 2,
+      onOpenResults: (id, _) => opened.add(id),
+      onOpenPassage: (_, _) => fail('No passage was highlighted'),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('archive-search')),
+      'bill',
+    );
+    await tester.pump(const Duration(milliseconds: 321));
+    await tester.pumpAndSettle();
+    expect(find.text('Find in text'), findsNothing);
+    await tester.tap(find.text('Meter reading for March', findRichText: true));
+    expect(opened, [91]);
+  });
 
   testWidgets('opening Search refreshes Saved Views from the server', (
     tester,

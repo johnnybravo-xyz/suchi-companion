@@ -605,13 +605,12 @@ final class UploadCoordinator extends ChangeNotifier {
         error.code ??
         switch (error.statusCode) {
           413 => 'too_large',
+          429 => 'rate_limited',
           null when error.kind == ApiFailureKind.rejected =>
             'invalid_local_upload',
           _ => error.kind.name,
         };
-    final detail = error.statusCode != null || error.code != null
-        ? error.message
-        : null;
+    final detail = error.statusCode == null ? null : error.message;
     if (_isRetryable(error)) {
       await _scheduleRetry(
         upload,

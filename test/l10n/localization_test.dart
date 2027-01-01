@@ -43,6 +43,16 @@ void main() {
     },
   );
 
+  test('empty 429 responses override generic copy', () async {
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    const error = ApiException(
+      kind: ApiFailureKind.rejected,
+      statusCode: 429,
+      message: null,
+    );
+    expect(en.apiMessage(error, fallback: en.apiRejected), en.apiRateLimited);
+  });
+
   test('queue feedback agrees with the number of documents', () async {
     final en = await AppLocalizations.delegate.load(const Locale('en'));
     expect(en.activityUnassigned(0), '0 documents need an account');

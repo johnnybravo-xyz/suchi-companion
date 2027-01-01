@@ -332,6 +332,8 @@ void main() {
         for (final (name, code, detail) in [
           ('missing.pdf', 'payload_missing_or_changed', 'Previous app wording'),
           ('rejected.pdf', 'archive_rule', 'Only invoices are accepted.'),
+          ('pinned.pdf', 'pairing_certificate', 'Previous app wording'),
+          ('limited.pdf', 'rate_limited', null),
         ]) {
           final row = await stage(name: name);
           await (db.update(
@@ -346,6 +348,7 @@ void main() {
         }
       });
       await mount(tester, reducedMotion: true);
+      await tester.binding.setSurfaceSize(const Size(390, 1800));
       await tester.tap(find.text('View'));
       await _frames(tester);
       expect(
@@ -354,6 +357,11 @@ void main() {
       );
       expect(find.text('Previous app wording'), findsNothing);
       expect(find.text('Only invoices are accepted.'), findsOneWidget);
+      expect(find.textContaining('check the new fingerprint'), findsOneWidget);
+      expect(
+        find.text('Suchi is receiving too many requests.'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       await _frames(tester);
     },

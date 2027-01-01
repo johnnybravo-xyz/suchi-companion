@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as path;
+import 'package:suchi_companion/api/api_error.dart';
 import 'package:suchi_companion/api/api_models.dart';
 import 'package:suchi_companion/api/suchi_client.dart';
 import 'package:suchi_companion/auth/account_identity.dart';
@@ -153,6 +154,45 @@ void main() {
       expect((await database.uploadById(staged.id))?.state, 'queued');
     },
   );
+
+  test('certificate rejection stops work without losing the upload', () async {
+    final staged = await _stage(queue, temporary, _identity);
+    final gateway = _FakeGateway();
+    final scheduler = BackgroundUploadScheduler(
+      queue: queue,
+      gateway: gateway,
+      platform: BackgroundUploadPlatform.android,
+    );
+    await scheduler.resume(_identity);
+    await scheduler.close();
+
+    final result = await BackgroundUploadRunner(
+      gateway: gateway,
+      platform: BackgroundUploadPlatform.android,
+      vault: _MemoryVault(
+        StoredCredentials(origin: _origin, token: _token, userSnapshot: _user),
+      ),
+      openQueue: () async => queue,
+      clientFactory: (origin, token) {
+        expect(token, isNull);
+        return SuchiClient(
+          origin: origin,
+          httpClient: MockClient((_) async {
+            throw const ApiException(
+              kind: ApiFailureKind.rejected,
+              code: 'pairing_certificate',
+              message: null,
+            );
+          }),
+        );
+      },
+    ).run();
+
+    expect(result, isTrue);
+    expect(gateway.androidDelays, isEmpty);
+    expect((await database.uploadById(staged.id))?.state, 'queued');
+    expect(await queue.payloadFile(staged).exists(), isTrue);
+  });
 
   test(
     'headless worker verifies origin and identity before uploading',

@@ -1148,6 +1148,8 @@ extension _ScanMessages on AppLocalizations {
       'split_documents_missing' => scanSplitMissing,
       'unexpected_processing_failure' => scanStatusInterrupted,
       'unauthorized' => scanUnauthorized,
+      'pairing_certificate' => apiPairingCertificate,
+      'rate_limited' => detail ?? apiRateLimited,
       'conflict' || 'idempotency_conflict' => scanKeyConflict,
       'network' || 'timeout' => apiNetwork,
       'forbidden' => apiForbidden,

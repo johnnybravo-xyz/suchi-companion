@@ -97,8 +97,9 @@ For a self-signed or private-CA server, use a Suchi version that supports
 leaf certificate’s SHA-256 fingerprint (64 hex digits). Restart Suchi, then
 scan or paste a fresh link from your own trusted web session. Check the
 fingerprint against the server certificate before pairing. If the certificate
-changes, verify the new one and pair again. Manual sign-in still requires a
-certificate your device trusts.
+changes, background uploads stop and queued files stay on the device. Verify
+the new certificate and pair again. Manual sign-in still requires a certificate
+your device trusts.
 
 The baseline API is verified against **Suchi v0.8.0**. The exact revision and API contract are pinned in
 [`tool/toolchain.json`](tool/toolchain.json).

@@ -572,6 +572,10 @@ final class BackgroundUploadRunner {
         throw StateError('Shared documents still need to be imported.');
       }
       return true;
+    } on ApiException catch (error) {
+      // Retrying cannot repair a changed certificate. Leave the queue intact.
+      if (error.code == 'pairing_certificate') return true;
+      rethrow;
     } finally {
       permitTimer?.cancel();
       if (coordinator != null) {

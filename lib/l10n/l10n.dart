@@ -43,6 +43,7 @@ extension ArchiveLabels on AppLocalizations {
     if (error.code == 'pairing_certificate') return apiPairingCertificate;
     if (error.statusCode == 423) return apiLocked;
     if (error.statusCode == 413) return apiTooLarge;
+    if (error.statusCode == 429) return error.message ?? apiRateLimited;
     if (error.statusCode == 404 && fallback != null) return apiNotFound;
     return switch (error.kind) {
       ApiFailureKind.network || ApiFailureKind.timeout => apiNetwork,
@@ -61,7 +62,6 @@ extension ArchiveLabels on AppLocalizations {
               401 => apiUnauthorized,
               404 => apiItemMissing,
               409 => apiConflict,
-              429 => apiRateLimited,
               _ =>
                 error.kind == ApiFailureKind.server ? apiServer : apiRejected,
             },

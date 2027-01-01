@@ -566,8 +566,8 @@ class _PairScreenState extends State<PairScreen> {
                               onPressed: busy ? null : _pair,
                               child: Text(
                                 authenticating
-                                    ? 'Pairing…'
-                                    : 'Pair this device',
+                                    ? context.l10n.authPairing
+                                    : context.l10n.authPairThisDevice,
                               ),
                             ),
                           ],

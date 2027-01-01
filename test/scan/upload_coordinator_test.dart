@@ -280,6 +280,18 @@ void main() {
     expect(requests, expected.length);
   });
 
+  test('empty 429 retains a localizable reason for retry', () async {
+    final staged = await _stage(store, temporary, identity: identity);
+    await configure(MockClient((_) async => http.Response('', 429)));
+    await coordinator.resume();
+
+    final row = (await database.uploadById(staged.id))!;
+    expect(row.state, 'queued');
+    expect(row.lastErrorCode, 'rate_limited');
+    expect(row.lastErrorMessage, isNull);
+    expect(row.nextAttemptAtMs, isNotNull);
+  });
+
   test('honors bounded Retry-After over the local backoff', () async {
     final staged = await _stage(store, temporary, identity: identity);
     await configure(

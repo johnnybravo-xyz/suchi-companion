@@ -4,6 +4,8 @@
 
 - Recurring trackers follow the saved months instead of starting over in
   January. Tap a tracker to check the year of the first visible gap.
+  Before the summary loads, the tracker opens the current year within its
+  saved range. Missing months refresh when the month changes.
 
 - Tap anywhere on a search result to open the document, including the highlighted
   excerpt. Use **Find in text** to jump to the matching passage instead.

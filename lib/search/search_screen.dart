@@ -28,6 +28,7 @@ class SearchScreen extends StatefulWidget {
     this.savedViews,
     this.focusRequest,
     this.active = true,
+    this.now = DateTime.now,
     super.key,
   });
 
@@ -42,6 +43,7 @@ class SearchScreen extends StatefulWidget {
 
   /// Whether the IndexedStack currently displays Search.
   final bool active;
+  final DateTime Function() now;
 
   /// A Documents shortcut request; ordinary tab selection leaves this null.
   final int? focusRequest;
@@ -69,6 +71,9 @@ class _SearchScreenState extends State<SearchScreen> {
   AccountIdentity? _identity;
   bool _showAll = false;
   final _summaries = <(int, DateTimeRange), Future<TrackerSummary>>{};
+  late final AppLifecycleListener _lifecycle;
+  Timer? _rollover;
+  late DateTime _month;
 
   bool get _hasSearch => _text.isNotEmpty || _language != null;
   bool get _sameAccount =>
@@ -85,6 +90,23 @@ class _SearchScreenState extends State<SearchScreen> {
     _identity = _currentIdentity;
     widget.session.addListener(_sessionChanged);
     widget.savedViews?.addListener(_savedViewsChanged);
+    _month = widget.now();
+    _lifecycle = AppLifecycleListener(onResume: _syncMonth);
+    _syncMonth();
+  }
+
+  void _syncMonth() {
+    _rollover?.cancel();
+    if (!widget.active || widget.savedViews == null) return;
+    final now = widget.now();
+    if (!DateUtils.isSameMonth(_month, now)) {
+      setState(() {
+        _month = now;
+        _summaries.clear();
+      });
+    }
+    final next = DateTime(now.year, now.month + 1);
+    _rollover = Timer(next.difference(now), _syncMonth);
   }
 
   @override
@@ -102,6 +124,10 @@ class _SearchScreenState extends State<SearchScreen> {
       _summaries.clear();
       oldWidget.savedViews?.removeListener(_savedViewsChanged);
       widget.savedViews?.addListener(_savedViewsChanged);
+    }
+    if (oldWidget.active != widget.active ||
+        oldWidget.savedViews != widget.savedViews) {
+      _syncMonth();
     }
     if (!oldWidget.active && widget.active) {
       final savedViews = widget.savedViews;
@@ -128,6 +154,8 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _generation++;
+    _rollover?.cancel();
+    _lifecycle.dispose();
     _debounce?.cancel();
     _query.dispose();
     _focusNode.dispose();
@@ -452,50 +480,52 @@ class _SearchScreenState extends State<SearchScreen> {
     final generation = _identityGeneration;
     final first = window.start;
     final last = window.end;
-    try {
-      // v0.8 returns January–December, even if a start month is supplied.
-      final years = await Future.wait([
-        for (var year = first.year; year <= last.year; year++)
-          widget.client.viewCoverage(
-            viewId: entry.id,
-            year: year,
-            basis: entry.filter!.coverage!.basis,
-          ),
-      ]);
-      final months = [
-        for (var i = 0; i < years.length; i++)
-          ...years[i].months.getRange(
-            i == 0 ? first.month - 1 : 0,
-            i == years.length - 1 ? last.month : 12,
-          ),
-      ];
-      final finished = DateUtils.monthDelta(
-        first,
-        DateTime.now(),
-      ).clamp(0, months.length);
-      final gaps = [
-        for (var i = 0; i < finished; i++)
-          if (months[i] == 0) DateTime(first.year, first.month + i),
-      ];
-      final focus =
-          gaps.firstOrNull ??
-          (finished == 0
-              ? first
-              : DateTime(first.year, first.month + finished - 1));
-      return (
-        months: months,
-        finished: finished,
-        gaps: gaps,
-        focus: (year: focus.year, counts: years[focus.year - first.year]),
-      );
-    } on ApiException catch (error) {
-      if (error.expiresSession &&
-          _sameAccount &&
-          generation == _identityGeneration) {
-        await widget.session.expire(error);
+    final month = _month;
+    Future<CoverageCounts> loadYear(int year) async {
+      try {
+        return await widget.client.viewCoverage(
+          viewId: entry.id,
+          year: year,
+          basis: entry.filter!.coverage!.basis,
+        );
+      } on ApiException catch (error) {
+        // Future.wait only reports the first error, which may not be a 401.
+        if (error.expiresSession &&
+            _sameAccount &&
+            generation == _identityGeneration) {
+          await widget.session.expire(error);
+        }
+        rethrow;
       }
-      rethrow;
     }
+
+    // v0.8 returns January–December, even if a start month is supplied.
+    final years = await Future.wait([
+      for (var year = first.year; year <= last.year; year++) loadYear(year),
+    ]);
+    final months = [
+      for (var i = 0; i < years.length; i++)
+        ...years[i].months.getRange(
+          i == 0 ? first.month - 1 : 0,
+          i == years.length - 1 ? last.month : 12,
+        ),
+    ];
+    final finished = DateUtils.monthDelta(first, month).clamp(0, months.length);
+    final gaps = [
+      for (var i = 0; i < finished; i++)
+        if (months[i] == 0) DateTime(first.year, first.month + i),
+    ];
+    final focus =
+        gaps.firstOrNull ??
+        (finished == 0
+            ? first
+            : DateTime(first.year, first.month + finished - 1));
+    return (
+      months: months,
+      finished: finished,
+      gaps: gaps,
+      focus: (year: focus.year, counts: years[focus.year - first.year]),
+    );
   }
 
   Widget _viewTitle(SavedView entry) {
@@ -522,7 +552,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _tracker(SavedView entry) {
     final range = entry.filter!.coverage!;
-    final window = trackerWindow(range, DateTime.now());
+    final window = trackerWindow(range, _month);
     final generation = _identityGeneration;
     final searches = widget.savedViews!;
     final key = (entry.id, window);

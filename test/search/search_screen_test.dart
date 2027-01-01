@@ -494,6 +494,73 @@ void main() {
     },
   );
 
+  testWidgets('a later 401 expires the session after another year fails', (
+    tester,
+  ) async {
+    final pending = Completer<http.Response>();
+    final server = _trackerServer('2023-12', '2024-01')
+      ..coverage = (request) async =>
+          request.url.queryParameters['year'] == '2023'
+          ? _jsonResponse({}, status: 500)
+          : pending.future;
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final views = SavedViewController(session: session);
+    addTearDown(views.dispose);
+    await views.reload();
+    await _showSearch(tester, session, views: views);
+    pending.complete(_jsonResponse({}, status: 401));
+    await tester.pumpAndSettle();
+    expect(session.state, SessionState.expired);
+  });
+
+  testWidgets('a failed tracker opens the nearest saved year', (tester) async {
+    final server = _trackerServer('2020-01', '2023-12')
+      ..coverage = (_) async => _jsonResponse({}, status: 500);
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final views = SavedViewController(session: session);
+    addTearDown(views.dispose);
+    await views.reload();
+    await _showSearch(tester, session, views: views);
+    await tester.tap(find.byKey(const ValueKey('tracker-1')));
+    await tester.pumpAndSettle();
+    expect(server.requests.last.url.queryParameters['year'], '2023');
+  });
+
+  testWidgets('a fixed strip refreshes at month end and after suspension', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 1, 31, 23, 59, 55);
+    final server = _trackerServer('2026-01', '2026-12')
+      ..coverage = (_) async =>
+          _jsonResponse({'months': List.filled(12, 0), 'unknown': 0});
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final views = SavedViewController(session: session);
+    addTearDown(views.dispose);
+    await views.reload();
+    await _showSearch(tester, session, views: views, now: () => now);
+    Finder status(String text) => find.textContaining(text, findRichText: true);
+    expect(status('Not due yet'), findsOneWidget);
+
+    now = DateTime(2026, 2);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(status('Check Jan'), findsOneWidget);
+
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.paused);
+    now = DateTime(2026, 3);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(status('Check Jan, Feb'), findsOneWidget);
+  });
+
   testWidgets('a December gap opens the previous year, not January', (
     tester,
   ) async {
@@ -893,6 +960,7 @@ Future<void> _showSearch(
   SessionController session, {
   SavedViewController? views,
   bool active = true,
+  DateTime Function() now = DateTime.now,
   double scale = 1,
   void Function(int, List<int>)? onOpenResults,
   void Function(SearchHit, String)? onOpenPassage,
@@ -914,6 +982,7 @@ Future<void> _showSearch(
           cache: ThumbnailMemoryCache(),
           savedViews: views,
           active: active,
+          now: now,
           onOpenDocument: (_) => fail('Should open in result context'),
           onOpenSavedView: (_) {},
           onOpenResults: onOpenResults,
@@ -937,6 +1006,15 @@ Future<SessionController> _pairedSession(_SavedViewServer server) async {
   await session.pairWithToken(serverAddress: _origin.toString(), token: _token);
   return session;
 }
+
+_SavedViewServer _trackerServer(String from, String to) => _SavedViewServer()
+  ..viewsBySystem[1] = [
+    _savedView(
+      id: 1,
+      name: 'Rent',
+      filterJson: '{"coverage":{"from":"$from","to":"$to","basis":"issued"}}',
+    ),
+  ];
 
 final class _SavedViewServer {
   _SavedViewServer({int Function()? systemId})

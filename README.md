@@ -120,6 +120,9 @@ Amber marks a finished month to check. Outlined months aren't due yet.
 **Show all** expands the list above **Saved Views**.
 
 Tap a tracker to open the checklist at the year of the first visible gap.
+If counts are still loading or unavailable, the checklist opens at the current
+year or the nearest year in the saved range. The strips refresh when a month
+ends, including when you return to the app.
 Use the year controls to check other months. Expand **Matched months** to open
 files, or review **Unknown month** across all years before uploading another copy.
 **Compare all** lines up the trackers by month. Choose a year and use

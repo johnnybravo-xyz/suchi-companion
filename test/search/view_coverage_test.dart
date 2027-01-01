@@ -118,14 +118,17 @@ void main() {
           _ => counts(),
         };
       }, onOpen: (id) => opened = id);
-      expect(requests.single, {'basis': 'issued', 'year': '2023'});
+      expect(requests.single, {'basis': 'issued', 'year': '2024'});
+      await tester.tap(find.byTooltip('Previous year'));
+      await tester.pumpAndSettle();
+      expect(requests.last, {'basis': 'issued', 'year': '2023'});
       expect(find.text('Saved range: Dec 2023 – Feb 2024'), findsOneWidget);
       expect(find.text('December 2023'), findsNothing);
       await tester.tap(find.text('Matched months (1)'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('December 2023'));
       await tester.pumpAndSettle();
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(3));
       expect(requests.last['month'], '12');
       expect(find.text('Statement 21'), findsOneWidget);
       await tester.tap(find.byTooltip('Next page'));
@@ -153,11 +156,11 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final pending = Completer<http.Response>();
       await open(tester, (query) {
-        if (query['year'] == '2023') return counts();
+        if (query['year'] == '2024') return counts();
         if (query['basis'] == 'issued') return pending.future;
         return counts(december: 19);
       });
-      await tester.tap(find.byTooltip('Next year'));
+      await tester.tap(find.byTooltip('Previous year'));
       await tester.pump();
       final field = tester.getRect(
         find.byType(DropdownButtonFormField<String>),
@@ -208,11 +211,13 @@ void main() {
         requests.add(query);
         return query['month'] == 'unknown' ? page(42) : counts(december: 0);
       });
+      await tester.tap(find.byTooltip('Previous year'));
+      await tester.pumpAndSettle();
       expect(find.text('1 month to check'), findsOneWidget);
       expect(find.text('January 2023'), findsNothing);
       await tester.tap(find.text('December 2023'));
       await tester.pumpAndSettle();
-      expect(requests, hasLength(1));
+      expect(requests, hasLength(2));
       expect(find.text('No matching documents.'), findsOneWidget);
       await tester.tap(find.text('Review unknown month (3)'));
       await tester.pumpAndSettle();
@@ -225,14 +230,14 @@ void main() {
     'multiple files count as one matched month, never as multiple months',
     (tester) async {
       await open(tester, (_) => counts(december: 4));
-      expect(find.text('Every finished month has a match'), findsOneWidget);
-      await tester.tap(find.byTooltip('Next year'));
-      await tester.pumpAndSettle();
       expect(find.text('2 months to check'), findsOneWidget);
       expect(
         find.text('0 of 2 finished months matched in 2024.'),
         findsOneWidget,
       );
+      await tester.tap(find.byTooltip('Previous year'));
+      await tester.pumpAndSettle();
+      expect(find.text('Every finished month has a match'), findsOneWidget);
     },
   );
 
@@ -296,6 +301,8 @@ void main() {
       tester,
       (query) => query.containsKey('month') ? pending.future : counts(),
     );
+    await tester.tap(find.byTooltip('Previous year'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Matched months (1)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('December 2023'));

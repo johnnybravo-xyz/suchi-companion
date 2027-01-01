@@ -242,7 +242,8 @@ The optional coverage window controls display, never list membership. The
 checklist reads a year for a Saved View or a one-time query. Search and Compare
 load counts as tracker rows appear. Search combines one or two calendar years
 for a strip of up to 12 saved months. It reuses the selected year's counts
-for the checklist and clears them on a Saved View refresh. Only opening a
+for the checklist and clears them on a Saved View refresh or a change of
+local month. Each year checks for session expiry independently. Only opening a
 bucket requests document IDs and titles. Counts, passage highlights and loaded result
 navigation are transient and discarded on account changes.
 

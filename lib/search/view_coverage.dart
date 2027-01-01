@@ -283,9 +283,7 @@ class _CoverageState extends State<_Coverage> {
   bool get _comparing => widget.compare != null && _view == null;
   late int _year =
       widget.overview?.year ??
-      (_window == null
-          ? DateTime.now().year
-          : int.parse(_window!.from.substring(0, 4)));
+      (_window == null ? DateTime.now().year : coverageYear(_window!));
   late String _basis = _window?.basis ?? 'document';
   late int _compareYear;
   String _compareBasis = 'saved';

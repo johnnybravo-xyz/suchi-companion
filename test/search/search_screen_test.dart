@@ -431,7 +431,7 @@ void main() {
               name: id == 1
                   ? 'HDFC Bank Infinia Credit Card Statements'
                   : 'Rent $id',
-              filterJson: '{"coverage":{"from":"2023-12","to":"2024-03","basis":"issued"}}',
+              filterJson: '{"coverage":{"from":"2023-12","to":"2024-03","basis":"issued","start_month":4}}',
             ),
         ]
         ..coverage = (request) async {
@@ -442,7 +442,9 @@ void main() {
             return _jsonResponse({}, status: 403);
           }
           return _jsonResponse({
-            'months': [1, 0, 0, ...List.filled(9, 0)],
+            'months': request.url.queryParameters['year'] == '2023'
+                ? [...List.filled(11, 0), 2]
+                : [1, 0, 0, ...List.filled(9, 0)],
             'unknown': 0,
           });
         };
@@ -458,20 +460,21 @@ void main() {
       expect(reads, isEmpty);
       await _showSearch(tester, session, views: views);
       expect(reads.map((r) => r.url.queryParameters['year']), [
-        '2024',
-        '2024',
-        '2024',
+        for (var i = 0; i < 3; i++) ...['2023', '2024'],
       ]);
       expect(find.textContaining('Tap to check'), findsOneWidget);
       expect(
-        find.textContaining('Check Feb, Mar', findRichText: true),
+        find.textContaining(
+          RegExp('Dec 2023 – Mar 2024.*Check Feb, Mar'),
+          findRichText: true,
+        ),
         findsOneWidget,
       );
       expect(find.text('Rent 4'), findsNothing);
       await tester.tap(find.text('Rent 3'));
       await tester.pumpAndSettle();
       expect(find.text('February 2024'), findsOneWidget);
-      expect(reads, hasLength(3));
+      expect(reads, hasLength(6));
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Show all 36 views'));
@@ -490,6 +493,40 @@ void main() {
       expect(find.text('Rent 3'), findsNothing);
     },
   );
+
+  testWidgets('a December gap opens the previous year, not January', (
+    tester,
+  ) async {
+    final server = _SavedViewServer()
+      ..viewsBySystem[1] = [
+        _savedView(
+          id: 1,
+          name: 'Rent',
+          filterJson:
+              '{"coverage":{"from":"2023-12","to":"2024-01","basis":"issued"}}',
+        ),
+      ]
+      ..coverage = (request) async => _jsonResponse({
+        'months': request.url.queryParameters['year'] == '2023'
+            ? List.filled(12, 0)
+            : [2, ...List.filled(11, 0)],
+        'unknown': 0,
+      });
+    final session = await _pairedSession(server);
+    addTearDown(session.dispose);
+    final views = SavedViewController(session: session);
+    addTearDown(views.dispose);
+    await views.reload();
+    await _showSearch(tester, session, views: views);
+    expect(
+      find.textContaining('Check Dec', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Rent'));
+    await tester.pumpAndSettle();
+    expect(find.text('December 2023'), findsOneWidget);
+    expect(find.text('No match'), findsOneWidget);
+  });
 
   testWidgets(
     'large type keeps the tracker menu and expansion available on a narrow phone',

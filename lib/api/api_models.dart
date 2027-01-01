@@ -304,7 +304,10 @@ CoverageWindow _coverageWindow(Object? raw) {
   final to = _string(window, 'to');
   final basis = _string(window, 'basis');
   final month = RegExp(r'^[1-9]\d{3}-(0[1-9]|1[0-2])$');
-  if (window.length != 3 ||
+  // A saved checklist boundary doesn't change the tracker's inclusive range.
+  final hasStart = window.containsKey('start_month');
+  if (window.length != (hasStart ? 4 : 3) ||
+      (hasStart && _positiveInteger(window, 'start_month') > 12) ||
       !month.hasMatch(from) ||
       !month.hasMatch(to) ||
       from.compareTo(to) > 0 ||

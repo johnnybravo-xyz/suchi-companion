@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Recurring trackers follow the saved months instead of starting over in
+  January. Tap a tracker to check the year of the first visible gap.
+
 - Tap anywhere on a search result to open the document, including the highlighted
   excerpt. Use **Find in text** to jump to the matching passage instead.
 

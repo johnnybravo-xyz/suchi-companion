@@ -989,6 +989,7 @@ void main() {
         '{"coverage":{"from":"2026-02","to":"2026-01","basis":"issued"}}',
         '{"coverage":{"from":"2026-13","to":"2026-14","basis":"issued"}}',
         '{"coverage":{"from":"2026-01","to":"2026-02","basis":"upload"}}',
+        '{"coverage":{"from":"2026-01","to":"2026-02","basis":"issued","start_month":13}}',
       ]) {
         expect(
           () => SavedViewFilter.fromJsonString(json),

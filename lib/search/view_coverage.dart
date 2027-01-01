@@ -138,6 +138,26 @@ class CoverageControls extends StatelessWidget {
 
 typedef CoverageCounts = ({List<int> months, int unknown});
 typedef CoverageOverview = ({int year, CoverageCounts? counts});
+typedef TrackerSummary = ({
+  List<int> months,
+  int finished,
+  List<DateTime> gaps,
+  CoverageOverview focus,
+});
+
+DateTimeRange trackerWindow(CoverageWindow range, DateTime now) {
+  final from = DateTime.parse('${range.from}-01');
+  final to = DateTime.parse('${range.to}-01');
+  final length = DateUtils.monthDelta(from, to) + 1;
+  if (length <= 12) return DateTimeRange(start: from, end: to);
+
+  // Slide only once more than twelve saved months have finished.
+  final offset = (DateUtils.monthDelta(from, now) - 12).clamp(0, length - 12);
+  return DateTimeRange(
+    start: DateTime(from.year, from.month + offset),
+    end: DateTime(from.year, from.month + offset + 11),
+  );
+}
 
 int coverageYear(CoverageWindow range) => DateTime.now().year.clamp(
   int.parse(range.from.substring(0, 4)),
@@ -146,31 +166,32 @@ int coverageYear(CoverageWindow range) => DateTime.now().year.clamp(
 
 Widget coverageSummary(
   BuildContext context,
-  CoverageWindow range,
-  int year,
-  CoverageCounts? counts, {
+  DateTimeRange window,
+  String dateBasis,
+  TrackerSummary? summary, {
   required bool failed,
 }) {
   final colors = SuchiColors.of(context);
   final style = Theme.of(context).textTheme.bodySmall;
   final l10n = context.l10n;
-  final basis = l10n.searchYearBasis(DateTime(year), _label(l10n, range.basis));
-  if (counts == null) {
+  final label = window.start == window.end
+      ? DateFormat.yMMM(l10n.localeName).format(window.start)
+      : window.start.month == 1 && window.end.month == 12
+      ? DateFormat.y(l10n.localeName).format(window.start)
+      : l10n.searchCoverageRange(window.start, window.end);
+  final basis = l10n.searchYearBasis(label, _label(l10n, dateBasis));
+  if (summary == null) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Text(failed ? l10n.searchTapToCheck(basis) : basis, style: style),
     );
   }
-  final period = _Period(year, range);
-  final gaps = period.gaps(counts);
-  final due = period.elapsed > 0;
+  final gaps = summary.gaps;
+  final due = summary.finished > 0;
   final status = switch (gaps.length) {
     0 => due ? l10n.searchUpToDate : l10n.searchNotDue,
-    1 => l10n.searchCheckMonth(DateTime(year, gaps.first)),
-    2 => l10n.searchCheckMonthsPair(
-      DateTime(year, gaps.first),
-      DateTime(year, gaps.last),
-    ),
+    1 => l10n.searchCheckMonth(gaps.first),
+    2 => l10n.searchCheckMonthsPair(gaps.first, gaps.last),
     _ => l10n.searchMonthsToCheck(gaps.length),
   };
   return Column(
@@ -196,19 +217,23 @@ Widget coverageSummary(
         style: style,
       ),
       const SizedBox(height: 9),
-      _strip(colors, period, counts),
+      _strip(colors, summary.months, (month) => month <= summary.finished),
     ],
   );
 }
 
-Widget _strip(SuchiColors colors, _Period period, CoverageCounts counts) {
+Widget _strip(
+  SuchiColors colors,
+  List<int> months,
+  bool Function(int) due, {
+  bool Function(int)? outside,
+}) {
   Widget segment(int month) {
-    final outside = !_inWindow(period.year, month, period.range);
-    final color = outside
+    final color = outside?.call(month) == true
         ? colors.surface2
-        : counts.months[month - 1] > 0
+        : months[month - 1] > 0
         ? colors.accent
-        : period.due(month)
+        : due(month)
         ? Color.lerp(colors.manila, colors.warning, .48)
         : null;
     return Expanded(
@@ -223,7 +248,10 @@ Widget _strip(SuchiColors colors, _Period period, CoverageCounts counts) {
     );
   }
 
-  return Row(spacing: 3, children: [for (var m = 1; m <= 12; m++) segment(m)]);
+  return Row(
+    spacing: 3,
+    children: [for (var m = 1; m <= months.length; m++) segment(m)],
+  );
 }
 
 class _Coverage extends StatefulWidget {
@@ -676,7 +704,12 @@ class _CoverageState extends State<_Coverage> {
       );
     }
     yield const SizedBox(height: 12);
-    yield _strip(colors, period, counts);
+    yield _strip(
+      colors,
+      counts.months,
+      period.due,
+      outside: (month) => !_inWindow(_year, month, _window),
+    );
     for (final month in gaps) {
       yield const SizedBox(height: 8);
       yield SuchiCard(

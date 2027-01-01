@@ -240,9 +240,10 @@ belongs to someone else and cannot be deleted in Companion. Views apply
 complete typed filters; unsupported filters stay visible but cannot run.
 The optional coverage window controls display, never list membership. The
 checklist reads a year for a Saved View or a one-time query. Search and Compare
-load counts as tracker rows appear. Search reuses those counts for the selected
-checklist and clears them on a Saved View refresh. Only opening a bucket requests
-document IDs and titles. Counts, passage highlights and loaded result
+load counts as tracker rows appear. Search combines one or two calendar years
+for a strip of up to 12 saved months. It reuses the selected year's counts
+for the checklist and clears them on a Saved View refresh. Only opening a
+bucket requests document IDs and titles. Counts, passage highlights and loaded result
 navigation are transient and discarded on account changes.
 
 Inbox uses full horizontal gestures for File and Trash. Online Documents rows

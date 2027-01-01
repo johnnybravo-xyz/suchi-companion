@@ -68,7 +68,7 @@ class _SearchScreenState extends State<SearchScreen> {
   int _identityGeneration = 0;
   AccountIdentity? _identity;
   bool _showAll = false;
-  final _summaries = <(int, int), Future<CoverageCounts>>{};
+  final _summaries = <(int, DateTimeRange), Future<TrackerSummary>>{};
 
   bool get _hasSearch => _text.isNotEmpty || _language != null;
   bool get _sameAccount =>
@@ -448,13 +448,45 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         );
 
-  Future<CoverageCounts> _summary(SavedView entry, int year) async {
+  Future<TrackerSummary> _summary(SavedView entry, DateTimeRange window) async {
     final generation = _identityGeneration;
+    final first = window.start;
+    final last = window.end;
     try {
-      return await widget.client.viewCoverage(
-        viewId: entry.id,
-        year: year,
-        basis: entry.filter!.coverage!.basis,
+      // v0.8 returns January–December, even if a start month is supplied.
+      final years = await Future.wait([
+        for (var year = first.year; year <= last.year; year++)
+          widget.client.viewCoverage(
+            viewId: entry.id,
+            year: year,
+            basis: entry.filter!.coverage!.basis,
+          ),
+      ]);
+      final months = [
+        for (var i = 0; i < years.length; i++)
+          ...years[i].months.getRange(
+            i == 0 ? first.month - 1 : 0,
+            i == years.length - 1 ? last.month : 12,
+          ),
+      ];
+      final finished = DateUtils.monthDelta(
+        first,
+        DateTime.now(),
+      ).clamp(0, months.length);
+      final gaps = [
+        for (var i = 0; i < finished; i++)
+          if (months[i] == 0) DateTime(first.year, first.month + i),
+      ];
+      final focus =
+          gaps.firstOrNull ??
+          (finished == 0
+              ? first
+              : DateTime(first.year, first.month + finished - 1));
+      return (
+        months: months,
+        finished: finished,
+        gaps: gaps,
+        focus: (year: focus.year, counts: years[focus.year - first.year]),
       );
     } on ApiException catch (error) {
       if (error.expiresSession &&
@@ -490,23 +522,22 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _tracker(SavedView entry) {
     final range = entry.filter!.coverage!;
-    final year = coverageYear(range);
+    final window = trackerWindow(range, DateTime.now());
     final generation = _identityGeneration;
     final searches = widget.savedViews!;
-    final key = (entry.id, year);
-    return FutureBuilder<CoverageCounts>(
+    final key = (entry.id, window);
+    return FutureBuilder<TrackerSummary>(
       key: ObjectKey(entry),
       future: widget.active && !searches.loading
-          ? _summaries.putIfAbsent(key, () => _summary(entry, year))
+          ? _summaries.putIfAbsent(key, () => _summary(entry, window))
           : null,
       builder: (context, snapshot) {
-        final counts = snapshot.connectionState == ConnectionState.done
+        final summary = snapshot.connectionState == ConnectionState.done
             ? snapshot.data
             : null;
         return InkWell(
           key: ValueKey('tracker-${entry.id}'),
-          onTap: () =>
-              _coverage(view: entry, overview: (year: year, counts: counts)),
+          onTap: () => _coverage(view: entry, overview: summary?.focus),
           child: Row(
             children: [
               Expanded(
@@ -520,9 +551,9 @@ class _SearchScreenState extends State<SearchScreen> {
                       const SizedBox(height: 5),
                       coverageSummary(
                         context,
-                        range,
-                        year,
-                        counts,
+                        window,
+                        range.basis,
+                        summary,
                         failed: snapshot.hasError,
                       ),
                     ],

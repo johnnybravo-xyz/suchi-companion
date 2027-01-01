@@ -112,13 +112,15 @@ View → Track monthly gaps**, then select the year and date to use. **Issued**
 uses accepted issue dates; **Document date** uses the document's creation date,
 not its upload date. The tracker does not change which documents match the view.
 
-In **Search → Recurring Documents**, each strip runs from January to December.
-Blue means a match. Amber marks a finished month to check. Outlined months
-aren't due yet and grey ones fall outside the saved range. **Show all** expands
-the list above **Saved Views**.
+In **Search → Recurring Documents**, each strip starts with the first saved
+month and shows up to 12 months. Once more than 12 months have finished, it
+shows the last 12 finished months in the saved range. Blue means a match.
+Amber marks a finished month to check. Outlined months aren't due yet.
+**Show all** expands the list above **Saved Views**.
 
-Tap a tracker for its checklist. Expand **Matched months** to open files, or
-review **Unknown month** across all years before uploading another copy.
+Tap a tracker to open the checklist at the year of the first visible gap.
+Use the year controls to check other months. Expand **Matched months** to open
+files, or review **Unknown month** across all years before uploading another copy.
 **Compare all** lines up the trackers by month. Choose a year and use
 each tracker’s saved date setting or compare them on the same date basis.
 Use the menu beside a tracker to open its documents or delete a view you own.

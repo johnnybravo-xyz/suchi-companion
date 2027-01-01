@@ -14,6 +14,28 @@ import 'package:suchi_companion/theme/suchi_theme.dart';
 import '../support/mobile_app_harness.dart';
 
 void main() {
+  test(
+    'tracker windows keep December visible and stop at the saved bounds',
+    () {
+      DateTimeRange window(String from, String to, DateTime now) =>
+          trackerWindow((from: from, to: to, basis: 'issued'), now);
+
+      final january = DateTime(2027);
+      final short = window('2026-11', '2027-02', january);
+      expect(short.start, DateTime(2026, 11));
+      expect(short.end, DateTime(2027, 2));
+      final ongoing = window('2025-06', '2027-12', january);
+      expect(ongoing.start, DateTime(2026));
+      expect(ongoing.end, DateTime(2026, 12));
+      final past = window('2023-01', '2026-08', january);
+      expect(past.start, DateTime(2025, 9));
+      expect(past.end, DateTime(2026, 8));
+      final future = window('2027-05', '2029-01', january);
+      expect(future.start, DateTime(2027, 5));
+      expect(future.end, DateTime(2028, 4));
+    },
+  );
+
   final view = SavedView.fromJson({
     'id': 7,
     'name': 'Statements',
